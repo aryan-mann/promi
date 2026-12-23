@@ -6,9 +6,7 @@ import { z } from "zod";
 
 import { credentialRouteSchema } from "../config/entries/credential-routes.js";
 
-// Sandbox Runtime currently exports a Zod 3 schema while Promi's protocol uses Zod 4. Parse at
-// that version boundary and return the upstream schema's exact output without normalization or
-// substitution in Promi.
+// Preserve the sandbox schema’s output and cap validation diagnostics at the IPC boundary.
 const sandboxRuntimeConfigWireSchema = z.unknown().transform<SandboxRuntimeConfig>((value, context) => {
   const parsed = SandboxRuntimeConfigSchema.safeParse(value);
   if (parsed.success) return parsed.data;

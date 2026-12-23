@@ -1,24 +1,24 @@
 # Dependency security review
 
-The source preview uses a frozen lockfile; a passing functional suite and notice gate do not establish that dependencies have no vulnerabilities. Re-run `pnpm audit` when preparing a candidate, and assess actual import paths and deployment boundaries.
+On December 23, 2026, both `pnpm audit` and `pnpm audit --prod` reported **zero findings** for the updated lockfile. The [original audit](https://github.com/aryan-mann/promi/actions/runs/51440664896) reported 47 findings across 13 packages, including two critical and 30 high. The production subset had 21 findings. No advisory was ignored.
 
-## Latest audit at import
+Run both commands again when preparing a release. Registry results change over time and do not cover separately installed plugins, downloaded models or Python environments.
 
-The [December 23, 2026 dependency audit](https://github.com/aryan-mann/promi/actions/runs/51440664896) reported **2 critical, 30 high, 12 moderate and 3 low** findings. The audit fails on high or critical findings. These registry reports need review and do not establish which paths are reachable in Promi. The earlier review below covers only part of the current findings.
+## What changed
 
-## Earlier source review
+- Vite 8.4.4, Papa Parse 5.7.2, minimatch 11.0.13 and postcss-selector-parser 7.2.1 update the development server and parsers.
+- The network stack now uses ws 8.23.3, engine.io 6.6.13, node-forge 1.4.5, hono 4.13.27 and @hono/node-server 2.1.13.
+- The lockfile resolves cross-spawn 7.1.2 and semver 5.7.3, 6.3.2 and 7.8.6. The semver updates preserve each consumer's major version.
+- The two changes below cover Zod and tar. The workspace still enforces a seven-day minimum release age and retains the Pi host patches.
 
-The initial registry audit reported 131 advisories (including one critical and 52 high). Scoped dependency updates reduced that audit to **two reports: one high and one low**. Counts describe registry reports, not independently confirmed vulnerabilities in Promi, and can change as the registry changes.
+## Patches to revisit on upgrades
 
-The subsequent dependency refresh selects stable direct npm releases published no later than **2026-11-02 01:22:37 UTC**, one week before its frozen selection time. It updates sandbox-runtime to 0.0.81, shadcn to 4.23.0, Pi/Chord to 1.4.0, MCP adapter to 7.0.0 and the workspace toolchain. The lockfile's publication dates were checked separately; workspace pnpm settings enforce a strict seven-day minimum age for future resolution, including transitive packages. Existing frozen installs are not proof of release age by themselves. Optional downloaded model/Python environments and separately installed user plugins are outside this npm lockfile assessment.
+**Sandbox validation.** To address [the Zod collection validation advisory](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5), both configuration and decider parsing in sandbox-runtime 0.0.83 use `zod/v4` from Zod 4.6.7. A version override alone would still load the v3 compatibility code. The patch uses upstream v3 declarations only for type information. Before dropping it, verify both runtime imports and run the Bash sandbox configuration and credential TLS tests.
 
-Changes retain ordinary HTTP proxy behavior and the maintained Pi host/security patches, rebased on 1.4.0. Security fixes cover the HTTP/proxy stack, archive processing, parsers, sandbox TLS helper, renderer serialization, tooling and test runtime. Exact-version workspace overrides constrain transitive fixes; reviewed legal texts accompany the lockfile. KaTeX and minimatch move to the fixed release lines; Electron is updated even though the source-browser preview never launches it. Electron runtime acceptance is not implied by the dependency update.
+**Archive handling.** Only app-builder-lib 26.18.1 and node-gyp 12.4.0 override tar to 8.1.9. A small node-gyp patch passes the download stream to the new extraction API after the checksum transform. When changing these pins, test a real header download and archive creation and extraction. Remove each override once its consumer supports a fixed version directly.
 
-## Findings tracked in the earlier review
+The earlier [deepmerge advisory](https://github.com/advisories/GHSA-gcqx-w48m-w2h4) was withdrawn. The shadcn tooling still depends on deepmerge.
 
-- **Zod 3.25.76 — [GHSA-mrhx-c7xc-m3w5](https://github.com/advisories/GHSA-mrhx-c7xc-m3w5), high.** The advisory describes unbounded validation-issue allocation for oversized collections and gives a Zod 4 fixed version. Promi's Zod 4 instances are updated, but Zod 3 remains under sandbox-runtime 0.0.81. The updated shadcn CLI no longer brings in this Zod 3 path. Replacing all Zod 3 imports with Zod 4 is not a compatible patch. The relevant schema/input paths need a bounded reproduction and a reviewed upstream upgrade or maintained fix. The sandbox imports `zod/v3`. The previous review found its ZodArray implementation byte-identical in Zod 3.25.76 and Zod 4.6.7's v3 compatibility API, so merely changing that dependency version would hide the package warning without changing this code. Local configuration versus remotely supplied payload matters, but no complete non-reachability determination or risk acceptance is claimed here.
-- **deepmerge 4.3.1 — [GHSA-gcqx-w48m-w2h4](https://github.com/advisories/GHSA-gcqx-w48m-w2h4), low.** The registry reports no fixed version. It is reached through the shadcn development CLI, not the normal browser/core startup path. Do not feed untrusted generator input to that tool; review an upstream fix/replacement when available. This is documented, not hidden by an audit ignore.
+## CI
 
-The read-only dependency-audit workflow runs on main, relevant pull requests and weekly. It blocks high/critical findings and registry failures, including failures unrelated to the secret scan. There is no `continue-on-error`, automatic remediation or global advisory exemption. Low/moderate reports remain visible in the audit output and require review too.
-
-Before a public preview, resolve the high and critical findings or obtain an explicit, documented owner decision after the affected-input analysis. Never describe this candidate as security-cleared merely because ordinary tests pass.
+The read-only dependency audit runs on main, relevant pull requests and weekly. It blocks high and critical findings and registry failures. Review low and moderate reports as well. The [notice check](../THIRD_PARTY_NOTICES/README.md) verifies a separate set of license texts and patch hashes.

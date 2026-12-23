@@ -1,0 +1,195 @@
+diff --git a/dist/sandbox/decider-client.js b/dist/sandbox/decider-client.js
+--- a/dist/sandbox/decider-client.js
++++ b/dist/sandbox/decider-client.js
+@@ -49,5 +49,6 @@
+  */
+ import { isIP } from 'node:net';
+-import { z } from 'zod/v3';
++// Promi: use the patched Zod 4 collection validators.
++import { z } from 'zod/v4';
+ import { foldHeaderName, } from './request-filter.js';
+ export const DECIDER_PROTO = 1;
+diff --git a/dist/sandbox/sandbox-config.js b/dist/sandbox/sandbox-config.js
+--- a/dist/sandbox/sandbox-config.js
++++ b/dist/sandbox/sandbox-config.js
+@@ -4,9 +4,6 @@
+  */
+ import { isAbsolute, posix as posixPath, win32 as win32Path } from 'node:path';
+-// The 'zod/v3' subpath, not bare 'zod': it exists from zod 3.25 on and is the
+-// v3 API under both zod 3.25+ and zod 4. Where a consumer's dependency tree
+-// resolves this package's zod to version 4, the bare import would hand these
+-// schemas the v4 API they are not written against.
+-import { z } from 'zod/v3';
++// Promi: use the patched Zod 4 collection validators.
++import { z } from 'zod/v4';
+ import { ALLOWED_DOMAIN_ENTRY_MESSAGE, DOMAIN_PATTERN_MESSAGE, hasValidIpv6Bracketing, isInjectHostCoveredByAllowedDomains, isValidAllowedDomainEntry, isValidDomainPattern, splitDomainPatternPort, stripDomainPatternPort, } from './domain-pattern.js';
+ import { parseAddressRange } from './address.js';
+@@ -62,9 +59,9 @@
+     z.object({ path: filesystemPathSchema, literal: z.literal(true) }).strict(),
+ ], {
+-    errorMap: (issue, ctx) => issue.code === z.ZodIssueCode.invalid_union
++    error: issue => issue.code === "invalid_union"
+         ? {
+             message: 'Expected a path, or { "path": "<path>", "literal": true }',
+         }
+-        : { message: ctx.defaultError },
++        : undefined,
+ });
+ /**
+diff --git a/dist/sandbox/sandbox-config.d.ts b/dist/sandbox/sandbox-config.d.ts
+--- a/dist/sandbox/sandbox-config.d.ts
++++ b/dist/sandbox/sandbox-config.d.ts
+@@ -4,5 +4,8 @@
+  */
+ import type { FilterRequestCallback } from './request-filter.js';
+-import { z } from 'zod/v3';
++// Promi: retain generated input/output shapes as types only. The public parsers use v4.
++import type { z } from 'zod/v3';
++import type { ZodType } from 'zod/v4';
++type Parser<T extends z.ZodTypeAny> = ZodType<z.output<T>, z.input<T>>;
+ /**
+  * An entry of `denyRead`, `allowRead`, `allowWrite` or `denyWrite`: a
+@@ -130,5 +133,6 @@
+  * unreadable inside the sandbox). Nor can an ACL, so on Windows it does too.
+  */
+-export declare const CredentialFileConfigSchema: z.ZodObject<{
++export declare const CredentialFileConfigSchema: Parser<typeof CredentialFileConfigSchemaShape>;
++declare const CredentialFileConfigSchemaShape: z.ZodObject<{
+     path: z.ZodString;
+     mode: z.ZodEnum<["deny", "mask"]>;
+@@ -243,5 +247,6 @@
+  * environment and a loud stderr warning names the variable.
+  */
+-export declare const CredentialEnvVarConfigSchema: z.ZodObject<{
++export declare const CredentialEnvVarConfigSchema: Parser<typeof CredentialEnvVarConfigSchemaShape>;
++declare const CredentialEnvVarConfigSchemaShape: z.ZodObject<{
+     name: z.ZodString;
+     mode: z.ZodEnum<["deny", "mask"]>;
+@@ -329,5 +334,6 @@
+  * injectHosts are not consulted for re-signing.
+  */
+-export declare const AwsPairConfigSchema: z.ZodObject<{
++export declare const AwsPairConfigSchema: Parser<typeof AwsPairConfigSchemaShape>;
++declare const AwsPairConfigSchemaShape: z.ZodObject<{
+     accessKeyIdVar: z.ZodString;
+     secretAccessKeyVar: z.ZodString;
+@@ -362,5 +368,6 @@
+  * signed as UNSIGNED-PAYLOAD stream through without buffering.
+  */
+-export declare const Sigv4ConfigSchema: z.ZodObject<{
++export declare const Sigv4ConfigSchema: Parser<typeof Sigv4ConfigSchemaShape>;
++declare const Sigv4ConfigSchemaShape: z.ZodObject<{
+     streaming: z.ZodOptional<z.ZodEnum<["deny", "passthrough"]>>;
+     presigned: z.ZodOptional<z.ZodEnum<["deny", "passthrough"]>>;
+@@ -384,5 +391,6 @@
+  * implicit restrictions beyond them.
+  */
+-export declare const CredentialsConfigSchema: z.ZodObject<{
++export declare const CredentialsConfigSchema: Parser<typeof CredentialsConfigSchemaShape>;
++declare const CredentialsConfigSchemaShape: z.ZodObject<{
+     files: z.ZodOptional<z.ZodArray<z.ZodObject<{
+         path: z.ZodString;
+@@ -606,5 +614,6 @@
+  * Network configuration schema for validation
+  */
+-export declare const NetworkConfigSchema: z.ZodObject<{
++export declare const NetworkConfigSchema: Parser<typeof NetworkConfigSchemaShape>;
++declare const NetworkConfigSchemaShape: z.ZodObject<{
+     allowedDomains: z.ZodArray<z.ZodEffects<z.ZodString, string, string>, "many">;
+     deniedDomains: z.ZodArray<z.ZodEffects<z.ZodString, string, string>, "many">;
+@@ -757,5 +766,6 @@
+  * Filesystem configuration schema for validation
+  */
+-export declare const FilesystemConfigSchema: z.ZodObject<{
++export declare const FilesystemConfigSchema: Parser<typeof FilesystemConfigSchemaShape>;
++declare const FilesystemConfigSchemaShape: z.ZodObject<{
+     disabled: z.ZodOptional<z.ZodBoolean>;
+     denyRead: z.ZodArray<z.ZodUnion<[z.ZodString, z.ZodObject<{
+@@ -843,9 +853,11 @@
+  * Maps command patterns to filesystem paths to ignore violations for.
+  */
+-export declare const IgnoreViolationsConfigSchema: z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString, "many">>;
++export declare const IgnoreViolationsConfigSchema: Parser<typeof IgnoreViolationsConfigSchemaShape>;
++declare const IgnoreViolationsConfigSchemaShape: z.ZodRecord<z.ZodString, z.ZodArray<z.ZodString, "many">>;
+ /**
+  * Ripgrep configuration schema
+  */
+-export declare const RipgrepConfigSchema: z.ZodObject<{
++export declare const RipgrepConfigSchema: Parser<typeof RipgrepConfigSchemaShape>;
++declare const RipgrepConfigSchemaShape: z.ZodObject<{
+     command: z.ZodString;
+     args: z.ZodOptional<z.ZodArray<z.ZodString, "many">>;
+@@ -865,5 +877,6 @@
+  * env vars — see `buildGitConfigEnv` in `sandbox-utils.ts`.
+  */
+-export declare const GitConfigSchema: z.ZodObject<{
++export declare const GitConfigSchema: Parser<typeof GitConfigSchemaShape>;
++declare const GitConfigSchemaShape: z.ZodObject<{
+     safeDirectories: z.ZodDefault<z.ZodArray<z.ZodString, "many">>;
+ }, "strip", z.ZodTypeAny, {
+@@ -884,5 +897,6 @@
+  * {@link SeccompConfigSchema} does on Linux.
+  */
+-export declare const SrtWinConfigSchema: z.ZodObject<{
++export declare const SrtWinConfigSchema: Parser<typeof SrtWinConfigSchemaShape>;
++declare const SrtWinConfigSchemaShape: z.ZodObject<{
+     path: z.ZodString;
+ }, "strip", z.ZodTypeAny, {
+@@ -901,5 +915,6 @@
+  * `.extend()`/`.shape` it.
+  */
+-export declare const WindowsConfigSchema: z.ZodObject<{
++export declare const WindowsConfigSchema: Parser<typeof WindowsConfigSchemaShape>;
++declare const WindowsConfigSchemaShape: z.ZodObject<{
+     backend: z.ZodOptional<z.ZodEnum<["mxc", "srt-win"]>>;
+     sandboxUser: z.ZodOptional<z.ZodString>;
+@@ -936,5 +951,6 @@
+  * Seccomp configuration schema (Linux only)
+  */
+-export declare const SeccompConfigSchema: z.ZodObject<{
++export declare const SeccompConfigSchema: Parser<typeof SeccompConfigSchemaShape>;
++declare const SeccompConfigSchemaShape: z.ZodObject<{
+     applyPath: z.ZodOptional<z.ZodString>;
+     argv0: z.ZodOptional<z.ZodString>;
+@@ -949,5 +965,6 @@
+  * Main configuration schema for Sandbox Runtime validation
+  */
+-export declare const SandboxRuntimeConfigSchema: z.ZodEffects<z.ZodObject<{
++export declare const SandboxRuntimeConfigSchema: Parser<typeof SandboxRuntimeConfigSchemaShape>;
++declare const SandboxRuntimeConfigSchemaShape: z.ZodEffects<z.ZodObject<{
+     network: z.ZodObject<{
+         allowedDomains: z.ZodArray<z.ZodEffects<z.ZodString, string, string>, "many">;
+@@ -1958,19 +1975,19 @@
+ export type MitmProxyConfig = z.infer<typeof MitmProxyConfigSchema>;
+ export type ParentProxyConfig = z.infer<typeof ParentProxyConfigSchema>;
+-export type NetworkConfig = z.infer<typeof NetworkConfigSchema>;
+-export type FilesystemConfig = z.infer<typeof FilesystemConfigSchema>;
++export type NetworkConfig = z.infer<typeof NetworkConfigSchemaShape>;
++export type FilesystemConfig = z.infer<typeof FilesystemConfigSchemaShape>;
+ export type FilesystemPathEntry = z.infer<typeof filesystemPathEntrySchema>;
+ export type CredentialMode = z.infer<typeof credentialModeSchema>;
+-export type CredentialFileConfig = z.infer<typeof CredentialFileConfigSchema>;
+-export type CredentialEnvVarConfig = z.infer<typeof CredentialEnvVarConfigSchema>;
+-export type CredentialsConfig = z.infer<typeof CredentialsConfigSchema>;
+-export type AwsPairConfig = z.infer<typeof AwsPairConfigSchema>;
+-export type Sigv4Config = z.infer<typeof Sigv4ConfigSchema>;
+-export type IgnoreViolationsConfig = z.infer<typeof IgnoreViolationsConfigSchema>;
+-export type RipgrepConfig = z.infer<typeof RipgrepConfigSchema>;
+-export type GitConfig = z.infer<typeof GitConfigSchema>;
+-export type SeccompConfig = z.infer<typeof SeccompConfigSchema>;
+-export type SrtWinConfig = z.infer<typeof SrtWinConfigSchema>;
+-export type WindowsConfig = z.infer<typeof WindowsConfigSchema>;
+-export type SandboxRuntimeConfig = z.infer<typeof SandboxRuntimeConfigSchema>;
++export type CredentialFileConfig = z.infer<typeof CredentialFileConfigSchemaShape>;
++export type CredentialEnvVarConfig = z.infer<typeof CredentialEnvVarConfigSchemaShape>;
++export type CredentialsConfig = z.infer<typeof CredentialsConfigSchemaShape>;
++export type AwsPairConfig = z.infer<typeof AwsPairConfigSchemaShape>;
++export type Sigv4Config = z.infer<typeof Sigv4ConfigSchemaShape>;
++export type IgnoreViolationsConfig = z.infer<typeof IgnoreViolationsConfigSchemaShape>;
++export type RipgrepConfig = z.infer<typeof RipgrepConfigSchemaShape>;
++export type GitConfig = z.infer<typeof GitConfigSchemaShape>;
++export type SeccompConfig = z.infer<typeof SeccompConfigSchemaShape>;
++export type SrtWinConfig = z.infer<typeof SrtWinConfigSchemaShape>;
++export type WindowsConfig = z.infer<typeof WindowsConfigSchemaShape>;
++export type SandboxRuntimeConfig = z.infer<typeof SandboxRuntimeConfigSchemaShape>;
+ export {};

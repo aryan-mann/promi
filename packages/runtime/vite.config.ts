@@ -13,6 +13,8 @@ export default defineConfig({
     },
     rollupOptions: { external: [
       ...builtinModules, ...builtinModules.map((name) => "node:" + name),
+      // Node 22 can import SQLite before it appears in builtinModules.
+      "node:sqlite",
       /^@earendil-works\//, /^@modelcontextprotocol\//, "zod",
     ] },
   },

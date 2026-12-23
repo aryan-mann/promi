@@ -10,7 +10,7 @@ This checklist is not permission to publish, change repository visibility, alter
 - [ ] Run the frozen install, full typecheck, standard unit/core E2E suite and strict `scripts/third-party-notices.mjs` gate. Inspect actual CI results, not just workflow files.
 - [ ] Compile the browser surface in CI. Perform an explicitly approved isolated application launch on macOS and Linux; verify login, loopback bind, profile persistence and sandboxed tool behavior. Record untested architectures/browser combinations honestly.
 - [ ] Review streaming Markdown/highlighting presentation after the parser replacement. Safe-output unit tests do not establish visual acceptance.
-- [ ] Review all dependency advisories, including development/install-time dependencies. See [current assessment](dependency-security.md); the high Zod 3 report remains open.
+- [ ] Review all dependency advisories, including development/install-time dependencies. See the [current assessment](dependency-security.md).
 - [ ] Re-run secret scans on final reachable history and source contents. Separately inspect personal/company references, images and any generated payload. A hostname is not automatically a credential; ownership/privacy decisions belong to the owner.
 - [ ] Verify contributor/setup/security links and package prerequisites. Never advertise an unavailable installer/release or claim a platform test that did not run.
 - [ ] Obtain owner approval for the exact source/history to publish, including historical hostname references. Do not rewrite history or publish private backup refs implicitly.
@@ -30,4 +30,4 @@ These are GitHub settings, not effects of committing this file:
 
 `.github/workflows/verify.yml` declares macOS 15 / Ubuntu 22.04 checks on the Node minimum and Node 24, strict notices, offline installer regressions, typecheck, full deterministic tests and browser compilation. Its separate checksum-pinned Gitleaks job scans reachable history using exact reviewed fixture fingerprints and emits metadata only. Neither job launches the user-facing app or proves native-archive compatibility.
 
-`.github/workflows/dependency-audit.yml` is a separate, blocking high/critical advisory check and weekly reminder; the known Zod 3 report is not suppressed. `.github/dependabot.yml` proposes monthly GitHub Actions updates without automatic merging. Once hosted runs succeed, select their actual check names in branch rules. Local verification is not evidence that GitHub has executed them.
+`.github/workflows/dependency-audit.yml` is a separate, blocking high/critical advisory check and weekly reminder. `.github/dependabot.yml` proposes monthly GitHub Actions updates without automatic merging. Once hosted runs succeed, select their actual check names in branch rules. Local verification is not evidence that GitHub has executed them.

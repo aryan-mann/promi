@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "scope": "Conservative notice collection, not a release SBOM or legal sign-off. Production-name inventory plus selected bundled renderer dependencies, copied source and optional speech runtime. Platform artifacts require separate review.",
-  "lockfileSha256": "c1e1f67e66a3f643d0ae331e85aecb86ebb2ec0e907250b7ccea4469daa1864b",
+  "lockfileSha256": "c15822a9322782c93ec2e03992005add50046dca663c1978de663441f7cbe3eb",
   "patches": [
     {
       "file": "patches/@anthropic-ai__sdk@0.129.0.patch",
@@ -42,9 +42,404 @@
     {
       "file": "patches/typebox@1.4.3.patch",
       "sha256": "832f4c7da7558366bd105bfc7d9d585287103fc2e38022d90e33591eed180bc8"
+    },
+    {
+      "file": "patches/@anthropic-ai__sandbox-runtime@0.0.83.patch",
+      "sha256": "d708c3c00c82bc526286c899313964a9ce9d2b8fbd30e9ea646f06084ccb1fb7"
+    },
+    {
+      "file": "patches/node-gyp@12.4.0.patch",
+      "sha256": "c6929d92becf64603e4740770896653f796c3b3d44167bdb15dab1dfd528f7c9"
     }
   ],
   "components": [
+    {
+      "name": "@anthropic-ai/sandbox-runtime",
+      "version": "0.0.83",
+      "declaredLicense": "Apache-2.0",
+      "notices": [
+        {
+          "file": "texts/1210bc93eb85dd786c33192d5bcb7153a93922fa99fbc1512af6a7199cb41080.txt",
+          "sha256": "1210bc93eb85dd786c33192d5bcb7153a93922fa99fbc1512af6a7199cb41080",
+          "source": {
+            "kind": "installed-package",
+            "package": "@anthropic-ai/sandbox-runtime",
+            "version": "0.0.83",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "97566d4c7f681a7acb2447ff0d33978f6afbb92eb81b778ed1bb7814d2007e7f"
+    },
+    {
+      "name": "@hono/node-server",
+      "version": "2.1.13",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/6895190430d809c4c57a7582ecc2f99acbc2ea39a5dfad20262a41d5b3e91733.txt",
+          "sha256": "6895190430d809c4c57a7582ecc2f99acbc2ea39a5dfad20262a41d5b3e91733",
+          "source": {
+            "kind": "installed-package",
+            "package": "@hono/node-server",
+            "version": "2.1.13",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "1b1b9e5cb6db8e8cbc6d0f453b9678c4bfeec17db8bea90df6ad19b736212e3f"
+    },
+    {
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "declaredLicense": "BlueOak-1.0.0",
+      "notices": [
+        {
+          "file": "texts/8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004.txt",
+          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
+          "source": {
+            "kind": "installed-package",
+            "package": "@isaacs/nonrecursive-glob-match",
+            "version": "1.1.0",
+            "path": "LICENSE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "8c5a050303b8ac93b506cbd1e67cc8e1a77b331b8fb16309581f4e4c97b20f60"
+    },
+    {
+      "name": "@oxc-project/types",
+      "version": "0.163.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3.txt",
+          "sha256": "95ced5ecf1133fbf41d409b5555c86c344f83f3b019926057ddbc07cfdcc27b3",
+          "source": {
+            "kind": "installed-package",
+            "package": "@oxc-project/types",
+            "version": "0.163.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "08f7bd324223ba36460cddf1685398f7fb88b3ef502c7be6967bf623eab183cb"
+    },
+    {
+      "name": "@rolldown/binding-darwin-arm64",
+      "version": "1.5.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": {
+            "kind": "upstream",
+            "url": "https://raw.githubusercontent.com/rolldown/rolldown/c2591e1ce0bcc1ec828fbdbbba338429e0c7b2c7/LICENSE",
+            "basis": "release tag v1.5.1"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "a960c7fc7254be73c244525a545cc598192f5b032b04a7b87bc4210a28becc05"
+    },
+    {
+      "name": "cross-spawn",
+      "version": "7.1.2",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1.txt",
+          "sha256": "aaa78451b6fecd1b9c4594c796c133c0e90cad100372ff8bc6de615e9ef9adf1",
+          "source": {
+            "kind": "installed-package",
+            "package": "cross-spawn",
+            "version": "7.1.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "850ebd56954d0f17e10835c7c733e2a2d49bfa6db5ae53853994ede1cd70e7f5"
+    },
+    {
+      "name": "engine.io",
+      "version": "6.6.13",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/b263a81f99a73ce7e0ad869a396ece7416b2e99f514e08e39dd24f326047a698.txt",
+          "sha256": "b263a81f99a73ce7e0ad869a396ece7416b2e99f514e08e39dd24f326047a698",
+          "source": {
+            "kind": "installed-package",
+            "package": "engine.io",
+            "version": "6.6.13",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "d2a03fdd281372079f5b68138fd59e1da10c13e50857a79630411bbfed11e413"
+    },
+    {
+      "name": "hono",
+      "version": "4.13.27",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/a6ab98e5c77b9070c443eaff2ff81034a6f8cc05a7524d5098eb0f24defa0115.txt",
+          "sha256": "a6ab98e5c77b9070c443eaff2ff81034a6f8cc05a7524d5098eb0f24defa0115",
+          "source": {
+            "kind": "installed-package",
+            "package": "hono",
+            "version": "4.13.27",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "449c11b60e8ff300f6aba327c729073add87d4da07a75582bf70ed7035baba0a"
+    },
+    {
+      "name": "minimatch",
+      "version": "11.0.13",
+      "declaredLicense": "BlueOak-1.0.0",
+      "notices": [
+        {
+          "file": "texts/2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901.txt",
+          "sha256": "2c7c5d22ed5a8ee968c64757710979afcd77438c48b4a265b94e615babd8a901",
+          "source": {
+            "kind": "installed-package",
+            "package": "minimatch",
+            "version": "11.0.13",
+            "path": "LICENSE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "90eedcc472ad13e40628ac380da63781196ef0b198fa9d632a6388b3a0e57af0"
+    },
+    {
+      "name": "node-forge",
+      "version": "1.4.5",
+      "declaredLicense": "(BSD-3-Clause OR GPL-2.0)",
+      "notices": [
+        {
+          "file": "texts/f63ff0e4e239244aa79280da2dd4811a0469e5e201caf5cbc0d97c3a1dff8e82.txt",
+          "sha256": "f63ff0e4e239244aa79280da2dd4811a0469e5e201caf5cbc0d97c3a1dff8e82",
+          "source": {
+            "kind": "installed-package",
+            "package": "node-forge",
+            "version": "1.4.5",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "bc864e3257c413b85b9ba9c32427e028f0883ce2b54e88cb8c1d4f1c22434ab6"
+    },
+    {
+      "name": "papaparse",
+      "version": "5.7.2",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/99aa68e4b42758b09828a46515f70369e5463458ab7a990189f641af2b8d9b4e.txt",
+          "sha256": "99aa68e4b42758b09828a46515f70369e5463458ab7a990189f641af2b8d9b4e",
+          "source": {
+            "kind": "installed-package",
+            "package": "papaparse",
+            "version": "5.7.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "39f8e326c98ac0a30b74fe37bb3615b5fe85fd7a733a652293494b656aacd582"
+    },
+    {
+      "name": "postcss-selector-parser",
+      "version": "7.2.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/2998094b38f7ace25f141fb36f334d8338f65a1812978d618b1161f4d77ae10e.txt",
+          "sha256": "2998094b38f7ace25f141fb36f334d8338f65a1812978d618b1161f4d77ae10e",
+          "source": {
+            "kind": "installed-package",
+            "package": "postcss-selector-parser",
+            "version": "7.2.1",
+            "path": "LICENSE-MIT"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "6458efe82d3f69d16a6987981e6a7435b2a0efd93830b1e65259c48d519a1dc1"
+    },
+    {
+      "name": "postcss",
+      "version": "8.5.35",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/5be1f3465bba68a626777f984878814aaf35e7ef8e9fd314d469bcf887050fb8.txt",
+          "sha256": "5be1f3465bba68a626777f984878814aaf35e7ef8e9fd314d469bcf887050fb8",
+          "source": {
+            "kind": "installed-package",
+            "package": "postcss",
+            "version": "8.5.35",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "677377c9f0419d4286a336f3a5043fd4b117c584acceba613e7854c6e205a555"
+    },
+    {
+      "name": "rolldown",
+      "version": "1.5.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt",
+          "sha256": "23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734",
+          "source": {
+            "kind": "installed-package",
+            "package": "rolldown",
+            "version": "1.5.1",
+            "path": "LICENSE"
+          }
+        },
+        {
+          "file": "texts/06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0.txt",
+          "sha256": "06ca95d152cebd84d9b67ca6db331a35918fc6a4958f7fb4c6f235a86f74f8e0",
+          "source": {
+            "kind": "installed-package",
+            "package": "rolldown",
+            "version": "1.5.1",
+            "path": "THIRD-PARTY-LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "94a9e838c9fd17b137287b377d170d67a7fd8745edd61321f551c3a59d9b98e4"
+    },
+    {
+      "name": "semver",
+      "version": "5.7.3",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b.txt",
+          "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b",
+          "source": {
+            "kind": "installed-package",
+            "package": "semver",
+            "version": "5.7.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "caff547bcb99c4985491ad5baa9c0dcc433ccb6f13413b789a087bf2217ffe3a"
+    },
+    {
+      "name": "semver",
+      "version": "6.3.2",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b.txt",
+          "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b",
+          "source": {
+            "kind": "installed-package",
+            "package": "semver",
+            "version": "6.3.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "03f32b666a4074f1ffce42e34e995cb17b5115adacf6377f48ad9485684aea6e"
+    },
+    {
+      "name": "semver",
+      "version": "7.8.6",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b.txt",
+          "sha256": "4ec3d4c66cd87f5c8d8ad911b10f99bf27cb00cdfcff82621956e379186b016b",
+          "source": {
+            "kind": "installed-package",
+            "package": "semver",
+            "version": "7.8.6",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "0a3f93689bb0be4e2fcdabc585da62ae24695f1abefc6974d68968c8918af381"
+    },
+    {
+      "name": "source-map-js",
+      "version": "1.3.0",
+      "declaredLicense": "BSD-3-Clause",
+      "notices": [
+        {
+          "file": "texts/6cb0631f71c7749763fd3dd1d5bee52dd1070ec17f2edc1710079ad070bd2fbd.txt",
+          "sha256": "6cb0631f71c7749763fd3dd1d5bee52dd1070ec17f2edc1710079ad070bd2fbd",
+          "source": {
+            "kind": "installed-package",
+            "package": "source-map-js",
+            "version": "1.3.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "6335387d0fc7ee9c6ff33e1e10e9fff8d9add3b6f48fc4fdbe9d20ea3d368c87"
+    },
+    {
+      "name": "tar",
+      "version": "8.1.9",
+      "declaredLicense": "BlueOak-1.0.0",
+      "notices": [
+        {
+          "file": "texts/8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004.txt",
+          "sha256": "8a1af140fdfbf5afd3df27f7e662f989c5b963a300020dfafce42033cae9e004",
+          "source": {
+            "kind": "installed-package",
+            "package": "tar",
+            "version": "8.1.9",
+            "path": "LICENSE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "75516e022608def48d1d99eed20132f46cd1eb31589d1e6d008f53d420b2dfed"
+    },
+    {
+      "name": "vite",
+      "version": "8.4.4",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/6f406a29f2fb7082b2a912cd0a4da7f90f4e1fa8f2ab02db252b1c651b600435.txt",
+          "sha256": "6f406a29f2fb7082b2a912cd0a4da7f90f4e1fa8f2ab02db252b1c651b600435",
+          "source": {
+            "kind": "installed-package",
+            "package": "vite",
+            "version": "8.4.4",
+            "path": "LICENSE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "5662034cc76108cc423228b464df2d51be3bd3669b411b607de6b52e73e02ab7"
+    },
+    {
+      "name": "ws",
+      "version": "8.23.3",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef.txt",
+          "sha256": "2b29dcfe0d6471f7e8c92c5fb38c9f93edee10330937055440192f1832b1ecef",
+          "source": {
+            "kind": "installed-package",
+            "package": "ws",
+            "version": "8.23.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "3222d832684c0b2d73346c6af4ac1b66ff171612628360c6891abf3bc824ed4c"
+    },
     {
       "name": "@earendil-works/chord",
       "version": "1.5.0",

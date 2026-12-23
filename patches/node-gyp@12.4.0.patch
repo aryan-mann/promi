@@ -1,0 +1,14 @@
+diff --git a/lib/install.js b/lib/install.js
+--- a/lib/install.js
++++ b/lib/install.js
+@@ -231,7 +231,9 @@
+                 contentShasums[filename] = checksum
+                 log.verbose('content checksum', filename, checksum)
+               }),
+-              tar.extract({
++              // Promi: tar 8 consumes the checksummed stream as an async iterable.
++              input => tar.extract({
++                input,
+                 strip: 1,
+                 cwd: tarExtractDir,
+                 filter: isValid,

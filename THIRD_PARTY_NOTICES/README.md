@@ -84,6 +84,13 @@ CMap, ICC, OpenJPEG/QCMS and Foxit/Liberation font notices are retained separate
 particular build does not use all those assets. Retain required source headers through bundling.
 KaTeX's installed license is included; inspect actual generated font/assets before release.
 
+## December 2026 dependency refresh
+
+The manifest retains earlier versions and adds the updated packages from the frozen
+macOS arm64 install. Rolldown's native binding uses the license at its v1.5.1 tag.
+The main package also supplies a third-party license file. The [dependency review](../docs/dependency-security.md)
+explains the sandbox-runtime and node-gyp patches. Verify other native platforms separately.
+
 ## Patches and native binaries
 
 `manifest.json` records versions and SHA-256 values of maintained patches under `patches/`

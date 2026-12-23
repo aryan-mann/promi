@@ -4,7 +4,7 @@
 
 The public-preview path is a reviewed **source checkout → `pnpm start` → local browser** on macOS or Linux. It does not require an installer, background service, Electron, Apple signing/notarization or a DMG. This page does not assert that a public repository or downloadable release is available.
 
-See the [maintainer checklist](open-source-checklist.md) for CI/publication steps and the [dependency security review](dependency-security.md) for outstanding advisories. The source notice gate passing does not mean the advisory gate passes.
+See the [maintainer checklist](open-source-checklist.md) for CI/publication steps and the [dependency security review](dependency-security.md) for audit results and patch maintenance. The source notice gate passing does not mean the advisory gate passes.
 
 The previous six dependency/notice gaps are addressed in the source inventory. The candidate replaces the blocked Markdown/highlighter dependencies with `react-markdown` 10.1.0, `remark-gfm` 4.0.1, `remark-math` 6.0.0 and `highlight.js` 11.11.1; scopes swipe to 0.0.23 and scroll-bar to 2.3.7 with reviewed source provenance; and uses ordinary `http-proxy-agent` 7.0.2 / `https-proxy-agent` 7.0.6 for Pi AI. Automatic Kerberos/Negotiate is omitted specifically on the AWS Bedrock `NodeHttpHandler` HTTP(S) proxy-agent path. This is not a general removal of Promi authentication; other provider/undici proxy support is unchanged. The strict source notice gate passes with no unresolved entries; this is not a legal sign-off or platform-artifact clearance. Deterministic tests and privacy review must be tied to the exact revision being considered.
 

@@ -19,9 +19,18 @@ overrides:
   # Pi pins these versions exactly. Preserve the security fixes while refreshing its cohort.
   # Range-wide advisory overrides are gone: they incorrectly narrowed current peer ranges.
   # These upstream ranges have no advisory-free release on their old major lines.
-  'minimatch@10.2.6': '11.0.3'
-  'minimatch@9.0.9': '11.0.3'
+  'minimatch@10.2.6': '11.0.13'
+  'minimatch@9.0.9': '11.0.13'
   'micromark-extension-math>katex': '0.19.1'
+  # These consumers restrict updates to older patch lines.
+  'engine.io-client@6.6.7>ws': '8.23.3'
+  'socket.io-adapter@2.5.8>ws': '8.23.3'
+  'app-builder-lib@26.18.1>semver': '7.8.6'
+  # Promote only the two reviewed archive consumers to the fixed tar 8 API.
+  'app-builder-lib@26.18.1>tar': '8.1.9'
+  'node-gyp@12.4.0>tar': '8.1.9'
+  # The matching patch migrates both sandbox validators to the Zod 4 runtime.
+  '@anthropic-ai/sandbox-runtime@0.0.83>zod': '4.6.7'
   # Keep standard provider proxy support without the unreviewed optional Negotiate helper.
   '@earendil-works/pi-ai>http-proxy-agent': '7.0.2'
   '@earendil-works/pi-ai>https-proxy-agent': '7.0.6'
@@ -37,6 +46,8 @@ peerDependencyRules:
     '@glideapps/glide-data-grid>react-dom': '19'
 
 patchedDependencies:
+  'node-gyp@12.4.0': patches/node-gyp@12.4.0.patch
+  '@anthropic-ai/sandbox-runtime@0.0.83': patches/@anthropic-ai__sandbox-runtime@0.0.83.patch
   '@anthropic-ai/sdk@0.129.0': patches/@anthropic-ai__sdk@0.129.0.patch
   'openai@7.19.0': patches/openai@7.19.0.patch
   '@earendil-works/pi-ai@1.4.0': patches/@earendil-works__pi-ai@1.4.0.patch

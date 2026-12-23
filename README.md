@@ -9,7 +9,7 @@ A local AI workspace that can build its own extensions. Powered by [Pi Durable](
 
 Ask Promi to build a reading list in your sidebar, add a `/standup` command or give a project its own task board. It writes and checks the [plugin](packages/core/product-docs/plugins/start.md), then asks for your approval before turning it on. For deeper changes, Promi can edit its own source and [rebuild itself](packages/core/product-docs/features/maintenance.md) with your go-ahead.
 
-**macOS and Linux** · [Source preview](docs/public-release.md) · [Troubleshooting](docs/public-release.md#troubleshooting) · [Known dependency issues](docs/dependency-security.md)
+**macOS and Linux** · [Source preview](docs/public-release.md) · [Troubleshooting](docs/public-release.md#troubleshooting) · [Dependency review](docs/dependency-security.md)
 
 ## Set up with an agent
 
