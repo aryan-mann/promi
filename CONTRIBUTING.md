@@ -37,7 +37,7 @@ GitHub Actions dependencies are checksum-pinned and proposed for monthly Dependa
 
 Never submit credentials, auth callbacks, profile databases, session transcripts, private screenshots or unredacted logs. Use clearly synthetic test data. Report suspected vulnerabilities through [SECURITY.md](SECURITY.md), not public issues.
 
-CI runs Gitleaks 8.30.1 against reachable history, with default rules and no inline allow comments. `.gitleaksignore` contains exact historical commit/path/rule/line fingerprints from a contextual review of synthetic redaction fixtures and noncredential UI identifiers. It is not a whole-file exemption. Review any new finding before adding a fingerprint; real credentials must be revoked, not allowlisted. Rewriting or rebasing commits can require re-review of changed fingerprints.
+CI runs Gitleaks 8.30.1 against reachable history, with default rules and no inline allow comments. `.gitleaksignore` contains exact historical commit/path/rule/line fingerprints from a contextual review of synthetic fixtures, UI identifiers and a vocabulary file checksum. It is not a whole-file exemption. Review any new finding before adding a fingerprint; real credentials must be revoked, not allowlisted. Rewriting or rebasing commits can require re-review of changed fingerprints.
 
 Local equivalent, after installing the reviewed scanner:
 

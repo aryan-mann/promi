@@ -1,42 +1,81 @@
-# Promi
+<p>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/promi-hero-dark.svg">
+  <img src="docs/images/promi-hero.svg" width="100%" alt="Promi — sample chat about building a reading list in the sidebar.">
+</picture>
+</p>
 
-A local AI workspace for conversations, files, projects, and connected tools, powered by [Pi](https://github.com/badlogic/pi-mono).
+A local AI workspace that can build its own extensions. Powered by [Pi Durable](https://github.com/earendil-works/pi/tree/main/packages/durable).
 
-## Source preview: macOS and Linux
+Ask Promi to build a reading list in your sidebar, add a `/standup` command or give a project its own task board. It writes and checks the [plugin](packages/core/product-docs/plugins/start.md), then asks for your approval before turning it on. For deeper changes, Promi can edit its own source and [rebuild itself](packages/core/product-docs/features/maintenance.md) with your go-ahead.
 
-The preview entry point is a **source checkout running in your local browser**, not a binary installer or Electron download. macOS and Linux are source targets; actual launches on both platforms and binary releases remain unverified for this candidate. See [setup and acceptance status](docs/public-release.md).
+**macOS and Linux** · [Source preview](docs/public-release.md) · [Troubleshooting](docs/public-release.md#troubleshooting) · [Known dependency issues](docs/dependency-security.md)
 
-Prerequisites: Node **22.19.0 or newer**, **pnpm 12.17.0** (the exact `packageManager` pin), a current browser, and network access for dependencies. Node has a minimum version, not an exact pin. Linux Bash sandboxing also needs working user namespaces, `bubblewrap` (`bwrap`) and `socat`; see the setup guide. Use a reviewed checkout and install the toolchain through trusted sources before continuing.
+## Set up with an agent
 
-The upstream is `https://github.com/aryan-mann/promi`. Once it is public (or your account has access), clone it with `git clone https://github.com/aryan-mann/promi.git` and `cd promi`. Repository visibility and hosted CI results must be checked separately; this guide does not publish it.
+Point your coding agent at this repo with one line.
 
-Run these yourself when ready, from the repository root:
+```text
+Set up https://github.com/aryan-mann/promi for me using its README.
+```
+
+<details>
+<summary>Hey agent 👋 Here’s how to set up Promi</summary>
+
+1. Check for macOS or Linux, Git, Node.js **22.19.0 or newer** and **pnpm 12.17.0**. On Linux, check `bwrap`, `socat` and user namespaces. Help the user with missing prerequisites and ask before making system changes.
+2. Clone `https://github.com/aryan-mann/promi.git` into a new folder. If a checkout exists, confirm it’s the right one and that Promi is stopped before installing there. Keep local changes intact.
+3. Read [AGENTS.md](AGENTS.md) and the [setup guide](docs/public-release.md). Run `pnpm install --frozen-lockfile` in the repo. If it fails, diagnose the error without changing the lockfile or disabling security checks.
+4. Hand off the first launch. Give the user a command with the actual checkout path and `pnpm start`. Walk them through the password prompt, printed local URL and model picker below. Keep Promi on localhost. Passwords, sign-in links and API keys stay out of chat.
+
+</details>
+
+## DIY setup
+
+You'll need [Git](https://git-scm.com/downloads), [Node.js](https://nodejs.org/en/download) **22.19.0 or newer**, [pnpm](https://pnpm.io/installation) **12.17.0** and access to this repo. On Linux, [check the sandbox requirements](docs/public-release.md#prerequisites) too.
+
+<details>
+<summary>How do I check my versions?</summary>
+
+Open a terminal and run these commands.
 
 ```sh
+git --version
 node --version
 pnpm --version
-pnpm install --frozen-lockfile
+```
+
+If you have Node and npm but need pnpm, run `npm install --global pnpm@12.17.0`.
+
+</details>
+
+**1. Install and start.** Open a terminal in the folder where you want to keep Promi. The first build can take a few minutes.
+
+```sh
+git clone https://github.com/aryan-mann/promi.git &&
+cd promi &&
+pnpm install --frozen-lockfile &&
 pnpm start
 ```
 
-Installation runs the repository's allowed dependency build scripts and can download Electron even though this browser path does not launch it. First start prompts privately for a browser password, installs locked dependencies into a private application slot, and builds the core and browser automatically. Open the printed address (normally **http://127.0.0.1:1337**); no browser opens automatically. Keep the terminal running; Ctrl+C stops Promi.
+**2. Sign in.** Set a password when prompted. Leave the terminal open, visit the address it prints (usually **http://127.0.0.1:1337**) and enter the same password.
 
-Later `pnpm start` runs the saved build: **editing or updating the checkout does not automatically rebuild or restart it**. Use confirmed **Rebuild** in Settings for application changes, or stop the launcher and use `pnpm start:fresh`. Supervisor/toolchain changes need manual adoption. See [supervisor lifecycle](docs/development/supervisor.md).
+**3. Pick a model.** Under **Choose your provider**, sign in or enter your API key in the provider form. Choose a model and click **Use this model**. Your provider may receive prompts, files and tool results and may charge for requests, including the automatic “Hi Promi!” greeting.
 
-Choose a provider/model in model setup. No company account, VPN, Tailscale, plugin bundle or dictation service is required. Model requests can send chat/file content to the selected provider and incur charges, including the initial “Hi Promi!” greeting once a model is usable. Dictation is bundled but off by default; it needs explicit endpoint/model configuration and a dedicated credential. Browser speech and optional downloaded local speech have different privacy and setup requirements. Read [optional features and privacy](docs/public-release.md#providers-voice-and-costs) before enabling them.
+> **Try asking** “Build me a reading list in the sidebar. Let me add books from chat and mark them as finished.”
 
-The local listener is loopback-only, but still requires a password. Do not publish it through a tunnel or reverse proxy. Promi runs with your OS account's authority; its Bash sandbox does not isolate trusted Node plugins. Production state lives in `~/.promi`, with shared files in `~/.agents/workspace`. Never share profiles, credentials or full transcripts in bug reports. See [security](SECURITY.md).
+Press **Ctrl+C** in the terminal to stop Promi. Next time, run `pnpm start` from the `promi` folder.
 
-## Contributors
+<details>
+<summary>Updates, privacy and more</summary>
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md) before working here. Agents must not launch, restart or run a desktop build without the required explicit approval; the human setup commands above are not that approval. [Verification](docs/development/verification.md) distinguishes non-launch checks, scratch-core tests and human acceptance.
+The installer runs approved dependency scripts and may download Electron. After a source update, use **Settings → App → App & updates → Apply local changes** or stop Promi and run `pnpm start:fresh`. A regular start reuses the saved build.
 
-`pnpm dev` is watched browser development (and opens a tab); it defaults to `~/.promi-dev` and `~/.agents-dev`, unlike production `pnpm start`. Tailscale and Electron launchers exist but are not prerequisites or the baseline preview path.
+Promi stores private data in `~/.promi` and shared files in `~/.agents/workspace`. Keep Promi on localhost. Trusted plugins run with your account’s permissions outside the Bash sandbox.
 
-## Preview readiness
+[Voice and costs](docs/public-release.md#providers-voice-and-costs) · [Security guide](docs/security.md) · [Report a vulnerability](SECURITY.md)
 
-Source preparation is not publication clearance. The [maintainer checklist](docs/open-source-checklist.md) tracks platform launch checks, CI, privacy decisions and publication approval. The [dependency security review](docs/dependency-security.md) records the remaining Zod 3 high-severity advisory; it is not suppressed in CI. Do not treat this preview as security-certified.
+</details>
 
-## License
+[Contributing](CONTRIBUTING.md) · [Agent instructions](AGENTS.md) · [Verification](docs/development/verification.md) · [Maintainer checklist](docs/open-source-checklist.md)
 
-Copyright 2026 Aryan Mann. Promi's original code and documentation are licensed under [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Third-party code, dependencies, assets and models retain their own licenses and notices. See the [reviewed third-party inventory](THIRD_PARTY_NOTICES/README.md). Passing the strict source notice gate is not platform-artifact or publication clearance.
+© 2026 Aryan Mann · [Apache 2.0](LICENSE) · [Notice](NOTICE) · [Third-party licenses](THIRD_PARTY_NOTICES/README.md)
