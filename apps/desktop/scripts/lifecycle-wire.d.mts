@@ -1,0 +1,16 @@
+import type { z } from "zod";
+import type { LifecycleAction, LifecycleJob, LifecycleStatus, SupervisorStatus, SupervisorDiagnostics, LifecyclePrepareRequest, LifecyclePrepareResult, LifecycleConfirmRequest, LifecycleCancelRequest, LifecycleInterruptRequest } from "@promi/protocol";
+export const actionSchema: z.ZodType<LifecycleAction>;
+export const jobSchema: z.ZodType<LifecycleJob>;
+export const statusSchema: z.ZodType<LifecycleStatus>;
+export const supervisorStatusSchema: z.ZodType<SupervisorStatus>;
+export const supervisorDiagnosticsSchema: z.ZodType<SupervisorDiagnostics>;
+export const supervisorExitSchema: z.ZodType<NonNullable<SupervisorDiagnostics["lastExit"]>>;
+export const supervisorHostFailureSchema: z.ZodType<NonNullable<SupervisorDiagnostics["lastHostFailure"]>>;
+export const prepareSchema: z.ZodType<LifecyclePrepareRequest>;
+export const prepareResultSchema: z.ZodType<LifecyclePrepareResult>;
+export const confirmSchema: z.ZodType<LifecycleConfirmRequest>;
+export const cancelSchema: z.ZodType<LifecycleCancelRequest>;
+export const interruptSchema: z.ZodType<LifecycleInterruptRequest>;
+export const recoverySchema: z.ZodType<{ recoveryRequired: true }>;
+export function requiresManualRecovery(previous: { job?: { phase: string } | null } | null | undefined, marker?: { recoveryRequired: true } | null): boolean;

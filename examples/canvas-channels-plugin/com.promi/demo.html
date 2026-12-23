@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Canvas channel demo</title>
+<style>
+  :root { color-scheme: light dark; font: 15px system-ui; }
+  body { margin: 1rem; }
+  input { box-sizing: border-box; width: 100%; max-width: 32rem; }
+  button { margin: .5rem .25rem .5rem 0; }
+  output { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+<h1>Canvas channel demo</h1>
+<label for="text">Message to echo</label><br>
+<input id="text" maxlength="1000" value="Hello from this canvas page">
+<div><button id="echo">Echo message</button><button id="welcome">Get greeting</button></div>
+<output id="result" aria-live="polite"></output>
+<script>
+  const text = document.querySelector('#text');
+  const result = document.querySelector('#result');
+  const echo = document.querySelector('#echo'), welcome = document.querySelector('#welcome');
+  const decoder = new TextDecoder(), encoder = new TextEncoder();
+  async function run(name, bytes) {
+    echo.disabled = welcome.disabled = true;
+    result.textContent = 'Connecting…';
+    let channel;
+    try {
+      channel = await window.promiChannels.open(name);
+      // Consume concurrently: echo acknowledges the input only after its reply is consumed.
+      const read = (async () => {
+        let received = false;
+        for await (const value of channel.messages) {
+          received = true;
+          result.textContent = decoder.decode(value);
+        }
+        if (!received) throw new Error('No data');
+      })();
+      const written = bytes ? channel.send(bytes).then(() => channel.close()) : undefined;
+      await Promise.all([read, written]);
+    } catch {
+      result.textContent = 'Couldn’t get a response. Try again.';
+    } finally {
+      channel?.close();
+      echo.disabled = welcome.disabled = false;
+    }
+  }
+  echo.onclick = () => { if (text.value) void run('echo', encoder.encode(text.value)); };
+  welcome.onclick = () => void run('welcome');
+</script>
+</html>

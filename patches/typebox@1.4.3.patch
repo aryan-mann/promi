@@ -1,0 +1,201 @@
+diff --git a/build/schema/engine/_json.mjs b/build/schema/engine/_json.mjs
+new file mode 100644
+index 0000000..3a79014
+--- /dev/null
++++ b/build/schema/engine/_json.mjs
+@@ -0,0 +1,29 @@
++// Proposed upstream TypeBox 1.3.27 addition: dynamic fast path for Type.Json().
++//
++// Type.Json() is a cyclic schema. The dynamic checker resolves its `$ref: 'Json'` by
++// walking the whole root schema once per JSON node, so a large schema with many Json
++// fields costs hundreds of milliseconds to check. The schema's meaning is fixed, so the
++// checker tests the value directly with the same keyword semantics: type
++// null|boolean|number|string, `items` over arrays (holes skipped), and
++// `additionalProperties` over own property names of non-array objects.
++import { Guard as G } from '../../guard/index.mjs';
++/** Returns true for schemas built by Type.Json(); `~json` is the extension's hidden marker. */
++export function IsJsonExtension(schema) {
++    return G.IsObject(schema) && schema['~json'] === true;
++}
++function IsJsonValue(value) {
++    return G.IsNull(value) || G.IsBoolean(value) || G.IsNumber(value) || G.IsString(value) ||
++        (G.IsArray(value)
++            ? G.Every(value, 0, (element) => IsJsonValue(element))
++            : G.IsObjectNotArray(value) && G.Keys(value).every((key) => IsJsonValue(value[key])));
++}
++/** Checks a Json value and records the indices or keys its `items` or `additionalProperties` evaluate. */
++export function CheckJsonExtension(context, value) {
++    if (!IsJsonValue(value))
++        return false;
++    if (G.IsArray(value))
++        G.Every(value, 0, (_element, index) => context.AddIndex(index));
++    else if (G.IsObjectNotArray(value))
++        G.Keys(value).forEach((key) => context.AddKey(key));
++    return true;
++}
+diff --git a/build/schema/engine/schema.mjs b/build/schema/engine/schema.mjs
+index d736047..d5295c4 100644
+--- a/build/schema/engine/schema.mjs
++++ b/build/schema/engine/schema.mjs
+@@ -1,6 +1,7 @@
+ // deno-fmt-ignore-file
+ import * as Schema from '../types/index.mjs';
+ import { BuildRefine, CheckRefine, ErrorRefine } from './_refine.mjs';
++import { CheckJsonExtension, IsJsonExtension } from './_json.mjs';
+ import * as Stack from './_stack.mjs';
+ import { EmitGuard as E, Guard as G } from '../../guard/index.mjs';
+ import { BuildAdditionalItems, CheckAdditionalItems, ErrorAdditionalItems } from './additionalItems.mjs';
+@@ -255,6 +256,8 @@ export function CheckSchemaPushStack(stack, context, schema, value) {
+     return (context.Push() && CheckSchema(stack, context, schema, value)) && context.Pop();
+ }
+ export function CheckSchema(stack, context, schema, value) {
++    if (IsJsonExtension(schema))
++        return CheckJsonExtension(context, value);
+     const current = Stack.NextStack(stack, schema);
+     const result = Schema.IsSchemaBoolean(schema) ? CheckSchemaBoolean(current, context, schema, value) : ((!Schema.IsType(schema) || CheckType(current, context, schema, value)) &&
+         (!(G.IsObject(value) && !G.IsArray(value)) || ((!Schema.IsRequired(schema) || CheckRequired(current, context, schema, value)) &&
+@@ -307,6 +310,9 @@ export function ErrorSchemaPushStack(stack, context, schemaPath, instancePath, s
+     return (context.Push() && ErrorSchema(stack, context, schemaPath, instancePath, schema, value)) && context.Pop();
+ }
+ export function ErrorSchema(stack, context, schemaPath, instancePath, schema, value) {
++    // Valid Json values produce no errors; invalid ones take the standard path for precise errors.
++    if (IsJsonExtension(schema) && CheckJsonExtension(context, value))
++        return true;
+     // Optimization: We can safely terminate here when the context is at capacity because we are unable to
+     // append additional errors. It is worth being mindful that logical keywords such as allOf, anyOf,
+     // oneOf pass a new context per operand, so the capacity check applies per context, not across the
+diff --git a/build/type/types/index.d.mts b/build/type/types/index.d.mts
+index cd6a0e8..318a577 100644
+--- a/build/type/types/index.d.mts
++++ b/build/type/types/index.d.mts
+@@ -18,6 +18,7 @@ export * from './identifier.mjs';
+ export * from './dependent.mjs';
+ export * from './infer.mjs';
+ export * from './integer.mjs';
++export * from './json.mjs';
+ export * from './intersect.mjs';
+ export * from './literal.mjs';
+ export * from './never.mjs';
+diff --git a/build/type/types/index.mjs b/build/type/types/index.mjs
+index cdda749..08fe962 100644
+--- a/build/type/types/index.mjs
++++ b/build/type/types/index.mjs
+@@ -24,6 +24,7 @@ export * from './identifier.mjs';
+ export * from './dependent.mjs';
+ export * from './infer.mjs';
+ export * from './integer.mjs';
++export * from './json.mjs';
+ export * from './intersect.mjs';
+ export * from './literal.mjs';
+ export * from './never.mjs';
+diff --git a/build/type/types/json.d.mts b/build/type/types/json.d.mts
+new file mode 100644
+index 0000000..fe4cee5
+--- /dev/null
++++ b/build/type/types/json.d.mts
+@@ -0,0 +1,24 @@
++import type { TArray } from './array.mjs';
++import type { TBoolean } from './boolean.mjs';
++import type { TCyclic } from './cyclic.mjs';
++import type { TNull } from './null.mjs';
++import type { TNumber } from './number.mjs';
++import type { TObject } from './object.mjs';
++import type { TRef } from './ref.mjs';
++import type { TString } from './string.mjs';
++import type { TUnion } from './union.mjs';
++
++/** JSON values are recursively closed over arrays and string-keyed objects. */
++export type StaticJson = null | boolean | number | string | StaticJson[] | { [key: string]: StaticJson };
++
++/** A genuine cyclic JSON schema with a specialized, unbounded static representation. */
++export interface TJson extends TCyclic<{
++    Json: TUnion<[TNull, TBoolean, TNumber, TString, TArray<TRef<'Json'>>, TObject<{}>]>;
++}, 'Json'> {
++    '~json': true;
++}
++
++/** Creates an arbitrary-depth JSON value type, with recursive static inference. */
++export declare function Json(): TJson;
++/** Returns true if the given value was built as a Json type. */
++export declare function IsJson(value: unknown): value is TJson;
+diff --git a/build/type/types/json.mjs b/build/type/types/json.mjs
+new file mode 100644
+index 0000000..812e800
+--- /dev/null
++++ b/build/type/types/json.mjs
+@@ -0,0 +1,30 @@
++// Proposed upstream TypeBox 1.3.27 addition: build/type/types/json.mjs
++import { Memory } from '../../system/memory/index.mjs';
++import { Array } from './array.mjs';
++import { Boolean } from './boolean.mjs';
++import { Cyclic, IsCyclic } from './cyclic.mjs';
++import { Null } from './null.mjs';
++import { Number } from './number.mjs';
++import { Object } from './object.mjs';
++import { Ref } from './ref.mjs';
++import { String } from './string.mjs';
++import { Union } from './union.mjs';
++
++/** Creates an arbitrary-depth JSON value type, with recursive static inference. */
++export function Json() {
++    const schema = Cyclic({
++        Json: Union([
++            Null(), Boolean(), Number(), String(),
++            Array(Ref('Json')),
++            // additionalProperties checks every key, including keys containing newlines.
++            Object({}, { additionalProperties: Ref('Json') }),
++        ]),
++    }, 'Json');
++    // Retain the Cyclic kind so existing TypeBox schema operations keep their semantics.
++    return Memory.Update(schema, { '~json': true }, {});
++}
++
++/** Returns true if the given value was built as a Json type. */
++export function IsJson(value) {
++    return IsCyclic(value) && value['~json'] === true;
++}
+diff --git a/build/type/types/static.d.mts b/build/type/types/static.d.mts
+index baa0e39..c036800 100644
+--- a/build/type/types/static.d.mts
++++ b/build/type/types/static.d.mts
+@@ -8,6 +8,7 @@ import type { StaticCyclic, TCyclic } from './cyclic.mjs';
+ import type { StaticEnum, TEnum, TEnumValue } from './enum.mjs';
+ import type { StaticFunction, TFunction } from './function.mjs';
+ import type { StaticInteger, TInteger } from './integer.mjs';
++import type { StaticJson, TJson } from './json.mjs';
+ import type { StaticDependent, TDependent } from './dependent.mjs';
+ import type { StaticIntersect, TIntersect } from './intersect.mjs';
+ import type { StaticLiteral, TLiteral, TLiteralValue } from './literal.mjs';
+@@ -34,7 +35,7 @@ export type StaticEvaluate<T> = {
+     [K in keyof T]: T[K];
+ } & {};
+ export type StaticDirection = 'Encode' | 'Decode';
+-export type StaticType<Stack extends string[], Direction extends StaticDirection, Context extends TProperties, This extends TProperties, Type extends TSchema> = (Type extends TCodec<infer Type extends TSchema, infer Decoded extends unknown> ? StaticCodec<Stack, Direction, Context, This, Type, Decoded> : Type extends TAny ? StaticAny : Type extends TArray<infer Items extends TSchema> ? StaticArray<Stack, Direction, Context, This, Type, Items> : Type extends TBigInt ? StaticBigInt : Type extends TBoolean ? StaticBoolean : Type extends TConstructor<infer Parameters extends TSchema[], infer ReturnType extends TSchema> ? StaticConstructor<Stack, Direction, Context, This, Parameters, ReturnType> : Type extends TEnum<infer Values extends TEnumValue[]> ? StaticEnum<Values> : Type extends TFunction<infer Parameters extends TSchema[], infer ReturnType extends TSchema> ? StaticFunction<Stack, Direction, Context, This, Parameters, ReturnType> : Type extends TDependent<infer If extends TSchema, infer Then extends TSchema, infer Else extends TSchema> ? StaticDependent<Stack, Direction, Context, This, If, Then, Else> : Type extends TInteger ? StaticInteger : Type extends TIntersect<infer Types extends TSchema[]> ? StaticIntersect<Stack, Direction, Context, This, Types> : Type extends TLiteral<infer Value extends TLiteralValue> ? StaticLiteral<Value> : Type extends TNever ? StaticNever : Type extends TNull ? StaticNull : Type extends TNumber ? StaticNumber : Type extends TObject<infer Properties extends TProperties> ? StaticObject<Stack, Direction, Context, This, Properties> : Type extends TRecord<infer Key extends string, infer Value extends TSchema> ? StaticRecord<Stack, Direction, Context, This, Key, Value> : Type extends TCyclic<infer Defs extends TProperties, infer Ref extends string> ? StaticCyclic<Stack, Direction, Context, This, Defs, Ref> : Type extends TRef<infer Ref extends string> ? StaticRef<Stack, Direction, Context, This, Ref> : Type extends TString ? StaticString : Type extends TSymbol ? StaticSymbol : Type extends TTemplateLiteral<infer Pattern extends string> ? StaticTemplateLiteral<Pattern> : Type extends TThis ? StaticThis<Stack, Direction, Context, This> : Type extends TTuple<infer Items extends TSchema[]> ? StaticTuple<Stack, Direction, Context, This, Type, Items> : Type extends TUndefined ? StaticUndefined : Type extends TUnion<infer Types extends TSchema[]> ? StaticUnion<Stack, Direction, Context, This, Types> : Type extends TUnknown ? StaticUnknown : Type extends TUnsafe<infer Type extends unknown> ? StaticUnsafe<Type> : Type extends TVoid ? StaticVoid : XStatic<Type>);
++export type StaticType<Stack extends string[], Direction extends StaticDirection, Context extends TProperties, This extends TProperties, Type extends TSchema> = (Type extends TCodec<infer Type extends TSchema, infer Decoded extends unknown> ? StaticCodec<Stack, Direction, Context, This, Type, Decoded> : Type extends TJson ? StaticJson : Type extends TAny ? StaticAny : Type extends TArray<infer Items extends TSchema> ? StaticArray<Stack, Direction, Context, This, Type, Items> : Type extends TBigInt ? StaticBigInt : Type extends TBoolean ? StaticBoolean : Type extends TConstructor<infer Parameters extends TSchema[], infer ReturnType extends TSchema> ? StaticConstructor<Stack, Direction, Context, This, Parameters, ReturnType> : Type extends TEnum<infer Values extends TEnumValue[]> ? StaticEnum<Values> : Type extends TFunction<infer Parameters extends TSchema[], infer ReturnType extends TSchema> ? StaticFunction<Stack, Direction, Context, This, Parameters, ReturnType> : Type extends TDependent<infer If extends TSchema, infer Then extends TSchema, infer Else extends TSchema> ? StaticDependent<Stack, Direction, Context, This, If, Then, Else> : Type extends TInteger ? StaticInteger : Type extends TIntersect<infer Types extends TSchema[]> ? StaticIntersect<Stack, Direction, Context, This, Types> : Type extends TLiteral<infer Value extends TLiteralValue> ? StaticLiteral<Value> : Type extends TNever ? StaticNever : Type extends TNull ? StaticNull : Type extends TNumber ? StaticNumber : Type extends TObject<infer Properties extends TProperties> ? StaticObject<Stack, Direction, Context, This, Properties> : Type extends TRecord<infer Key extends string, infer Value extends TSchema> ? StaticRecord<Stack, Direction, Context, This, Key, Value> : Type extends TCyclic<infer Defs extends TProperties, infer Ref extends string> ? StaticCyclic<Stack, Direction, Context, This, Defs, Ref> : Type extends TRef<infer Ref extends string> ? StaticRef<Stack, Direction, Context, This, Ref> : Type extends TString ? StaticString : Type extends TSymbol ? StaticSymbol : Type extends TTemplateLiteral<infer Pattern extends string> ? StaticTemplateLiteral<Pattern> : Type extends TThis ? StaticThis<Stack, Direction, Context, This> : Type extends TTuple<infer Items extends TSchema[]> ? StaticTuple<Stack, Direction, Context, This, Type, Items> : Type extends TUndefined ? StaticUndefined : Type extends TUnion<infer Types extends TSchema[]> ? StaticUnion<Stack, Direction, Context, This, Types> : Type extends TUnknown ? StaticUnknown : Type extends TUnsafe<infer Type extends unknown> ? StaticUnsafe<Type> : Type extends TVoid ? StaticVoid : XStatic<Type>);
+ /** Infers a static type from a TypeBox type using Parse logic. */
+ export type StaticParse<Type extends TSchema, Context extends TProperties = {}, Result extends unknown = StaticType<[], 'Encode', Context, {}, Type>> = Result;
+ /** Infers a static type from a TypeBox type using Decode logic. */
+diff --git a/build/typebox.d.mts b/build/typebox.d.mts
+index 37b1670..d5e2fce 100644
+--- a/build/typebox.d.mts
++++ b/build/typebox.d.mts
+@@ -44,6 +44,7 @@ export { Identifier, IsIdentifier, type TIdentifier } from './type/types/identif
+ export { Dependent, IsDependent, type TDependent } from './type/types/dependent.mjs';
+ export { Infer, IsInfer, type TInfer } from './type/types/infer.mjs';
+ export { Integer, IsInteger, type TInteger } from './type/types/integer.mjs';
++export { Json, IsJson, type TJson, type StaticJson } from './type/types/json.mjs';
+ export { Intersect, IsIntersect, type TIntersect } from './type/types/intersect.mjs';
+ export { IsLiteral, Literal, type TLiteral, type TLiteralValue } from './type/types/literal.mjs';
+ export { IsNever, Never, type TNever } from './type/types/never.mjs';
+diff --git a/build/typebox.mjs b/build/typebox.mjs
+index 5fe1cba..fefc7df 100644
+--- a/build/typebox.mjs
++++ b/build/typebox.mjs
+@@ -62,6 +62,7 @@ export { Identifier, IsIdentifier } from './type/types/identifier.mjs';
+ export { Dependent, IsDependent } from './type/types/dependent.mjs';
+ export { Infer, IsInfer } from './type/types/infer.mjs';
+ export { Integer, IsInteger } from './type/types/integer.mjs';
++export { Json, IsJson } from './type/types/json.mjs';
+ export { Intersect, IsIntersect } from './type/types/intersect.mjs';
+ export { IsLiteral, Literal } from './type/types/literal.mjs';
+ export { IsNever, Never } from './type/types/never.mjs';

@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "canvas-channels-demo",
+  "version": "0.1.0",
+  "description": "Echo a message inside an isolated canvas page to demonstrate live plugin channels.",
+  "extensions": { "com.promi": {
+    "displayName": "Canvas channel demo",
+    "defaultEnabled": false,
+    "native": { "contract": 1, "entry": "./com.promi/entry.mjs" },
+    "contributions": [{ "kind": "threadPanel", "id": "demo", "title": "Channel demo",
+      "file": "channel-demo.json", "entry": "./com.promi/demo.html", "permissions": {
+        "capabilities": ["scripts", "channels"],
+        "channels": [{ "name": "echo", "direction": "duplex" }, { "name": "welcome", "direction": "receive" }],
+        "reason": "Echo text you enter or fetch a greeting from this plugin. Neither action runs a command or saves the text."
+      }
+    }]
+  } }
+}

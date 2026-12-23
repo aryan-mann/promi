@@ -1,0 +1,1406 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Todo board</title>
+<style>
+  /* Promi's theme tokens (promi://plugins/styles.md). The frame follows Promi's light or dark theme through color-scheme. */
+  :root {
+    color-scheme: light dark;
+    --bg: #0e1116; --raised: #151a21; --hover: #1a2029; --field: #0e1116;
+    --border: #232a33; --border-soft: #1b222b; --border-strong: #303945;
+    --text: #e6e9ee; --dim: #98a2b0; --faint: #67717f;
+    --accent: #f0803c; --accent-soft: rgba(240, 128, 60, 0.14); --primary: #b94e16; --on-primary: #ffffff;
+    --danger: #f2555a; --danger-soft: rgba(242, 85, 90, 0.12);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35); --pop-shadow: 0 12px 32px rgba(0, 0, 0, 0.45); --overlay: rgba(4, 6, 9, 0.6);
+    --c-blue: #6ea8fe; --c-amber: #f0b03c; --c-green: #4cc38a; --c-red: #f2555a;
+    --c-purple: #b18cf7; --c-teal: #3cc4c4; --c-pink: #f07cb8; --c-gray: #8b95a3;
+    --radius: 10px;
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f8f7f4; --raised: #ffffff; --hover: #f1efea; --field: #ffffff;
+      --border: #dcd7ce; --border-soft: #e8e4dc; --border-strong: #b9b2a5;
+      --text: #292622; --dim: #6d5f4f; --faint: #8a7c68;
+      --accent: #602c35; --accent-soft: #e9dcd1; --primary: #602c35; --on-primary: #ffffff;
+      --danger: #c93f45; --danger-soft: rgba(201, 63, 69, 0.1);
+      --shadow: 0 1px 2px rgba(41, 38, 34, 0.08); --pop-shadow: 0 12px 32px rgba(41, 38, 34, 0.18); --overlay: rgba(41, 38, 34, 0.35);
+      --c-blue: #3b7be0; --c-amber: #c98a12; --c-green: #2f9e6a; --c-red: #c93f45;
+      --c-purple: #7c4fd6; --c-teal: #1f9999; --c-pink: #c94d8c; --c-gray: #8a8174;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--font); -webkit-font-smoothing: antialiased;
+    display: flex; flex-direction: column; overflow: hidden; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  textarea, input, select { font: inherit; color: inherit; }
+  svg { width: 16px; height: 16px; flex: none; }
+  [hidden] { display: none !important; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+  /* Top: add bar, filter and chips */
+  .top { flex: none; border-bottom: 1px solid var(--border); padding: 10px 12px 0; display: flex; flex-direction: column; gap: 8px; }
+  .top-row { display: flex; gap: 8px; align-items: center; min-width: 0; }
+  .field-box { display: flex; align-items: center; gap: 7px; min-width: 0; height: 34px; padding: 0 6px 0 10px;
+    border: 1px solid var(--border); border-radius: 9px; background: var(--field); color: var(--faint); }
+  .field-box:focus-within { border-color: var(--accent); }
+  .field-box input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; color: var(--text); font-size: 13.5px; height: 100%; }
+  .field-box kbd, .key { font: 11px var(--font); border: 1px solid var(--border); border-radius: 5px; padding: 0 5px; color: var(--faint); line-height: 16px; }
+  .add { flex: 1 1 auto; }
+  .add select { flex: none; max-width: 40%; border: 0; border-left: 1px solid var(--border); background: transparent; color: var(--dim); font-size: 13px; height: 24px; padding: 0 4px 0 8px; outline: none; cursor: pointer; }
+  .search { flex: 0 1 220px; }
+  .icon-button { width: 30px; height: 30px; border-radius: 8px; border: 0; background: transparent; color: var(--faint); display: grid; place-items: center; flex: none; padding: 0; }
+  .icon-button:hover:not(:disabled), .icon-button[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+  .icon-button:disabled { opacity: 0.3; cursor: default; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 10px; align-items: center; }
+  .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px;
+    border: 1px solid var(--border); background: transparent; color: var(--faint); font-size: 12.5px; user-select: none; }
+  .chip:hover { border-color: var(--border-strong); color: var(--text); }
+  .chip[aria-pressed="true"] { background: var(--raised); border-color: var(--border-strong); color: var(--text); box-shadow: var(--shadow); }
+  .chip[aria-pressed="false"] .dot { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--c); }
+  .chip .count { color: var(--faint); font-variant-numeric: tabular-nums; }
+  .chip-sep { flex: none; width: 1px; height: 18px; background: var(--border); margin: 0 2px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--c); }
+  #search-toggle { display: none; }
+  @media (max-width: 560px) {
+    .top-row { flex-wrap: wrap; }
+    .add { flex: 1 1 0; }
+    .search { flex: 1 1 100%; order: 2; display: none; }
+    .top.searching .search { display: flex; }
+    #search-toggle { display: grid; }
+    .top.searching #search-toggle { color: var(--accent); }
+    .field-box kbd { display: none; }
+    .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin-right: -12px; padding-right: 12px;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+    .chips::-webkit-scrollbar { display: none; }
+  }
+  @media (hover: none) { .menu-item .key { display: none; } }
+
+  /* List */
+  #list { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 40px; }
+  .inner { max-width: 860px; margin: 0 auto; }
+  .group-head { display: flex; align-items: baseline; gap: 8px; padding: 12px 6px 6px; color: var(--dim); font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+  .group-head .hint { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--faint); }
+  .group-head .grow { flex: 1; }
+  .rows { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: var(--radius); background: var(--raised); overflow: hidden; }
+  .rows.inbox { border-style: dashed; border-color: var(--border-strong); }
+  .rows.drop-target { box-shadow: 0 0 0 2px var(--accent); }
+  .row { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 6px 6px 4px; border-top: 1px solid var(--border-soft); cursor: pointer; outline: none; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+  .row:first-child { border-top: 0; }
+  .row:hover { background: var(--hover); }
+  .row:focus-visible { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
+  .row.dragging { background: var(--accent-soft) !important; box-shadow: none !important; }
+  .row.dragging > * { visibility: hidden; }
+  .row.done .title { color: var(--faint); text-decoration: line-through; text-decoration-color: var(--border-strong); }
+  .check { flex: none; width: 22px; height: 22px; padding: 0; border: 0; background: transparent; display: grid; place-items: center; border-radius: 6px; color: var(--on-primary); }
+  .check::before { content: ""; grid-area: 1 / 1; width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid var(--border-strong); background: var(--field); box-sizing: border-box; }
+  .check:hover::before { border-color: var(--accent); }
+  .check svg { grid-area: 1 / 1; width: 12px; height: 12px; stroke-width: 3; opacity: 0; position: relative; }
+  /* Not started → in progress (half filled) → done (ticked). Hover previews the next state. */
+  .check[aria-checked="false"]:hover::before { background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 35%, var(--field)) 50%, var(--field) 50%); }
+  .check[aria-checked="mixed"]::before { background: linear-gradient(90deg, var(--primary) 50%, var(--field) 50%); border-color: var(--primary); }
+  .check[aria-checked="mixed"]:hover::before { background: linear-gradient(90deg, var(--primary) 50%, color-mix(in srgb, var(--primary) 35%, var(--field)) 50%); }
+  .check[aria-checked="true"]::before { background: var(--primary); border-color: var(--primary); }
+  .check[aria-checked="true"] svg { opacity: 1; color: var(--on-primary); }
+  .pill.none { color: var(--faint); border-style: dashed; }
+  .pill.none .dot { display: none; }
+  .check-spacer { flex: none; width: 22px; }
+  .row.done .num { color: var(--faint); }
+  .grip { width: 20px; height: 30px; flex: none; display: grid; place-items: center; color: var(--faint); cursor: grab; touch-action: none; opacity: 0; border-radius: 6px; }
+  .grip svg { width: 14px; height: 14px; }
+  .row:hover .grip, .row:focus-visible .grip { opacity: 1; }
+  .num { flex: none; min-width: 22px; text-align: right; color: var(--faint); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .num.new { display: grid; place-items: center end; }
+  .num.new::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); margin-right: 3px; }
+  .body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .title { word-break: break-word; }
+  .sub { display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: 12.5px; min-width: 0; }
+  .sub .preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .meta { flex: none; display: inline-flex; align-items: center; gap: 3px; color: var(--faint); font-size: 12px; }
+  .meta svg { width: 13px; height: 13px; }
+  .chat-link { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 24px; padding: 0 6px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--dim); font-size: 12px; }
+  .chat-link svg { width: 14px; height: 14px; }
+  .chat-link:hover { border-color: var(--border); color: var(--text); background: var(--field); }
+  .pill { flex: none; display: inline-flex; align-items: center; gap: 5px; max-width: 140px; height: 22px; padding: 0 8px; border-radius: 999px; border: 1px solid var(--border); background: transparent; color: var(--dim); font-size: 12px; white-space: nowrap; }
+  .pill span:last-child { overflow: hidden; text-overflow: ellipsis; }
+  .pill:hover { border-color: var(--border-strong); color: var(--text); }
+  .sub .pill { display: none; }
+  .row .more { opacity: 0; }
+  .row:hover .more, .row:focus-visible .more, .row .more[aria-expanded="true"] { opacity: 1; }
+  @media (hover: none) { .grip, .row .more { opacity: 1; } }
+  @media (max-width: 560px) {
+    .row > .pill { display: none; }
+    .sub .pill { display: inline-flex; height: 19px; padding: 0 6px; font-size: 11.5px; }
+    .row .meta span { display: none; }
+  }
+  mark { background: var(--accent-soft); color: inherit; border-radius: 3px; }
+  .drop-line { position: fixed; height: 3px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 26; box-shadow: 0 0 0 2px var(--raised); }
+  .ghost { position: fixed; z-index: 25; pointer-events: none; background: var(--raised); border: 1px solid var(--border-strong); border-radius: var(--radius); box-shadow: var(--pop-shadow); transform: rotate(-0.6deg); }
+  body.dragging, body.dragging * { cursor: grabbing !important; }
+  .empty { padding: 36px 16px; text-align: center; color: var(--faint); display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .empty strong { color: var(--dim); font-weight: 600; }
+  .shortcuts { color: var(--faint); font-size: 12px; display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 14px; padding: 18px 0 0; }
+  .shortcuts > span { white-space: nowrap; }
+  @media (max-width: 560px) { .shortcuts { display: none; } }
+  .shortcuts .key { margin: 0 2px; }
+  .help { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+  .help td { padding: 4px 0; border-top: 1px solid var(--border-soft); vertical-align: top; }
+  .help tr.group td, .help tr.group + tr td { border-top: 0; }
+  .help tr.group td { padding-top: 14px; }
+  .help tr.group:first-child td { padding-top: 0; }
+  .help td:first-child { white-space: nowrap; padding-right: 16px; width: 1%; }
+  .help .key { margin-right: 3px; }
+  .help-group { font-size: 12px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.05em; margin-top: 4px; }
+  .link-button { border: 0; background: transparent; color: var(--accent); padding: 0; font: inherit; }
+
+  .button { border-radius: 9px; padding: 7px 14px; border: 1px solid var(--border-strong); background: transparent; font-weight: 500; white-space: nowrap; }
+  .button:hover { background: var(--hover); }
+  .button.small { padding: 4px 11px; font-size: 13px; }
+  .button.primary { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
+  .button.primary:hover { filter: brightness(1.08); }
+  .button.danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .button:disabled { opacity: 0.55; cursor: default; }
+
+  /* Menus */
+  .menu { position: fixed; z-index: 30; min-width: 210px; max-width: min(360px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; background: var(--raised); border: 1px solid var(--border-strong); border-radius: 12px; box-shadow: var(--pop-shadow); padding: 6px; display: flex; flex-direction: column; }
+  .menu-item { display: flex; align-items: center; gap: 10px; border: 0; background: transparent; border-radius: 8px; padding: 7px 10px; text-align: left; color: var(--text); white-space: nowrap; }
+  .menu-item:hover:not(:disabled), .menu-item:focus-visible { background: var(--hover); outline: none; }
+  .menu-item:disabled { color: var(--faint); cursor: default; }
+  .menu-item.danger { color: var(--danger); }
+  .menu-item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .menu-item svg { flex: none; }
+  .menu-item .key { margin-left: 16px; }
+  .menu-label { color: var(--faint); font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; padding: 6px 10px 2px; }
+  .menu-sep { border-top: 1px solid var(--border); margin: 5px 4px; }
+  .swatches { display: flex; gap: 6px; padding: 6px 10px 8px; }
+  .swatch { width: 20px; height: 20px; border-radius: 50%; border: 2px solid transparent; padding: 0; background: var(--c); }
+  .swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--raised), 0 0 0 4px var(--text); }
+
+  /* Dialogs */
+  .overlay { position: fixed; inset: 0; background: var(--overlay); display: grid; place-items: center; padding: 24px; z-index: 10; }
+  .dialog { width: min(600px, 100%); max-height: 100%; overflow-y: auto; background: var(--raised); border: 1px solid var(--border-strong);
+    border-radius: 16px; box-shadow: var(--pop-shadow); padding: 22px 24px 18px; display: flex; flex-direction: column; gap: 16px; }
+  .dialog > * { flex-shrink: 0; }
+  .dialog.narrow { width: min(440px, 100%); }
+  .dialog h3 { margin: 0; font-size: 17px; }
+  .dialog p { margin: 0; color: var(--dim); }
+  .dialog .title-input { width: 100%; border: 0; background: transparent; resize: none; font-size: 19px; font-weight: 600; line-height: 1.35; padding: 0; outline: none; overflow: hidden; }
+  .segments { display: flex; flex-wrap: wrap; gap: 6px; }
+  .segment { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--border); background: transparent; border-radius: 999px; padding: 5px 12px; color: var(--dim); font-size: 13px; }
+  .segment:hover { border-color: var(--border-strong); color: var(--text); }
+  .segment[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); color: var(--text); font-weight: 500; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .label { font-size: 12px; font-weight: 600; color: var(--dim); text-transform: uppercase; letter-spacing: 0.05em; }
+  .notes-input { width: 100%; min-height: 150px; resize: vertical; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--field); outline: none; line-height: 1.5; }
+  .notes-input:focus { border-color: var(--accent); }
+  .meta-line { color: var(--faint); font-size: 12px; }
+  .choice { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
+  .choice:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); }
+  .choice select { margin-left: auto; }
+  .select { height: 32px; border: 1px solid var(--border); border-radius: 8px; background: var(--field); padding: 0 6px; }
+  .row-line { display: flex; align-items: center; gap: 8px; }
+  .row-line .grow { flex: 1; }
+
+  /* Connections */
+  .connections { display: flex; flex-direction: column; gap: 6px; }
+  .connection { display: flex; align-items: flex-start; gap: 10px; padding: 8px 6px 8px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--field); min-width: 0; }
+  .connection > svg { margin-top: 2px; color: var(--faint); }
+  .connection .cbody { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .connection .main { word-break: break-word; white-space: pre-wrap; user-select: text; }
+  .connection .csub { color: var(--faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; }
+  .connection .icon-button { width: 26px; height: 26px; margin-top: -2px; }
+  .connection .icon-button svg { width: 14px; height: 14px; }
+  .connection.missing .main { color: var(--faint); }
+  .add-connection { display: flex; gap: 6px; flex-wrap: wrap; }
+  .add-connection input { flex: 1 1 200px; min-width: 0; height: 34px; border: 1px solid var(--border); border-radius: 9px; background: var(--field); padding: 0 10px; outline: none; }
+  .add-connection input:focus { border-color: var(--accent); }
+  .add-connection .kind { flex: none; align-self: center; font-size: 12px; color: var(--faint); min-width: 30px; }
+  .add-connection .kind:empty { display: none; }
+
+  .actions { display: flex; align-items: center; gap: 6px; }
+  .actions .grow { flex: 1; }
+  .square { width: 36px; height: 36px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 9px; border: 1px solid var(--border); background: transparent; color: var(--dim); padding: 0; }
+  .square:hover:not(:disabled) { color: var(--text); border-color: var(--border-strong); }
+  .square.danger:hover, .square.danger.confirm { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+  .square.confirm { width: auto; padding: 0 12px; }
+  .square:disabled { opacity: 0.55; cursor: default; }
+  .button.with-icon { display: inline-flex; align-items: center; gap: 6px; padding-left: 12px; }
+
+  /* Sections dialog */
+  .section-rows { display: flex; flex-direction: column; gap: 6px; }
+  .section-row { display: flex; align-items: center; gap: 6px; }
+  .section-row input { flex: 1; min-width: 0; height: 34px; border: 1px solid var(--border); border-radius: 9px; background: var(--field); padding: 0 10px; outline: none; }
+  .section-row input:focus { border-color: var(--accent); }
+  .section-row input:disabled { background: transparent; border-style: dashed; color: var(--dim); }
+  .section-row .count { color: var(--faint); font-size: 12px; min-width: 52px; text-align: right; }
+  .color-button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: transparent; display: grid; place-items: center; padding: 0; flex: none; }
+  .color-button .dot { width: 12px; height: 12px; }
+
+  @media (max-width: 560px) {
+    .overlay { padding: 0; align-items: end; }
+    .dialog { width: 100%; max-height: 92%; border-radius: 16px 16px 0 0; padding: 18px 16px 0; gap: 14px; }
+    .dialog > :last-child { position: sticky; bottom: 0; background: var(--raised); border-top: 1px solid var(--border); margin: 0 -16px; padding: 10px 16px; }
+    .notes-input { min-height: 110px; }
+  }
+
+  #toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); display: flex; align-items: center; gap: 12px;
+    background: var(--raised); border: 1px solid var(--border-strong); border-radius: 10px; padding: 8px 10px 8px 14px; box-shadow: var(--pop-shadow); font-size: 13px; z-index: 40; }
+  #toast.error { color: var(--danger); border-color: var(--danger); }
+</style>
+</head>
+<body>
+<div class="top" id="top">
+  <div class="top-row">
+    <div class="field-box add" role="group" aria-label="Add a card">
+      <span id="add-icon"></span>
+      <input id="add-input" maxlength="200" placeholder="Add a card" aria-label="New card title" autocomplete="off" enterkeyhint="done">
+      <select id="add-section" aria-label="Section for the new card" title="Section for the new card"></select>
+    </div>
+    <button type="button" class="icon-button" id="search-toggle" title="Filter" aria-label="Filter cards" aria-expanded="false"><span id="search-toggle-icon"></span></button>
+    <label class="field-box search"><span id="search-icon"></span><input id="search" type="search" placeholder="Filter" aria-label="Filter cards" autocomplete="off"><kbd>/</kbd></label>
+  </div>
+  <nav class="chips" id="chips" aria-label="Show or hide sections"></nav>
+</div>
+<main id="list" aria-label="Todo board"><div class="inner" id="inner"></div></main>
+<div id="toast" role="status" hidden></div>
+<script>
+"use strict";
+const ICONS = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
+  grip: '<circle cx="9" cy="6" r="1.4"/><circle cx="15" cy="6" r="1.4"/><circle cx="9" cy="12" r="1.4"/><circle cx="15" cy="12" r="1.4"/><circle cx="9" cy="18" r="1.4"/><circle cx="15" cy="18" r="1.4"/>',
+  archive: '<rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8M10 12h4"/>',
+  settings: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
+  top: '<path d="M6 4h12M12 20V9M7 13l5-5 5 5"/>',
+  bottom: '<path d="M6 20h12M12 4v11M7 11l5 5 5-5"/>',
+  up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  inbox: '<path d="M4 13h4l2 3h4l2-3h4"/><path d="M5 5h14l1 8v6H4v-6z"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  restore: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+  play: '<path d="M7 5v14l11-7z"/>',
+  link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
+  text: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  close: '<path d="M18 6 6 18M6 6l12 12"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+  check: '<path d="m5 12 5 5 9-10"/>',
+  section: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.3"/>',
+  keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h0M10 10h0M14 10h0M18 10h0M7 14h10"/>',
+  pencil: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/>',
+  "new-chat": '<path d="M4 5h16v11H9l-5 4z"/><path d="M12 8v5M9.5 10.5h5"/>',
+};
+function icon(name) {
+  const holder = document.createElement("span");
+  holder.style.display = "contents";
+  // Constant markup only; card and section text never goes through innerHTML.
+  holder.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name]}</svg>`;
+  return holder;
+}
+const COLORS = ["blue", "amber", "green", "red", "purple", "teal", "pink", "gray"];
+const colorVar = (name) => `--c: var(--c-${COLORS.includes(name) ? name : "gray"})`;
+const URL_PATTERN = /https?:\/\/\S+/g;
+const DAY = 86400000;
+
+let state = { sections: [], cards: [] };
+let loaded = false;
+let loadError = "";
+let lastJson = "";
+const filters = { query: "", done: false };
+const ui = { overlay: false, menu: null, drag: null, addSection: null, help: false };
+let busy = 0;
+const listEl = document.getElementById("list");
+const innerEl = document.getElementById("inner");
+const chipsEl = document.getElementById("chips");
+const toastEl = document.getElementById("toast");
+const searchEl = document.getElementById("search");
+const addInput = document.getElementById("add-input");
+const addSelect = document.getElementById("add-section");
+
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props)) {
+    if (value === undefined || value === null || value === false) continue;
+    if (key === "class") node.className = value;
+    else if (key === "text") node.textContent = value; // user text is never parsed as HTML
+    else if (key.startsWith("on")) node.addEventListener(key.slice(2), value);
+    else node.setAttribute(key, value === true ? "" : value);
+  }
+  for (const child of children) if (child) node.append(child);
+  return node;
+}
+const plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
+
+let toastTimer;
+const short = (text, length = 48) => text.length > length ? `${text.slice(0, length - 1).trimEnd()}…` : text;
+function toast(message, { error = false, action } = {}) {
+  const button = action ? el("button", { type: "button", class: "button small", text: action.label, onclick: () => { toastEl.hidden = true; action.run(); } }) : null;
+  toastEl.replaceChildren(...[el("span", { text: message }), button].filter(Boolean));
+  toastEl.className = error ? "error" : "";
+  toastEl.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.hidden = true; }, action ? 8000 : 5000);
+}
+
+function accept(result) {
+  if (result?.structuredContent && Array.isArray(result.structuredContent.sections)) {
+    const json = JSON.stringify(result.structuredContent);
+    const changed = json !== lastJson || !loaded;
+    state = JSON.parse(json);
+    lastJson = json;
+    loaded = true;
+    loadError = "";
+    return changed;
+  }
+  return false;
+}
+
+/** Run board tools in order and redraw from the last board returned. Resolves to the last result, or null on failure. */
+async function run(calls, { quiet = false } = {}) {
+  const list = Array.isArray(calls) ? calls : [calls];
+  if (!window.tools) { loadError = "This page needs permission to use the Todo board tools."; render(); return null; }
+  busy += 1;
+  try {
+    const results = await window.tools.call(list.map(([name, args]) => ({ name, arguments: args ?? {} })));
+    let changed = false;
+    for (const result of results) changed = accept(result) || changed;
+    const failed = results.find((result) => result.isError);
+    if (failed) { toast(failed.text || `${failed.name} failed`, { error: true }); render(); return null; }
+    if (changed || !quiet) render();
+    return results.at(-1);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (!loaded) { loadError = message; render(); } else toast(message, { error: true });
+    return null;
+  } finally {
+    busy -= 1;
+  }
+}
+const call = (name, args) => run([[name, args]]);
+
+// ---- Board model --------------------------------------------------------------------------------
+
+const sectionById = (id) => state.sections.find((item) => item.id === id);
+const cardById = (id) => state.cards.find((item) => item.id === id);
+/** todo (not started), doing (in progress) or done (archived). */
+const statusOf = (card) => card.status ?? (card.archived ? "done" : "todo");
+const NEXT_STATUS = { todo: "doing", doing: "done", done: "todo" };
+const STATUS_WORDS = { todo: "not started", doing: "in progress", done: "done" };
+const CHECK_STATE = { todo: "false", doing: "mixed", done: "true" };
+const isBacklog = (id) => sectionById(id)?.backlog === true;
+const active = () => state.cards.filter((card) => !card.archived);
+const unrankedCards = () => active().filter((card) => card.rank === undefined).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id - a.id);
+const rankedCards = () => active().filter((card) => card.rank !== undefined).sort((a, b) => a.rank - b.rank);
+const doneCards = () => state.cards.filter((card) => card.archived).sort((a, b) => Date.parse(b.archivedAt ?? b.updatedAt) - Date.parse(a.archivedAt ?? a.updatedAt));
+
+// ---- Linked chats -------------------------------------------------------------------------------
+
+/** Titles of linked chats, from the threads tool: id → { title, emoji?, archived? } or { missing: true }. */
+const chatInfo = new Map();
+let chatLookup = null;
+const chatIdsOf = (card) => (card.connections ?? []).filter((item) => item.kind === "chat").map((item) => item.chatId);
+const parsed = (result) => { try { return result.structuredContent ?? JSON.parse(result.text); } catch { return undefined; } };
+function chatLabel(chatId) {
+  const info = chatInfo.get(chatId);
+  if (info?.missing) return "Deleted chat";
+  return info?.title ? `${info.emoji ? `${info.emoji} ` : ""}${info.title}` : "Chat";
+}
+async function loadChatTitles() {
+  const wanted = [...new Set(state.cards.flatMap(chatIdsOf))].filter((id) => !chatInfo.has(id));
+  if (!wanted.length || !window.tools || chatLookup) return;
+  chatLookup = (async () => {
+    for (let index = 0; index < wanted.length; index += 100) {
+      const ids = wanted.slice(index, index + 100);
+      const [result] = await window.tools.call([{ name: "threads", arguments: { operation: "list", conversation_ids: ids } }]);
+      const value = result.isError ? undefined : parsed(result);
+      const found = new Map((value?.threads ?? []).map((chat) => [chat.id, chat]));
+      const missing = new Set(value?.missing ?? []);
+      for (const id of ids) {
+        const chat = found.get(id);
+        chatInfo.set(id, chat ? { title: chat.title, emoji: chat.emoji, archived: chat.archived } : missing.has(id) ? { missing: true } : {});
+      }
+    }
+  })().catch(() => { for (const id of wanted) if (!chatInfo.has(id)) chatInfo.set(id, {}); })
+    .finally(() => { chatLookup = null; if (idle()) render(); });
+}
+async function openChat(chatId) {
+  closeMenu();
+  if (chatInfo.get(chatId)?.missing) { toast("That chat was deleted.", { error: true }); return; }
+  if (!window.chats) { toast("Opening a chat from the board needs a newer Promi. Rebuild Promi to get it.", { error: true }); return; }
+  try {
+    await window.chats.open(chatId);
+  } catch (error) {
+    toast(error instanceof Error ? error.message : String(error), { error: true });
+  }
+}
+/** One linked chat opens straight away; several open a menu of them. */
+function openChats(card, anchor, point) {
+  const ids = chatIdsOf(card);
+  if (ids.length === 1) { void openChat(ids[0]); return; }
+  if (!ids.length) return;
+  popup(anchor, ids.map((id) => menuItem("chat", chatLabel(id), () => openChat(id), { disabled: chatInfo.get(id)?.missing })), point);
+}
+/** The first message of a chat started from a card: what to do, and the card in full. */
+function chatMessage(card) {
+  const section = sectionById(card.section);
+  const lines = [`I want to complete this todo: @todo#${card.id} "${card.title}"`, "",
+    `It is ${STATUS_WORDS[statusOf(card)]}${card.archived ? "" : card.rank === undefined ? ", unranked" : `, ranked ${card.rank}`}, in ${section?.title ?? "Backlog"}.`];
+  if (card.notes.trim()) lines.push("", "Notes:", card.notes.trim());
+  const others = (card.connections ?? []).filter((item) => item.kind !== "chat");
+  if (others.length) {
+    lines.push("", "Connections:");
+    for (const item of others) lines.push(`- ${item.kind === "text" ? item.text : item.kind === "uri" ? (item.title ? `${item.title} <${item.uri}>` : item.uri) : item.path}`);
+  }
+  return lines.join("\n").slice(0, 20000);
+}
+/** Start a chat about the card (primed with chatMessage, not started), link it, and open it. */
+async function startChat(card) {
+  closeMenu();
+  if (!window.tools) return;
+  const title = short(card.title, 120);
+  busy += 1;
+  toast(`Starting a chat about "${short(card.title)}"…`);
+  try {
+    const [created] = await window.tools.call([{ name: "notify", arguments: { to: "new", title, content: chatMessage(card), autostart: false } }]);
+    const value = parsed(created);
+    if (created.isError || !value?.created) throw new Error(value?.reason || created.text || "The chat was not created");
+    const chatId = value.results?.[0]?.chatId;
+    if (!chatId) throw new Error("The new chat has no id");
+    chatInfo.set(chatId, { title });
+    if (!await run([["todo_board", { kind: "update", ids: [card.id], addConnections: [{ kind: "chat", chatId }] }]])) return;
+    if (window.chats) await openChat(chatId);
+    else toast(`Started "${short(card.title)}". Open it from the chat list.`);
+  } catch (error) {
+    toast(error instanceof Error ? error.message : String(error), { error: true });
+  } finally {
+    busy -= 1;
+  }
+}
+
+function matches(card) {
+  const query = filters.query.trim().toLowerCase();
+  if (!query) return true;
+  const haystack = `${card.title}\n${card.notes}\n#${card.id}\n${sectionById(card.section)?.title ?? ""}`.toLowerCase();
+  return query.split(/\s+/).every((word) => haystack.includes(word));
+}
+const shown = (card) => !sectionById(card.section)?.collapsed && matches(card);
+
+
+// ---- Undo: the last change can be undone from its toast or with Ctrl+Z / Cmd+Z ------------------
+
+let lastUndo = null;
+/** Tool calls that put a card back as it is now: its status, section and rank. */
+function placeCalls(card) {
+  const status = statusOf(card);
+  const put = ["todo_board", { kind: "update", ids: [card.id], section: String(card.section), status }];
+  if (status === "done") return [put];
+  return [put, ["todo_board", { kind: "rank", ids: [card.id], ...(card.rank === undefined ? { unrank: true } : { rank: card.rank }) }]];
+}
+function remember(label, calls, { focus } = {}) { lastUndo = { label, calls, focus }; }
+async function undo() {
+  const item = lastUndo;
+  lastUndo = null;
+  if (!item) { toast("Nothing to undo"); return; }
+  toastEl.hidden = true;
+  if (await run(item.calls)) {
+    if (item.focus !== undefined) render({ focus: item.focus });
+    toast(`Undid ${item.label}`);
+  }
+}
+const undoAction = { label: "Undo", run: () => void undo() };
+
+/** Apply a ranking locally (as the rank call will) so the list moves at once. */
+function rankLocally(ids, where) {
+  const list = rankedCards().filter((card) => !ids.includes(card.id)).map((card) => card.id);
+  if (where.unrank) for (const id of ids) delete cardById(id).rank;
+  else {
+    const at = where.before !== undefined ? list.indexOf(where.before) : where.after !== undefined ? list.indexOf(where.after) + 1 : Math.min((where.rank ?? 1) - 1, list.length);
+    list.splice(at, 0, ...ids);
+  }
+  list.forEach((id, index) => { cardById(id).rank = index + 1; });
+}
+
+async function rank(ids, where, { focus } = {}) {
+  if (ids.length === 1) remember("the move", placeCalls(cardById(ids[0])), { focus: ids[0] });
+  rankLocally(ids, where);
+  render(focus === undefined ? undefined : { focus });
+  if (!(await call("todo_board", { kind: "rank", ids, ...where }))) await refresh();
+}
+
+// ---- Rendering ----------------------------------------------------------------------------------
+
+/** Redraw the chips and the list, keeping the focused card focused. */
+function render({ focus } = {}) {
+  void loadChatTitles();
+  const focusedRow = document.activeElement?.closest?.(".row");
+  const focusId = focus ?? (focusedRow && innerEl.contains(focusedRow) ? Number(focusedRow.dataset.id) : undefined);
+  renderChips();
+  renderAddSections();
+  innerEl.replaceChildren(...renderList());
+  if (focusId !== undefined) {
+    const row = innerEl.querySelector(`.row[data-id="${focusId}"]`);
+    if (row) { row.focus({ preventScroll: true }); if (focus !== undefined) row.scrollIntoView({ block: "nearest" }); }
+  }
+}
+
+function renderChips() {
+  const counts = new Map();
+  for (const card of active()) counts.set(card.section, (counts.get(card.section) ?? 0) + 1);
+  const done = doneCards().length;
+  chipsEl.replaceChildren(
+    ...state.sections.map((section) => el("button", {
+      type: "button", class: "chip", style: colorVar(section.color), "aria-pressed": String(!section.collapsed),
+      title: `${section.collapsed ? "Show" : "Hide"} ${section.title}. Shift-click to show only ${section.title}.`,
+      onclick: (event) => void toggleSection(section, event.shiftKey || event.metaKey),
+    }, el("span", { class: "dot" }), el("span", { text: section.title }), el("span", { class: "count", text: String(counts.get(section.id) ?? 0) }))),
+    el("span", { class: "chip-sep" }),
+    el("button", { type: "button", class: "chip", "aria-pressed": String(filters.done), title: `${filters.done ? "Hide" : "Show"} done cards`,
+      onclick: () => { filters.done = !filters.done; render(); } }, icon("check"), el("span", { text: "Done" }), el("span", { class: "count", text: String(done) })),
+    el("button", { type: "button", class: "icon-button", title: "Edit sections", "aria-label": "Edit sections", onclick: openSections }, icon("settings")),
+  );
+}
+
+function renderAddSections() {
+  const current = ui.addSection ?? addSelect.value;
+  const preferred = state.sections.find((item) => String(item.id) === current) ?? state.sections[0];
+  addSelect.replaceChildren(...state.sections.map((item) => el("option", { value: String(item.id), text: item.title, selected: item === preferred })));
+}
+
+function renderList() {
+  if (!loaded) return [renderLoadState()];
+  const all = active();
+  if (all.length === 0 && !(filters.done && doneCards().length)) {
+    return [el("div", { class: "empty" }, el("strong", { text: "Nothing on the board" }), el("span", { text: "Add a card above, or ask Promi in any chat." }))];
+  }
+  const inbox = unrankedCards().filter(shown);
+  const ranked = rankedCards().filter(shown);
+  const done = filters.done ? doneCards().filter(matches) : [];
+  const nodes = [];
+  if (inbox.length) {
+    nodes.push(el("div", { class: "group-head" }, el("span", { text: `Unranked · ${inbox.length}` }), el("span", { class: "hint", text: "Drag into the list, or press T for the top" })));
+    nodes.push(el("div", { class: "rows inbox", "data-group": "inbox", role: "list" }, ...inbox.map(renderRow)));
+  }
+  if (ranked.length) {
+    if (inbox.length) nodes.push(el("div", { class: "group-head" }, el("span", { text: "Ranked" })));
+    nodes.push(el("div", { class: "rows", "data-group": "ranked", role: "list" }, ...ranked.map(renderRow)));
+  }
+  if (!inbox.length && !ranked.length) {
+    const hiddenCount = all.filter(matches).length;
+    if (filters.query.trim() && hiddenCount === 0) {
+      nodes.push(el("div", { class: "empty" }, el("strong", { text: `No cards match “${filters.query.trim()}”` }),
+        el("button", { type: "button", class: "button small", text: "Clear filter", onclick: clearFilter })));
+    } else if (hiddenCount) {
+      nodes.push(el("div", { class: "empty" }, el("strong", { text: `${plural(hiddenCount, "card")} in hidden sections` }),
+        el("button", { type: "button", class: "button small", text: "Show all sections", onclick: () => void showAll() })));
+    }
+  }
+  if (done.length) {
+    nodes.push(el("div", { class: "group-head" }, el("span", { text: `Done · ${done.length}` }), el("span", { class: "hint", text: "Newest first" })));
+    nodes.push(el("div", { class: "rows", "data-group": "done", role: "list" }, ...done.map(renderRow)));
+  }
+  const shortcuts = renderShortcuts();
+  if (shortcuts) nodes.push(shortcuts);
+  return nodes;
+}
+
+function renderLoadState() {
+  if (!loadError) return el("div", { class: "empty" }, el("span", { text: "Loading the board…" }));
+  const noReply = /no (assistant )?messages|assistant message|has no messages/i.test(loadError);
+  return el("div", { class: "empty" },
+    el("strong", { text: noReply ? "The board opens once this chat has a reply" : "Couldn’t load the board" }),
+    el("span", { text: noReply ? "Send any message in this chat, then try again." : loadError }),
+    el("button", { type: "button", class: "button small", text: "Try again", onclick: () => void refresh() }));
+}
+
+function renderShortcuts() {
+  if (matchMedia("(hover: none)").matches) return null;
+  const key = (text) => el("span", { class: "key", text });
+  const part = (keys, label) => el("span", {}, ...keys.map(key), document.createTextNode(` ${label}`));
+  const pieces = [part(["N"], "add"), part(["↑", "↓"], "select"), part(["Space"], "start / finish"), part(["Alt", "↑", "↓"], "move"), part(["T"], "top"), part(["S"], "section"), part([MOD, "Z"], "undo")];
+  const line = el("div", { class: "shortcuts" });
+  line.append(...pieces, el("button", { type: "button", class: "link-button", text: "All shortcuts (?)", onclick: openHelp }));
+  return line;
+}
+
+/** Text with each search word highlighted, built from text nodes. */
+function highlighted(text) {
+  const words = filters.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return document.createTextNode(text);
+  const pattern = new RegExp(`(${words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "gi");
+  const fragment = document.createDocumentFragment();
+  text.split(pattern).forEach((part, index) => fragment.append(index % 2 ? el("mark", { text: part }) : document.createTextNode(part)));
+  return fragment;
+}
+
+function sectionPill(card) {
+  const section = sectionById(card.section);
+  return el("button", { type: "button", class: section?.backlog ? "pill none" : "pill", style: colorVar(section?.color), title: "Change section", "aria-label": `Section ${section?.title ?? ""}, change`,
+    onclick: (event) => { event.stopPropagation(); openSectionMenu(card, event.currentTarget); } },
+  el("span", { class: "dot" }), el("span", { text: section?.title ?? "?" }));
+}
+
+function renderRow(card) {
+  const chatIds = chatIdsOf(card);
+  const links = (card.notes.match(URL_PATTERN)?.length ?? 0) + (card.connections?.length ?? 0) - chatIds.length;
+  const preview = card.notes.replace(URL_PATTERN, "").replace(/\s+/g, " ").trim();
+  const status = statusOf(card);
+  const classes = ["row", status].join(" ");
+  const where = `${STATUS_WORDS[status]}${card.archived ? "" : card.rank === undefined ? ", unranked" : `, rank ${card.rank}`}`;
+  const more = el("button", { type: "button", class: "icon-button more", title: "Card actions", "aria-label": `Actions for ${card.title}`, "aria-haspopup": "menu",
+    onclick: (event) => { event.stopPropagation(); openCardMenu(card, event.currentTarget); } }, icon("more"));
+  const node = el("div", { class: classes, role: "listitem", tabindex: "0", "data-id": String(card.id), "aria-label": `${card.title}, ${sectionById(card.section)?.title ?? ""}, ${where}` },
+    el("span", { class: "grip", title: card.archived ? undefined : "Drag to rank" }, card.archived ? null : icon("grip")),
+    el("button", { type: "button", class: "check", role: "checkbox", "aria-checked": CHECK_STATE[status],
+      title: { todo: "Not started: click to start", doing: "In progress: click to mark done", done: "Done: click to reopen" }[status],
+      "aria-label": `${card.title}: ${STATUS_WORDS[status]}`,
+      onclick: (event) => { event.stopPropagation(); void cycleStatus(card); } }, icon("check")),
+    el("span", { class: card.rank === undefined && !card.archived ? "num new" : "num", text: card.archived || card.rank === undefined ? "" : String(card.rank), title: card.rank === undefined && !card.archived ? "Unranked" : undefined }),
+    el("div", { class: "body" },
+      el("div", { class: "title" }, highlighted(card.title)),
+      el("div", { class: "sub" }, sectionPill(card), preview ? el("span", { class: "preview" }, highlighted(preview)) : null)),
+    links ? el("span", { class: "meta", title: plural(links, "link") }, icon("link"), el("span", { text: String(links) })) : null,
+    chatIds.length ? el("button", { type: "button", class: "chat-link", title: chatIds.length === 1 ? `Open chat: ${chatLabel(chatIds[0])}` : `${chatIds.length} linked chats`,
+      "aria-label": chatIds.length === 1 ? `Open chat ${chatLabel(chatIds[0])}` : `Open one of ${chatIds.length} linked chats`,
+      onclick: (event) => { event.stopPropagation(); openChats(card, event.currentTarget); } }, icon("chat"), chatIds.length > 1 ? el("span", { text: String(chatIds.length) }) : null) : null,
+    sectionPill(card),
+    more);
+  node.addEventListener("click", () => { if (!ui.suppressClick) openCard(card); });
+  node.addEventListener("contextmenu", (event) => {
+    if (event.target.closest("input, textarea")) return;
+    event.preventDefault();
+    node.focus({ preventScroll: true });
+    openCardMenu(card, more, { x: event.clientX, y: event.clientY });
+  });
+  if (!card.archived) node.addEventListener("pointerdown", (event) => startDrag(event, card, node));
+  return node;
+}
+
+// ---- Actions ------------------------------------------------------------------------------------
+
+async function toggleSection(section, only) {
+  if (only) {
+    const calls = state.sections.filter((item) => item.collapsed !== (item.id !== section.id))
+      .map((item) => ["todo_board", { kind: "update_section", section: String(item.id), collapsed: item.id !== section.id }]);
+    for (const item of state.sections) item.collapsed = item.id !== section.id;
+    render();
+    if (calls.length && !(await run(calls))) await refresh();
+    return;
+  }
+  section.collapsed = !section.collapsed;
+  render();
+  if (!(await call("todo_board", { kind: "update_section", section: String(section.id), collapsed: section.collapsed }))) await refresh();
+}
+
+async function showAll() {
+  const calls = state.sections.filter((item) => item.collapsed).map((item) => ["todo_board", { kind: "update_section", section: String(item.id), collapsed: false }]);
+  for (const item of state.sections) item.collapsed = false;
+  render();
+  if (calls.length) await run(calls);
+}
+
+function clearFilter() { searchEl.value = ""; filters.query = ""; if (document.activeElement !== searchEl) setSearching(false); render(); }
+
+async function addCard() {
+  const title = addInput.value.trim();
+  if (!title) return;
+  const section = state.sections.find((item) => String(item.id) === addSelect.value) ?? state.sections[0];
+  addInput.disabled = true;
+  const result = await call("todo_board", { kind: "add", title, section: String(section.id) });
+  addInput.disabled = false;
+  addInput.focus();
+  if (!result) return;
+  addInput.value = "";
+  if (section.collapsed) toast(`Added to ${section.title}, which is hidden`, { action: { label: "Show", run: () => void toggleSection(sectionById(section.id), false) } });
+}
+
+/** Change a card's status. Done takes it off the ranked list (behind the Done chip); leaving done
+ * brings it back unranked, to be triaged again. Undo puts back its status, section and rank. */
+async function setStatus(card, status) {
+  const from = statusOf(card);
+  if (from === status) return;
+  remember(status === "done" ? "done" : from === "done" ? "reopening" : "the status change", placeCalls(card), { focus: card.id });
+  if (status === "done") focusNeighbourOf(card);
+  card.status = status;
+  if (status === "done") { card.archived = true; card.archivedAt = new Date().toISOString(); delete card.rank; rankedCards().forEach((item, index) => { item.rank = index + 1; }); }
+  else if (from === "done") { card.archived = false; delete card.rank; }
+  render(status === "done" && !filters.done ? undefined : { focus: card.id });
+  if (!(await call("todo_board", { kind: "update", ids: [card.id], status }))) { await refresh(); return; }
+  const name = `“${short(card.title)}”`;
+  toast(status === "done" ? `Done: ${name}` : from === "done" ? `Reopened ${name}` : status === "doing" ? `In progress: ${name}` : `Not started: ${name}`, { action: undoAction });
+}
+const cycleStatus = (card) => setStatus(card, NEXT_STATUS[statusOf(card)]);
+const toggleStatus = (card, status) => setStatus(card, statusOf(card) === status ? "todo" : status);
+
+/** The ranked card shown just above or below this one, skipping hidden cards. */
+function visibleNeighbour(card, step) {
+  const list = rankedCards().filter(shown);
+  return list[list.findIndex((item) => item.id === card.id) + step];
+}
+
+function moveStep(card, step) {
+  if (card.archived) return;
+  if (card.rank === undefined) {
+    if (step > 0) void rank([card.id], { rank: 1 }, { focus: card.id });
+    return;
+  }
+  const neighbour = visibleNeighbour(card, step);
+  if (!neighbour) return;
+  void rank([card.id], step < 0 ? { before: neighbour.id } : { after: neighbour.id }, { focus: card.id });
+}
+
+// ---- Menus --------------------------------------------------------------------------------------
+
+function closeMenu() {
+  const menu = document.querySelector(".menu");
+  if (!menu) return;
+  menu.remove();
+  document.removeEventListener("pointerdown", onMenuOutside, true);
+  document.removeEventListener("keydown", onMenuKey, true);
+  const anchor = ui.menu;
+  ui.menu = null;
+  anchor?.setAttribute("aria-expanded", "false");
+  if (anchor?.isConnected) (anchor.closest(".row") ?? anchor).focus({ preventScroll: true });
+}
+function onMenuOutside(event) { if (!event.target.closest(".menu")) closeMenu(); }
+function onMenuKey(event) {
+  if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeMenu(); return; }
+  if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey && /\S/.test(event.key)) {
+    // A key shown beside an item runs it; otherwise jump to the next item starting with that letter.
+    const items = [...document.querySelectorAll(".menu .menu-item:not(:disabled)")];
+    const key = event.key.toLowerCase();
+    const accelerator = items.find((item) => item.dataset.key === key);
+    event.preventDefault();
+    event.stopPropagation();
+    if (accelerator) { accelerator.click(); return; }
+    const start = items.indexOf(document.activeElement);
+    const order = [...items.slice(start + 1), ...items.slice(0, start + 1)];
+    order.find((item) => item.querySelector(".grow")?.textContent.trim().toLowerCase().startsWith(key))?.focus();
+    return;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    event.stopPropagation();
+    const items = [...document.querySelectorAll(".menu .menu-item:not(:disabled), .menu .swatch")];
+    const index = items.indexOf(document.activeElement);
+    items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  }
+}
+
+/** Open a menu below `anchor`, or at `point` (a right-click) when given. */
+function popup(anchor, children, point) {
+  closeMenu();
+  const menu = el("div", { class: "menu", role: "menu" }, ...children);
+  document.body.append(menu);
+  const box = point ? { left: point.x, right: point.x + menu.offsetWidth, top: point.y, bottom: point.y } : anchor.getBoundingClientRect();
+  const width = menu.offsetWidth, height = menu.offsetHeight;
+  menu.style.left = `${Math.max(8, Math.min(box.right - width, window.innerWidth - width - 8))}px`;
+  menu.style.top = `${box.bottom + height + 6 > window.innerHeight ? Math.max(8, box.top - height - 6) : box.bottom + 6}px`;
+  ui.menu = anchor;
+  anchor.setAttribute("aria-expanded", "true");
+  document.addEventListener("pointerdown", onMenuOutside, true);
+  document.addEventListener("keydown", onMenuKey, true);
+  menu.querySelector(".menu-item:not(:disabled)")?.focus();
+  return menu;
+}
+
+function menuItem(iconName, label, work, { danger = false, disabled = false, key, keep = false } = {}) {
+  return el("button", { type: "button", role: "menuitem", class: danger ? "menu-item danger" : "menu-item", disabled,
+    "data-key": key && key.length === 1 ? key.toLowerCase() : undefined,
+    onclick: (event) => { if (!keep) closeMenu(); void work(event); } },
+  iconName ? icon(iconName) : el("span", { style: "width:16px" }), el("span", { class: "grow", text: label }), key ? el("span", { class: "key", text: key }) : null);
+}
+
+function sectionItems(card) {
+  return state.sections.map((section) => el("button", { type: "button", role: "menuitemradio", class: "menu-item", "aria-checked": String(section.id === card.section),
+    onclick: () => { closeMenu(); void setSection(card, section); } },
+  el("span", { class: "dot", style: `${colorVar(section.color)};margin:0 4px` }), el("span", { class: "grow", text: section.title }), section.id === card.section ? icon("check") : null));
+}
+
+async function setSection(card, section) {
+  if (card.section === section.id) return;
+  remember("the section change", placeCalls(card), { focus: card.id });
+  card.section = section.id;
+  render({ focus: card.id });
+  const calls = [["todo_board", { kind: "update", ids: [card.id], section: String(section.id) }]];
+  if (!(await run(calls))) await refresh();
+  else if (section.collapsed) toast(`Moved to ${section.title}, which is hidden`, { action: undoAction });
+  else toast(`Moved to ${section.title}`, { action: undoAction });
+}
+
+function openSectionMenu(card, anchor, point) {
+  if (ui.menu === anchor && !point) { closeMenu(); return; }
+  popup(anchor, [el("div", { class: "menu-label", text: "Move to section" }), ...sectionItems(card)], point);
+  // Start on the current section so a letter or ↑/↓ moves from there.
+  document.querySelector('.menu [aria-checked="true"]')?.focus();
+}
+
+/** The row menu, from its ⋯ button, a right-click or the M key. */
+function openCardMenu(card, anchor, point) {
+  if (ui.menu === anchor && !point) { closeMenu(); return; }
+  const status = statusOf(card);
+  const statusItems = [
+    status === "doing" ? menuItem("restore", "Mark not started", () => setStatus(card, "todo"), { key: "P" }) : menuItem("play", status === "done" ? "Reopen, in progress" : "Mark in progress", () => setStatus(card, "doing"), { key: "P" }),
+    status === "done" ? menuItem("restore", "Reopen", () => setStatus(card, "todo"), { key: "D" }) : menuItem("check", "Mark done", () => setStatus(card, "done"), { key: "D" }),
+  ];
+  const where = point ?? (() => { const box = anchor.getBoundingClientRect(); return { x: box.right - 220, y: box.bottom + 6 }; })();
+  const linked = chatIdsOf(card);
+  const chatItems = [
+    ...(linked.length ? [menuItem("chat", linked.length === 1 ? "Open chat" : `Open chat (${linked.length})…`, () => openChats(card, anchor, where), { key: "O" })] : []),
+    menuItem("new-chat", "New chat about it", () => startChat(card), { key: "W" }),
+  ];
+  if (card.archived) {
+    popup(anchor, [
+      ...statusItems,
+      el("div", { class: "menu-sep" }),
+      menuItem("section", `Section: ${sectionById(card.section)?.title ?? "?"}…`, () => openSectionMenu(card, anchor, where), { key: "S" }),
+      menuItem("pencil", "Open", () => openCard(card), { key: "Enter" }),
+      ...chatItems,
+      menuItem("copy", `Copy @todo#${card.id}`, () => copy(`@todo#${card.id}`, `@todo#${card.id}`), { key: "C" }),
+      deleteItem(card),
+    ], point);
+    return;
+  }
+  const ranked = card.rank !== undefined;
+  popup(anchor, [
+    ...statusItems,
+    el("div", { class: "menu-sep" }),
+    ...(ranked ? [
+      menuItem("top", "Move to top", () => rank([card.id], { rank: 1 }, { focus: card.id }), { key: "T", disabled: card.rank === 1 }),
+      menuItem("up", "Move up", () => moveStep(card, -1), { key: "Alt ↑", disabled: !visibleNeighbour(card, -1) }),
+      menuItem("down", "Move down", () => moveStep(card, 1), { key: "Alt ↓", disabled: !visibleNeighbour(card, 1) }),
+      menuItem("bottom", "Move to bottom", () => rank([card.id], { rank: 10000 }, { focus: card.id }), { key: "B" }),
+      menuItem("inbox", "Unrank", () => rank([card.id], { unrank: true }, { focus: card.id }), { key: "U" }),
+    ] : [
+      menuItem("top", "Rank at the top", () => rank([card.id], { rank: 1 }, { focus: card.id }), { key: "T" }),
+      menuItem("bottom", "Rank at the bottom", () => rank([card.id], { rank: 10000 }, { focus: card.id }), { key: "B" }),
+    ]),
+    el("div", { class: "menu-sep" }),
+    menuItem("section", `Section: ${sectionById(card.section)?.title ?? "?"}…`, () => openSectionMenu(card, anchor, where), { key: "S" }),
+    menuItem("pencil", "Open", () => openCard(card), { key: "Enter" }),
+    ...chatItems,
+    menuItem("copy", `Copy @todo#${card.id}`, () => copy(`@todo#${card.id}`, `@todo#${card.id}`), { key: "C" }),
+    deleteItem(card),
+  ], point);
+}
+
+/** Before a card leaves the view, move focus to the row below it (or above). */
+function focusNeighbourOf(card) {
+  const rows = [...innerEl.querySelectorAll(".row")];
+  const index = rows.findIndex((row) => Number(row.dataset.id) === card.id);
+  if (index >= 0 && rows.some((row) => row === document.activeElement || row.contains(document.activeElement) || ui.menu?.closest?.(".row") === row)) (rows[index + 1] ?? rows[index - 1])?.focus({ preventScroll: true });
+}
+
+function deleteItem(card) {
+  let armed = false;
+  const item = menuItem("trash", "Delete…", async () => {
+    if (!armed) { armed = true; item.querySelector(".grow").textContent = "Click again to delete"; return; }
+    closeMenu();
+    await call("todo_board", { kind: "delete", ids: [card.id] });
+  }, { danger: true, keep: true });
+  return item;
+}
+
+// ---- Drag to rank (mouse, pen and touch) --------------------------------------------------------
+
+function startDrag(event, card, row) {
+  if (event.button !== 0 || ui.overlay || event.target.closest("button")) return;
+  const onGrip = Boolean(event.target.closest(".grip"));
+  if (event.pointerType === "touch" && !onGrip) return; // touch scrolls unless it starts on the grip
+  const drag = { card, row, pointer: event.pointerId, startX: event.clientX, startY: event.clientY, active: false, target: null };
+  ui.drag = drag;
+  if (onGrip) event.preventDefault();
+  const move = (moveEvent) => {
+    if (moveEvent.pointerId !== drag.pointer) return;
+    if (!drag.active) {
+      if (Math.hypot(moveEvent.clientX - drag.startX, moveEvent.clientY - drag.startY) < 5) return;
+      beginDrag(drag);
+    }
+    moveEvent.preventDefault();
+    drag.y = moveEvent.clientY;
+    positionDrag(drag);
+  };
+  const end = (endEvent) => {
+    if (endEvent.pointerId !== drag.pointer) return;
+    window.removeEventListener("pointermove", move);
+    window.removeEventListener("pointerup", end);
+    window.removeEventListener("pointercancel", end);
+    window.removeEventListener("keydown", cancelKey, true);
+    if (drag.active) void finishDrag(drag, endEvent.type === "pointerup" && !drag.cancelled);
+    else ui.drag = null;
+  };
+  const cancelKey = (keyEvent) => { if (keyEvent.key === "Escape" && drag.active) { keyEvent.preventDefault(); drag.cancelled = true; end({ pointerId: drag.pointer, type: "pointercancel" }); } };
+  window.addEventListener("pointermove", move, { passive: false });
+  window.addEventListener("pointerup", end);
+  window.addEventListener("pointercancel", end);
+  window.addEventListener("keydown", cancelKey, true);
+}
+
+function beginDrag(drag) {
+  drag.active = true;
+  closeMenu();
+  window.getSelection()?.removeAllRanges();
+  document.body.classList.add("dragging");
+  const box = drag.row.getBoundingClientRect();
+  drag.offset = drag.startY - box.top;
+  drag.ghost = drag.row.cloneNode(true);
+  drag.ghost.className = "row ghost";
+  Object.assign(drag.ghost.style, { left: `${box.left}px`, width: `${box.width}px`, top: `${box.top}px` });
+  drag.line = el("div", { class: "drop-line" });
+  document.body.append(drag.ghost, drag.line);
+  drag.row.classList.add("dragging");
+  drag.y = drag.startY;
+  drag.scroll = setInterval(() => {
+    const bounds = listEl.getBoundingClientRect();
+    const edge = 48;
+    if (drag.y < bounds.top + edge) listEl.scrollTop -= Math.ceil((bounds.top + edge - drag.y) / 4);
+    else if (drag.y > bounds.bottom - edge) listEl.scrollTop += Math.ceil((drag.y - bounds.bottom + edge) / 4);
+    else return;
+    positionDrag(drag);
+  }, 16);
+}
+
+/** Where the dragged card would land: before or after a visible ranked card, or back in the inbox. The
+ * dragged row itself moves there as a tinted gap, so the list shows the result before the drop. */
+function positionDrag(drag) {
+  drag.ghost.style.top = `${drag.y - drag.offset}px`;
+  const inbox = innerEl.querySelector('.rows[data-group="inbox"]');
+  const rankedBox = innerEl.querySelector('.rows[data-group="ranked"]');
+  for (const node of innerEl.querySelectorAll(".drop-target")) node.classList.remove("drop-target");
+  const inboxBox = inbox?.getBoundingClientRect();
+  if (inboxBox && drag.y < inboxBox.bottom + 6 && (!rankedBox || drag.y < rankedBox.getBoundingClientRect().top - 2)) {
+    drag.target = drag.card.rank === undefined ? null : { unrank: true };
+    if (drag.target) inbox.classList.add("drop-target");
+    if (drag.row.parentElement !== inbox) inbox.prepend(drag.row);
+    drag.line.hidden = true;
+    return;
+  }
+  const rows = rankedBox ? [...rankedBox.querySelectorAll(".row")].filter((node) => Number(node.dataset.id) !== drag.card.id) : [];
+  drag.line.hidden = false;
+  if (rows.length === 0) {
+    if (rankedBox && drag.row.parentElement !== rankedBox) rankedBox.append(drag.row);
+    const box = (rankedBox ?? inbox).getBoundingClientRect();
+    drag.target = { rank: 1 };
+    Object.assign(drag.line.style, { left: `${box.left}px`, width: `${box.width}px`, top: `${(rankedBox ? box.top : box.bottom + 8) - 1}px` });
+    return;
+  }
+  const before = rows.find((node) => { const box = node.getBoundingClientRect(); return drag.y < box.top + box.height / 2; });
+  const reference = before ?? rows.at(-1);
+  drag.target = before ? { before: Number(before.dataset.id) } : { after: Number(reference.dataset.id) };
+  drag.line.hidden = true;
+  if (before) { if (drag.row.nextElementSibling !== before) rankedBox.insertBefore(drag.row, before); }
+  else if (reference.nextElementSibling !== drag.row) reference.after(drag.row);
+}
+
+async function finishDrag(drag, commit) {
+  clearInterval(drag.scroll);
+  drag.ghost.remove();
+  drag.line.remove();
+  drag.row.classList.remove("dragging");
+  document.body.classList.remove("dragging");
+  ui.drag = null;
+  // The click that follows a drag must not open the card.
+  ui.suppressClick = true;
+  setTimeout(() => { ui.suppressClick = false; }, 0);
+  const target = commit ? drag.target : null;
+  if (!target) { render(); return; }
+  const list = rankedCards().map((card) => card.id);
+  const current = list.indexOf(drag.card.id);
+  if (target.before !== undefined && list[current + 1] === target.before) { render(); return; }
+  if (target.after !== undefined && list[current - 1] === target.after) { render(); return; }
+  await rank([drag.card.id], target, { focus: drag.card.id });
+}
+
+// ---- Copy and files -----------------------------------------------------------------------------
+
+/** Copy text from a sandboxed frame: the async clipboard first, then a selected textarea. */
+async function copy(text, what) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const area = el("textarea", { style: "position:fixed;opacity:0" });
+    area.value = text;
+    document.body.append(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    area.remove();
+    if (!ok) { toast(`Could not copy ${what}`, { error: true }); return; }
+  }
+  toast(`Copied ${what}`);
+}
+
+const openFile = (path) => call("present", { kind: "file", path });
+const URI_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:\S+$/;
+const kindOf = (value) => value.startsWith("/") && !/\s/.test(value) ? "file" : URI_PATTERN.test(value) && !/^[a-z]:\\/i.test(value) ? "uri" : "text";
+const basename = (path) => path.replace(/\/+$/, "").split("/").pop() || path;
+
+/** The card dialog's connections editor. `list` is edited in place. */
+function connectionsEditor(list) {
+  const rows = el("div", { class: "connections" });
+  const draw = () => rows.replaceChildren(...list.map((item, index) => {
+    const remove = el("button", { type: "button", class: "icon-button", title: "Remove", "aria-label": "Remove connection", onclick: () => { list.splice(index, 1); draw(); } }, icon("close"));
+    if (item.kind === "chat") {
+      const missing = chatInfo.get(item.chatId)?.missing;
+      return el("div", { class: missing ? "connection missing" : "connection" }, icon("chat"),
+        el("div", { class: "cbody" }, el("span", { class: "main", text: chatLabel(item.chatId) }), el("span", { class: "csub", text: missing ? "This chat no longer exists" : "Linked chat" })),
+        missing ? null : el("button", { type: "button", class: "icon-button", title: "Open chat", "aria-label": `Open chat ${chatLabel(item.chatId)}`, onclick: () => void openChat(item.chatId) }, icon("open")), remove);
+    }
+    if (item.kind === "text") return el("div", { class: "connection" }, icon("text"), el("div", { class: "cbody" }, el("span", { class: "main", text: item.text })), remove);
+    if (item.kind === "uri") return el("div", { class: "connection" }, icon("link"),
+      el("div", { class: "cbody" }, el("span", { class: "main", text: item.title || item.uri }), item.title ? el("span", { class: "csub", text: item.uri, title: item.uri }) : null),
+      el("button", { type: "button", class: "icon-button", title: "Copy link", "aria-label": "Copy link", onclick: () => void copy(item.uri, "link") }, icon("copy")), remove);
+    return el("div", { class: "connection" }, icon("file"),
+      el("div", { class: "cbody" }, el("span", { class: "main", text: basename(item.path) }), el("span", { class: "csub", text: item.path, title: item.path })),
+      el("button", { type: "button", class: "icon-button", title: "Open in canvas", "aria-label": "Open file", onclick: () => void openFile(item.path) }, icon("open")), remove);
+  }));
+  draw();
+  const value = el("input", { maxlength: "4096", placeholder: "Add text, a link or a file path", "aria-label": "New connection" });
+  const title = el("input", { maxlength: "200", placeholder: "Link title (optional)", "aria-label": "Link title", hidden: true });
+  const kind = el("span", { class: "kind" });
+  const sync = () => {
+    const text = value.value.trim();
+    const detected = text ? kindOf(text) : "";
+    kind.textContent = { file: "File", uri: "Link", text: "Text", "": "" }[detected];
+    title.hidden = detected !== "uri";
+  };
+  const add = () => {
+    const text = value.value.trim();
+    if (!text) return;
+    const detected = kindOf(text);
+    list.push(detected === "file" ? { kind: "file", path: text } : detected === "uri" ? (title.value.trim() ? { kind: "uri", uri: text, title: title.value.trim() } : { kind: "uri", uri: text }) : { kind: "text", text: text.slice(0, 2000) });
+    value.value = ""; title.value = ""; sync(); draw(); value.focus();
+  };
+  const onEnter = (event) => { if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) { event.preventDefault(); add(); } };
+  value.addEventListener("input", sync);
+  value.addEventListener("keydown", onEnter);
+  title.addEventListener("keydown", onEnter);
+  const addButton = el("button", { type: "button", class: "square", title: "Add connection", "aria-label": "Add connection", onclick: add }, icon("plus"));
+  return { nodes: [rows, el("div", { class: "add-connection" }, value, title, kind, addButton)], pending: () => value.value.trim() !== "" };
+}
+
+// ---- Dialogs ------------------------------------------------------------------------------------
+
+/** A modal over the board. `build(close)` returns the dialog content; Escape closes. */
+function modal(build, { narrow = false, label, canDismiss = () => true, returnFocus } = {}) {
+  closeMenu();
+  ui.overlay = true;
+  const close = () => {
+    ui.overlay = false;
+    overlay.remove();
+    document.removeEventListener("keydown", onKey, true);
+    render(returnFocus === undefined ? {} : { focus: returnFocus });
+  };
+  const content = build(close);
+  const onKey = (event) => {
+    if (event.key === "Escape" && !document.querySelector(".menu")) { event.preventDefault(); event.stopPropagation(); if (canDismiss()) close(); }
+    content.onKey?.(event);
+  };
+  const dialog = el("div", { class: narrow ? "dialog narrow" : "dialog", role: "dialog", "aria-modal": "true", "aria-label": label }, ...content.nodes);
+  const overlay = el("div", { class: "overlay" }, dialog);
+  overlay.addEventListener("mousedown", (event) => { if (event.target === overlay && canDismiss()) close(); });
+  document.addEventListener("keydown", onKey, true);
+  document.body.append(overlay);
+  requestAnimationFrame(() => content.focus?.());
+  return close;
+}
+
+function openCard(card) {
+  let sectionId = card.section;
+  let status = statusOf(card);
+  const title = el("textarea", { class: "title-input", rows: "1", maxlength: "200", "aria-label": "Title" });
+  title.value = card.title;
+  const notes = el("textarea", { class: "notes-input", maxlength: "4000", placeholder: "Add details, links or next steps", "aria-label": "Notes" });
+  notes.value = card.notes;
+  const grow = () => { title.style.height = "auto"; title.style.height = `${title.scrollHeight}px`; };
+  title.addEventListener("input", grow);
+  title.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); notes.focus(); } });
+  const connections = (card.connections ?? []).map((item) => ({ ...item }));
+  const editor = connectionsEditor(connections);
+  const connectionsChanged = () => JSON.stringify(connections) !== JSON.stringify(card.connections ?? []);
+  const changed = () => title.value.trim() !== card.title || notes.value !== card.notes || sectionId !== card.section || status !== statusOf(card) || connectionsChanged() || editor.pending();
+  let warned = false;
+
+  modal((close) => {
+    const segments = el("div", { class: "segments", role: "group", "aria-label": "Section" });
+    const drawSegments = () => segments.replaceChildren(...state.sections.map((item) => el("button", {
+      type: "button", class: "segment", style: colorVar(item.color), "aria-pressed": String(item.id === sectionId), onclick: () => { sectionId = item.id; drawSegments(); },
+    }, el("span", { class: "dot" }), el("span", { text: item.title }))));
+    drawSegments();
+    const statusSegments = el("div", { class: "segments", role: "group", "aria-label": "Status" });
+    const drawStatus = () => statusSegments.replaceChildren(...["todo", "doing", "done"].map((value) => el("button", {
+      type: "button", class: "segment", "aria-pressed": String(value === status), onclick: () => { status = value; drawStatus(); },
+    }, el("span", { class: "check", "aria-hidden": "true", "aria-checked": CHECK_STATE[value], style: "pointer-events:none;width:18px;height:18px" }, icon("check")),
+    el("span", { text: { todo: "Not started", doing: "In progress", done: "Done" }[value] }))));
+    drawStatus();
+
+    const save = async ({ keepOpen = false } = {}) => {
+      if (!title.value.trim()) { toast("A card needs a title.", { error: true }); title.focus(); return false; }
+      saveButton.disabled = true;
+      const calls = [];
+      if (title.value.trim() !== card.title || notes.value !== card.notes || connectionsChanged()) calls.push(["todo_board", { kind: "update", ids: [card.id], title: title.value.trim(), notes: notes.value, connections }]);
+      if (sectionId !== card.section || status !== statusOf(card)) calls.push(["todo_board", { kind: "update", ids: [card.id], ...(sectionId !== card.section ? { section: String(sectionId) } : {}), ...(status !== statusOf(card) ? { status } : {}) }]);
+      const saved = !calls.length || Boolean(await run(calls));
+      if (saved && !keepOpen) close(); else saveButton.disabled = false;
+      return saved;
+    };
+    // Unsaved edits are saved first, so the new chat starts from the card as shown.
+    const chatButton = el("button", { type: "button", class: "button with-icon", title: "Start a chat about this card and open it", onclick: async () => {
+      chatButton.disabled = true;
+      if (changed() && !await save({ keepOpen: true })) { chatButton.disabled = false; return; }
+      close();
+      await startChat(cardById(card.id) ?? card);
+    } }, icon("new-chat"), el("span", { text: "New chat" }));
+    const saveButton = el("button", { type: "button", class: "button primary with-icon", "data-promi-save": "", title: "Save (Ctrl+Enter)", onclick: () => void save() }, icon("check"), el("span", { text: "Save" }));
+    let confirming = false;
+    const deleteButton = el("button", { type: "button", class: "square danger", title: "Delete card", "aria-label": "Delete card", onclick: async () => {
+      if (!confirming) { confirming = true; deleteButton.append(el("span", { text: "Delete?" })); deleteButton.classList.add("confirm"); deleteButton.setAttribute("aria-label", "Confirm delete"); return; }
+      deleteButton.disabled = true;
+      if (await call("todo_board", { kind: "delete", ids: [card.id] })) close(); else deleteButton.disabled = false;
+    } }, icon("trash"));
+
+    const created = new Date(card.createdAt).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+    const place = card.archived ? `done ${relative(card.archivedAt ?? card.updatedAt)}` : card.rank === undefined ? "unranked" : `rank ${card.rank}`;
+    return {
+      nodes: [
+        title,
+        el("div", { class: "field" }, el("span", { class: "label", text: "Status" }), statusSegments),
+        el("div", { class: "field" }, el("span", { class: "label", text: "Section" }), segments),
+        el("div", { class: "field" }, el("span", { class: "label", text: "Notes" }), notes),
+        el("div", { class: "field" }, el("span", { class: "label", text: "Connections" }), ...editor.nodes),
+        el("div", { class: "meta-line" },
+          el("button", { type: "button", class: "link-button", title: "Copy a reference to use in chat", text: `@todo#${card.id}`, onclick: () => void copy(`@todo#${card.id}`, `@todo#${card.id}`) }),
+          document.createTextNode(` · ${place} · created ${created} · updated ${relative(card.updatedAt)}`)),
+        el("div", { class: "actions" }, deleteButton, el("span", { class: "grow" }), chatButton, saveButton),
+      ],
+      focus: () => { grow(); title.focus(); title.setSelectionRange(title.value.length, title.value.length); title.scrollIntoView({ block: "nearest" }); },
+      onKey: (event) => { if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void save(); } },
+    };
+  }, { label: `Edit ${card.title}`, returnFocus: card.id, canDismiss: () => {
+    if (!changed() || warned) return true;
+    warned = true;
+    toast("Unsaved changes. Press Escape or click outside again to discard them.");
+    return false;
+  } });
+}
+
+function openSections() {
+  modal((close) => {
+    const rows = el("div", { class: "section-rows" });
+    const draw = () => {
+      const counts = new Map();
+      for (const card of active()) counts.set(card.section, (counts.get(card.section) ?? 0) + 1);
+      const own = state.sections.filter((section) => !section.backlog);
+      const fixed = state.sections.filter((section) => section.backlog).map((section) => el("div", { class: "section-row" },
+        el("span", { class: "color-button" }, el("span", { class: "dot", style: colorVar(section.color) })),
+        el("input", { value: `${section.title} (built in)`, disabled: true, title: "Cards without a section", "aria-label": "Backlog (built in)" }),
+        el("span", { class: "count", text: plural(counts.get(section.id) ?? 0, "card") }),
+        ...["up", "down", "trash"].map((name) => el("span", { class: "icon-button", "aria-hidden": "true", style: "visibility:hidden" }, icon(name)))));
+      rows.replaceChildren(...fixed, ...own.map((section, index) => {
+        const name = el("input", { maxlength: "60", "aria-label": `Name of ${section.title}` });
+        name.value = section.title;
+        const rename = async () => {
+          const value = name.value.trim();
+          if (!value || value === section.title) { name.value = section.title; return; }
+          if (await call("todo_board", { kind: "update_section", section: String(section.id), title: value })) draw(); else name.value = section.title;
+        };
+        name.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); name.blur(); } });
+        name.addEventListener("blur", () => void rename());
+        const color = el("button", { type: "button", class: "color-button", title: "Colour", "aria-label": `Colour of ${section.title}`, onclick: (event) => {
+          const anchor = event.currentTarget;
+          popup(anchor, [el("div", { class: "swatches", role: "group", "aria-label": "Colour" }, ...COLORS.map((colorName) => el("button", {
+            type: "button", class: "swatch", title: colorName, "aria-label": colorName, "aria-pressed": String(section.color === colorName), style: colorVar(colorName),
+            onclick: async () => { closeMenu(); if (await call("todo_board", { kind: "update_section", section: String(section.id), color: colorName })) draw(); },
+          })))]);
+        } }, el("span", { class: "dot", style: colorVar(section.color) }));
+        const move = (step) => async () => { if (await call("todo_board", { kind: "update_section", section: String(section.id), index: index + step })) draw(); };
+        return el("div", { class: "section-row" }, color, name,
+          el("span", { class: "count", text: plural(counts.get(section.id) ?? 0, "card") }),
+          el("button", { type: "button", class: "icon-button", title: "Move earlier", "aria-label": `Move ${section.title} earlier`, disabled: index === 0, onclick: move(-1) }, icon("up")),
+          el("button", { type: "button", class: "icon-button", title: "Move later", "aria-label": `Move ${section.title} later`, disabled: index === own.length - 1, onclick: move(1) }, icon("down")),
+          el("button", { type: "button", class: "icon-button", title: "Delete section", "aria-label": `Delete ${section.title}`, onclick: () => { close(); confirmDeleteSection(section); } }, icon("trash")));
+      }));
+    };
+    draw();
+    const input = el("input", { maxlength: "60", placeholder: "New section", "aria-label": "New section name" });
+    const add = async () => {
+      const title = input.value.trim();
+      if (!title) return;
+      if (await call("todo_board", { kind: "add_section", title })) { input.value = ""; draw(); input.focus(); }
+    };
+    input.addEventListener("keydown", (event) => { if (event.key === "Enter") { event.preventDefault(); void add(); } });
+    return {
+      nodes: [
+        el("h3", { text: "Sections" }),
+        el("p", { text: "Sections are optional groups; cards without one are in the Backlog. Chips show or hide them, in this order." }),
+        rows,
+        el("div", { class: "section-row" }, el("span", { class: "color-button" }, icon("plus")), input, el("button", { type: "button", class: "button small", text: "Add", onclick: () => void add() })),
+        el("div", { class: "row-line" }, el("span", { class: "grow" }), el("button", { type: "button", class: "button", text: "Close", onclick: close })),
+      ],
+      focus: () => rows.querySelector("input:not(:disabled)")?.focus() ?? input.focus(),
+    };
+  }, { narrow: true, label: "Sections" });
+}
+
+function confirmDeleteSection(section) {
+  const held = state.cards.filter((card) => card.section === section.id);
+  const others = state.sections.filter((item) => item.id !== section.id);
+  modal((close) => {
+    const target = el("select", { class: "select", "aria-label": "Move cards to" }, ...others.map((item) => el("option", { value: String(item.id), text: item.title })));
+    const move = el("input", { type: "radio", name: "cards", value: "move", checked: true });
+    const remove = el("input", { type: "radio", name: "cards", value: "delete" });
+    target.addEventListener("focus", () => { move.checked = true; });
+    const confirm = el("button", { type: "button", class: "button danger-solid", text: "Delete section", onclick: async () => {
+      confirm.disabled = true;
+      const args = { section: String(section.id) };
+      if (held.length) Object.assign(args, move.checked ? { moveCardsTo: target.value } : { deleteCards: true });
+      if (await call("todo_board", { kind: "delete_section", ...args })) close(); else confirm.disabled = false;
+    } });
+    const count = plural(held.length, "card");
+    return {
+      nodes: [
+        el("h3", { text: `Delete “${section.title}”?` }),
+        held.length ? el("p", { text: `It has ${count}${held.some((card) => card.archived) ? ", done ones included" : ""}. They keep their rank if you move them.` }) : el("p", { text: "It has no cards." }),
+        held.length ? el("label", { class: "choice" }, move, el("span", { text: "Move them to" }), target) : null,
+        held.length ? el("label", { class: "choice" }, remove, el("span", { text: `Delete the ${count}` })) : null,
+        el("div", { class: "row-line" }, el("span", { class: "grow" }), el("button", { type: "button", class: "button", text: "Cancel", onclick: close }), confirm),
+      ].filter(Boolean),
+      focus: () => confirm.focus(),
+    };
+  }, { narrow: true, label: `Delete ${section.title}` });
+}
+
+const MOD = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? "⌘" : "Ctrl";
+const SHORTCUTS = [
+  ["Anywhere", [
+    [["N"], "Add a card"], [["/"], "Filter"], [["↓"], "Go to the list"], [[MOD, "Z"], "Undo the last change"], [["?"], "These shortcuts"],
+  ]],
+  ["On a selected card", [
+    [["↑", "↓"], "Select the card above or below (also J, K; Home, End)"],
+    [["Space"], "Next status: not started → in progress → done (also X, or click the box)"],
+    [["P"], "Mark in progress, or back to not started"], [["D"], "Mark done, or reopen"],
+    [["Alt", "↑"], "Move up one place"], [["Alt", "↓"], "Move down one place"],
+    [["T"], "Move to the top"], [["B"], "Move to the bottom"], [["U"], "Unrank (back to the inbox)"],
+    [["S"], "Change section; type its first letter"], [["C"], "Copy its @todo reference"],
+    [["O"], "Open its linked chat"], [["W"], "Start a new chat about it"],
+    [["Enter"], "Open"], [["M"], "Menu (or right-click)"], [["Esc"], "Deselect"],
+  ]],
+  ["In a menu", [[["Letter"], "Run the item showing that key, or jump to the item starting with it"], [["Esc"], "Close"]]],
+  ["In the card editor", [[[MOD, "Enter"], "Save"], [["Esc"], "Close"]]],
+];
+function openHelp() {
+  modal((close) => ({
+    nodes: [
+      el("h3", { text: "Keyboard shortcuts" }),
+      el("table", { class: "help" }, el("tbody", {}, ...SHORTCUTS.flatMap(([group, rows]) => [
+        el("tr", { class: "group" }, el("td", { colspan: "2" }, el("div", { class: "help-group", text: group }))),
+        ...rows.map(([keys, what]) => el("tr", {},
+          el("td", {}, ...keys.map((key) => el("span", { class: "key", text: key }))), el("td", { text: what }))),
+      ]))),
+      el("p", { text: "Right-click a card (or long-press on a phone) for the same actions." }),
+      el("div", { class: "row-line" }, el("span", { class: "grow" }), el("button", { type: "button", class: "button", text: "Close", onclick: close })),
+    ],
+    focus: () => { const dialog = document.querySelector(".dialog"); dialog.querySelector(".button")?.focus({ preventScroll: true }); dialog.scrollTop = 0; },
+  }), { narrow: true, label: "Keyboard shortcuts" });
+}
+
+function relative(iso) {
+  const ms = Date.now() - Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  if (ms < 60000) return "just now";
+  if (ms < 3600000) return `${Math.floor(ms / 60000)}m ago`;
+  if (ms < DAY) return `${Math.floor(ms / 3600000)}h ago`;
+  if (ms < 30 * DAY) return `${Math.floor(ms / DAY)}d ago`;
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
+
+// ---- Keyboard -----------------------------------------------------------------------------------
+
+innerEl.addEventListener("keydown", (event) => {
+  const row = event.target.closest?.(".row");
+  if (!row || event.target !== row) return;
+  const card = cardById(Number(row.dataset.id));
+  if (!card) return;
+  const rows = [...innerEl.querySelectorAll(".row")];
+  const index = rows.indexOf(row);
+  const key = event.key.toLowerCase();
+  const plain = !event.altKey && !event.ctrlKey && !event.metaKey;
+  if ((event.key === "ArrowDown" || event.key === "ArrowUp") && event.altKey) { event.preventDefault(); moveStep(card, event.key === "ArrowDown" ? 1 : -1); }
+  else if ((event.key === "ArrowDown" || key === "j") && plain) { event.preventDefault(); rows[index + 1]?.focus(); }
+  else if ((event.key === "ArrowUp" || key === "k") && plain) { event.preventDefault(); rows[index - 1]?.focus(); }
+  else if (event.key === "Home" && plain) { event.preventDefault(); rows[0]?.focus(); }
+  else if (event.key === "End" && plain) { event.preventDefault(); rows.at(-1)?.focus(); }
+  else if (event.key === "Enter") { event.preventDefault(); openCard(card); }
+  else if (event.key === "Escape" && plain) { event.preventDefault(); row.blur(); }
+  else if ((key === "m" || key === "." || event.key === "ContextMenu" || (event.key === "F10" && event.shiftKey)) && !event.ctrlKey && !event.metaKey) {
+    event.preventDefault();
+    const box = row.getBoundingClientRect();
+    openCardMenu(card, row.querySelector(".more"), event.key === "ContextMenu" || event.key === "F10" ? { x: box.left + 40, y: box.bottom } : undefined);
+  }
+  else if ((key === "x" || event.key === " ") && plain) { event.preventDefault(); void cycleStatus(card); }
+  else if ((key === "d" || key === "e") && plain) { event.preventDefault(); void toggleStatus(card, "done"); }
+  else if (key === "p" && plain) { event.preventDefault(); void (card.archived ? setStatus(card, "doing") : toggleStatus(card, "doing")); }
+  else if (key === "s" && plain) { event.preventDefault(); const pill = [...row.querySelectorAll(".pill")].find((node) => node.offsetParent) ?? row; openSectionMenu(card, pill); }
+  else if (key === "c" && plain) { event.preventDefault(); void copy(`@todo#${card.id}`, `@todo#${card.id}`); }
+  else if (key === "o" && plain && chatIdsOf(card).length) { event.preventDefault(); openChats(card, row.querySelector(".chat-link") ?? row.querySelector(".more")); }
+  else if (key === "w" && plain) { event.preventDefault(); void startChat(card); }
+  else if (card.archived) return;
+  else if (key === "t" && plain) { event.preventDefault(); void rank([card.id], { rank: 1 }, { focus: card.id }); }
+  else if (key === "b" && plain) { event.preventDefault(); void rank([card.id], { rank: 10000 }, { focus: card.id }); }
+  else if (key === "u" && plain && card.rank !== undefined) { event.preventDefault(); void rank([card.id], { unrank: true }, { focus: card.id }); }
+});
+
+document.addEventListener("keydown", (event) => {
+  const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement;
+  if (!typing && !ui.overlay && !ui.menu && (event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); void undo(); return; }
+  if (typing || ui.overlay || ui.menu || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (event.key === "?") { event.preventDefault(); openHelp(); return; }
+  if (event.key === "/") { event.preventDefault(); setSearching(true); }
+  else if (event.key.toLowerCase() === "n") { event.preventDefault(); addInput.focus(); }
+  else if ((event.key === "ArrowDown" || event.key === "j") && !event.target.closest?.(".row")) { const first = innerEl.querySelector(".row"); if (first) { event.preventDefault(); first.focus(); } }
+});
+
+// ---- Wiring and refresh -------------------------------------------------------------------------
+
+document.getElementById("search-icon").replaceWith(icon("search"));
+document.getElementById("search-toggle-icon").replaceWith(icon("search"));
+const topEl = document.getElementById("top");
+const searchToggle = document.getElementById("search-toggle");
+function setSearching(on) {
+  topEl.classList.toggle("searching", on);
+  searchToggle.setAttribute("aria-expanded", String(on));
+  if (on) { searchEl.focus(); searchEl.select(); }
+}
+searchToggle.addEventListener("click", () => {
+  const on = !topEl.classList.contains("searching");
+  if (!on) clearFilter();
+  setSearching(on);
+});
+searchEl.addEventListener("blur", () => { if (!searchEl.value) setSearching(false); });
+document.getElementById("add-icon").replaceWith(icon("plus"));
+addInput.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); void addCard(); }
+  if (event.key === "Escape") { addInput.value = ""; addInput.blur(); }
+  if (event.key === "ArrowDown") { const first = innerEl.querySelector(".row"); if (first) { event.preventDefault(); first.focus(); } }
+});
+addSelect.addEventListener("change", () => { ui.addSection = addSelect.value; addInput.focus(); });
+searchEl.addEventListener("input", () => { filters.query = searchEl.value; render(); });
+searchEl.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") { clearFilter(); searchEl.blur(); }
+  if (event.key === "ArrowDown" || event.key === "Enter") { const first = innerEl.querySelector(".row"); if (first) { event.preventDefault(); first.focus(); } }
+});
+
+const idle = () => busy === 0 && ui.drag === null && !ui.overlay && ui.menu === null;
+async function refresh() { if (busy === 0) await run([["todo_board", { kind: "list" }]], { quiet: loaded }); }
+window.addEventListener("focus", () => { if (idle()) void refresh(); });
+setInterval(() => { if (document.visibilityState === "visible" && idle()) void refresh(); }, 5000);
+
+render();
+void refresh();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+{
+  "name": "@promi/cli-runtime",
+  "version": "1.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "vite": "^8.3.5",
+    "zod": "^4.6.7"
+  }
+}

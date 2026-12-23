@@ -1,0 +1,97 @@
+/* Mobile shell: one slim top bar (chats · activity islands · page actions); the composer is the only bottom chrome. */
+@layer promi-layout {
+  .topbar-icon-button {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: transparent;
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: background-color 0.12s ease, color 0.12s ease;
+  }
+  .topbar-icon-button svg { width: 18px; height: 18px; }
+  .topbar-icon-button:hover { background: var(--surface-hover); color: var(--text); }
+  .topbar-icon-button[aria-pressed="true"] { background: var(--surface-selected); color: var(--text); }
+  .topbar-icon-button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+  .ask-promi-toggle[data-active="true"] { color: var(--accent); }
+
+  [data-mobile="true"] .chat-head.app-topbar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 6px;
+    min-height: calc(48px + env(safe-area-inset-top));
+    padding: calc(4px + env(safe-area-inset-top)) 8px 4px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  /* The chat's name moves into the composer placeholder; the bar keeps the island room. */
+  [data-mobile="true"] .app-topbar .chat-head-title { display: none; }
+  [data-mobile="true"] .app-topbar-side { gap: 2px; }
+  [data-mobile="true"] .app-topbar .island-anchor { justify-self: center; width: auto; max-width: 100%; min-width: 0; height: 36px; }
+  [data-mobile="true"] .island-anchor:not([data-open="true"]) .island {
+    position: relative;
+    overflow: visible;
+    max-width: 100%;
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+  }
+  [data-mobile="true"] .island-anchor:not([data-open="true"]) .island::before { display: none; }
+
+  /* A small set of islands: one per state that has something in it. */
+  .mobile-island-cluster { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; }
+  .mobile-status-island {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    height: 32px;
+    padding: 0 10px 0 7px;
+    border: 1px solid var(--island-edge, var(--border-soft));
+    border-radius: var(--radius-pill);
+    background: var(--island-bg, var(--bg-raised));
+    -webkit-backdrop-filter: blur(18px) saturate(1.6);
+    backdrop-filter: blur(18px) saturate(1.6);
+    color: var(--island-fg, var(--text));
+    font-size: 12px;
+    font-weight: 550;
+    line-height: 16px;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+  .mobile-status-island:active { transform: scale(0.96); }
+  .mobile-status-island > span { overflow: hidden; text-overflow: ellipsis; }
+  .mobile-status-island b { font-variant-numeric: tabular-nums; }
+  .mobile-status-island .island-glyph { width: 18px; height: 18px; }
+  .mobile-status-island .island-glyph svg { width: 12px; height: 12px; }
+  .mobile-status-island:focus-visible, .island-close:focus-visible, .island-open-chats:focus-visible, .island-all:focus-visible {
+    outline: 2px solid var(--ring); outline-offset: 2px;
+  }
+  /* More than one island: counts only, so they never crowd the bar. */
+  .mobile-island-cluster:has(> .mobile-status-island + .mobile-status-island) .mobile-status-island > span { display: none; }
+  .mobile-island-cluster:has(> .mobile-status-island + .mobile-status-island) .mobile-status-island { padding-right: 9px; }
+
+  .island-close { display: grid; place-items: center; min-width: 40px; height: 40px; margin-left: auto; border-radius: var(--radius-pill); }
+  .island-close svg { width: 18px; height: 18px; }
+  .island-all { min-width: 40px; min-height: 40px; font-size: 12px; color: var(--accent); }
+  .island-mobile-actions { display: flex; gap: 6px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--island-edge); }
+  .island-open-chats {
+    display: flex; flex: 1; align-items: center; justify-content: center; gap: 7px; min-height: 44px;
+    border-radius: 14px; color: var(--island-fg); font-size: 13px; font-weight: 550; cursor: pointer;
+    background: color-mix(in srgb, var(--island-fg) 6%, transparent);
+  }
+  .island-open-chats[data-primary="true"] { background: var(--accent); color: var(--accent-contrast, #fff); }
+  .island-open-chats svg { width: 16px; height: 16px; }
+  [data-mobile="true"] .island-panel-head { flex-wrap: wrap; gap: 5px; }
+  [data-mobile="true"] .island-panel-head .island-counts { display: none; }
+  [data-mobile="true"] .island-list { max-height: min(420px, 55dvh); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .mobile-status-island { transition: none; }
+    .mobile-status-island .spin { animation: none; }
+  }
+}

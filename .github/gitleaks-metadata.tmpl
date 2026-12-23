@@ -1,0 +1,5 @@
+[
+{{- range $index, $finding := . }}{{if $index}},{{end}}
+  {"rule":{{printf "%q" .RuleID}},"file":{{printf "%q" .File}},"startLine":{{.StartLine}},"commit":{{printf "%q" .Commit}},"fingerprint":{{printf "%q" .Fingerprint}}}
+{{- end }}
+]

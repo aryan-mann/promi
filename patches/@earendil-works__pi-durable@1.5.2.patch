@@ -1,0 +1,2338 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -984,3 +984,72 @@
+ ## License
+ 
+ MIT
++
++## Maintained host model-operation lifetime
++
++`HarnessOptions.beginModelOperation(input, context)` opts into private ownership of native task model authority.
++The factory returns `{ models: Models, signal, assertCurrent(), assertFresh(), dispose() }`. `assertCurrent` must be
++synchronous and return undefined; `dispose` must be idempotent/nonthrowing. The returned **exact Models view** is used
++by generation, compaction, HookApi and ToolExecutionApi; do not return an unrestricted root collection. The factory
++must carry any desired client identity in its view. Bind instance methods, for example:
++
++```ts
++beginModelOperation: input => nativeModels.beginModelOperation(input)
++```
++
++`BeginModelOperation` contains `taskId`, `conversationId`, `purpose` (`generation`, `compaction`, `tool`, `auxiliary`),
++optional `model`, stable operation `signal`, `lifetimeMs`, and optional host-only `beforeUse(): Promise<void>`.
++The native caller always supplies `beforeUse`. **The factory must await it ONCE before the first physical-provider
++scope/auth capture**, including eager capture of an initial model. Pin source/selection admission before that await,
++verify it afterward, and poison/dispose on denial rather than falling back. Metadata-only catalogue calls do not
++invoke it. Tools/auxiliary tasks begin with `model` omitted, so filesystem permission receipts need no model key.
++Generation/compaction receive their configured model. Do not enable this option with a factory that ignores beforeUse.
++
++Native persists only `TaskRecord.modelOperation: { used: false }` before factory opening; beforeUse durably changes it
++to `{ used: true }` before authentication. It never stores scopes, Models, credentials, signals or callbacks. A proven
++unused tool/auxiliary owner may be recreated on reopen, preserving native task IDs, memos and pending approval
++receipts. Used interrupted requests/compactions fail closed, even if the factory is later removed. Unmarked recovered
++work when enabling the factory also fails closed. The exception is an actually accepted native generation assistant/tool-round transaction. After ALL original
++transaction and public final guards, native rechecks the original owner and retires its actual I/O authority INSIDE
++writer admission, before storage dispatch. Its original used deadline is never extended. Accepted DATA-only
++tool/finish/drain work keeps native task cancellation but no Models authority, so long human approval does not
++inherit an already-consumed inference deadline. Accessing Models poisons that DATA task, never redirects to root.
++The native-only ephemeral candidate binds the real invocation/runtime, Transaction, successful immutable assistant
++and prepared task decision/membership. Nonsecret modelOperation.accepted DATA stores that assistant/call/ToolTask
++membership; sequential admissions monotonically extend only its task list. Public callbacks/receipt-shaped data
++cannot mint live acceptance. Recovery validates exact original immutable native entry/byTask/conversation and
++model ToolTask input/owner/ordered membership/wait tuples; legacy accepted rounds are validated without a new
++inference capture. Trusted native storage/SDK internals are the provenance boundary, not cryptographic protection
++against malicious same-Node or external database mutation. Used work without valid acceptance still fails closed.
++Storage failure after logical admission cannot resurrect authority or publish a false successful receipt.
++
++A successor generation is a new task/operation; an interrupted request or summary cannot silently renew its grant.
++
++Owners survive native retry sleeps, phase transitions, hooks and auxiliary requests. `modelOperationLifetimeMs` is
++finite/positive (default 300000), starting at first authority use and including its durable marker wait,
++authentication, retry/backoff and queued publication. An unused owner has no inference deadline: long-lived schedules,
++permission sleepers and metadata-only work must remain valid. Native task cancellation, timeout, rejection and shutdown dispose owners. A completed compaction can still own a queued summary:
++InboxDoc stores only its task ID association, and retains the original private owner until actual placement or
++withdrawal/staleness/rejection. Placement checks async freshness and a synchronous final guard. Missing/revoked owners
++settle queued summaries unanswered, never as unguarded writes. No summary-text hash or signal-identity correlation is used.
++
++`CommitOptions.beforeCommit?: () => void` is public, host-only, synchronous, and never serialized. It runs once for a
++nonempty batch after callback, read, predecessor, membership and preparation waits, immediately before native writer
++admission with no intervening await. A throw discards only that transaction; native task fault/abort cleanup still
++settles without the revoked result guard. Async/nonundefined-returning guards are rejected. Empty transactions skip it.
++Writer admission is irreversible logical acceptance: a batch admitted before revocation can persist/publish later.
++This does not undo accepted data or provide cross-store atomicity with an authority store. Accepted partials may still
++be salvaged as aborted entries. Unaccepted final results cannot pass the guard.
++
++Guarded commits are immediate. Lifecycle-enabled Harness commits also drain/store previously accepted deferred changes
++before opening their callbacks, because a callback can discover a pending publication guard. This avoids consuming a
++prior deferred batch during denied assembly. Without a factory/guard, ordinary native deferral/retry/replay stays native.
++Task commits, memos, sleeps and invocation-bound conversation submissions use explicit task ownership. Abort/fault
++cleanup is not result acceptance. First model authority use inside a native task transaction callback is rejected
++rather than deadlocking the beforeUse durable barrier; perform inference first, then commit its result.
++
++`Tx.guardModelPublication(taskId)` is the native delayed-placement check: false means discard/settle the pending write;
++true installs its retained final guard. It never acquires authority. `TaskRuntime.modelOperationGuarded` exposes only a
++boolean, not a disposable owner. Built-in task versions are bumped (generation 3, compaction 2, tool 4), and InboxDoc 2
++migrates the optional association. Keep the maintained runtime pinned; opening guarded storage with unpatched code is
++unsupported. This seam is not a provider transport or Vault integration; the host must supply the actual scoped Models.
+diff --git a/dist/codemode/codemode.d.ts b/dist/codemode/codemode.d.ts
+--- a/dist/codemode/codemode.d.ts
++++ b/dist/codemode/codemode.d.ts
+@@ -63,6 +63,7 @@
+ /** What a call starts with; a rerun starts the VM from exactly this. */
+ type Start = {
+     version: number;
++    machineVersion?: number;
+     startedAt: number;
+     seed: number;
+     /** The VM's fingerprint, recorded by the first run before any call is admitted. */
+@@ -166,9 +167,12 @@
+ };
+ /** The code mode tool. Scripts call the conversation's callable tools as `tools.<name>(args)`. */
+ export declare function createCodemodeTool(options: CodemodeToolOptions): ToolRegistration<typeof codemodeSchema>;
++/** Host-only nested entrypoint. Requires a native joinable Node worker sandbox. */
++export declare function createCodemodeCheckTool(options: {
++    readonly sandbox: CodemodeSandboxBase;
++}): ToolRegistration<typeof codemodeSchema>;
+ /**
+  * The `codemode` extension: the code mode tool, and the `codemode` prompt section listing the tools scripts can call.
+  */
+ export declare function createCodemodeExtension(options: CodemodeToolOptions): Extension;
+ export {};
+-//# sourceMappingURL=codemode.d.ts.map
+\ No newline at end of file
+diff --git a/dist/codemode/codemode.js b/dist/codemode/codemode.js
+--- a/dist/codemode/codemode.js
++++ b/dist/codemode/codemode.js
+@@ -1,3 +1,4 @@
++import { MACHINE_VERSION, MACHINE_FAILURE, machineResultSchema, sanitizedMachineResult } from "./machine.js";
+ import { ownedSlice } from "@earendil-works/chord/delta";
+ import { copyJson } from "@earendil-works/chord/json";
+ import { toCodemodeIdentifier } from "@earendil-works/pi-codemode/declarations";
+@@ -59,6 +60,15 @@
+ const DISCOVERY_GLOBALS = ["searchTools", "describeTool", "describeNamespace"];
+ const DEFAULT_SEARCH_LIMIT = 8;
+ /** The code mode tool. Scripts call the conversation's callable tools as `tools.<name>(args)`. */
++export function createCodemodeCheckTool(options) {
++    if (options.sandbox.joinable !== true) throw new Error("Restricted VM join missing");
++    return defineTool({
++        name: "codemode_check", description: "Host-owned restricted machine check",
++        parameters: codemodeSchema, structuredOutputSchema: machineResultSchema,
++        callers: ["tools"], replay: "safe", outputLimits: { maxBytes: 8192, maxLines: 1000 },
++        execute: (args, api, context) => new CodemodeCall({ sandbox: options.sandbox, models: false, machine: true }, api, context).execute(args.code),
++    });
++}
+ export function createCodemodeTool(options) {
+     return defineTool({
+         name: CODEMODE_TOOL_NAME,
+@@ -183,18 +193,24 @@
+     async execute(source) {
+         const { code, options: sourceOptions } = parseCodemodeSource(source);
+         const { api, context } = this;
+-        const agent = await api.agent(context);
+-        const tools = agent.callable.map((tool) => ({
++        const boundary = this.options.machine ? api.restricted : undefined;
++        if (this.options.machine && (!boundary || boundary.version !== MACHINE_VERSION || boundary.root !== true ||
++            !Number.isSafeInteger(boundary.deadline) || boundary.deadline <= api.now() ||
++            boundary.deadline > api.now() + 60000 || typeof boundary.sanitizeMachine !== "function")) return MACHINE_FAILURE;
++        const resolved = await api.agent(context);
++        const selectedCallable = boundary ? resolved.callable.filter((tool) => boundary.tools.includes(tool.name) &&
++            tool.name !== "codemode_check" && tool.name !== "codemode" && !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX)) : resolved.callable;
++        const tools = selectedCallable.map((tool) => ({
+             name: tool.name,
+             jsName: toCodemodeIdentifier(tool.name),
+             description: sampleOf(tool),
+             ...(tool.structuredOutputSchema === undefined ? {} : { structured: true }),
+             ...(tool.name.startsWith(CODEMODE_INTERNAL_PREFIX) ? { hidden: true } : {}),
+         }));
+-        const callable = agent.callable.filter((tool) => !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX));
++        const callable = selectedCallable.filter((tool) => !tool.name.startsWith(CODEMODE_INTERNAL_PREFIX));
+         const models = this.options.models === false ? [] : [...CATALOG_GLOBALS, ...Object.keys(MODEL_CALLS)];
+         const globals = [
+-            ...DISCOVERY_GLOBALS.map((name) => ({ name, spread: true })),
++            ...(this.options.machine ? [] : DISCOVERY_GLOBALS).map((name) => ({ name, spread: true })),
+             ...models.map((name) => ({ name, spread: true })),
+             ...(this.options.globals ?? []).map((global) => ({ name: global.name, spread: global.spread === true })),
+         ];
+@@ -223,13 +239,14 @@
+                 return { done: copyJson(run.result) };
+             const rerun = run.start !== undefined;
+             if (run.start === undefined) {
+-                const store = await tx.doc(CodemodeStoreDoc, api.conversationId);
++                const store = this.options.machine ? { values: {} } : await tx.doc(CodemodeStoreDoc, api.conversationId);
+                 const timeout = sourceOptions.timeoutMs;
+                 run.start = {
+                     version: CODEMODE_MODULE_VERSION,
++                    ...(this.options.machine ? { machineVersion: MACHINE_VERSION } : {}),
+                     startedAt: now,
+                     seed,
+-                    ...(timeout === undefined ? {} : { deadline: now + timeout }),
++                    ...(this.options.machine ? { deadline: boundary.deadline } : timeout === undefined ? {} : { deadline: now + timeout }),
+                     tools,
+                     namespaces,
+                     globals,
+@@ -256,6 +273,10 @@
+         this.firstIssued = found.firstIssued;
+         // A loop, not spread arguments: a journal can hold more entries than a call takes arguments.
+         this.durableIssued = found.journal.reduce((max, entry) => Math.max(max, entry.issuedAfter ?? 0), found.firstIssued ?? 0);
++        if (this.options.machine && (this.start.machineVersion !== MACHINE_VERSION || this.start.deadline !== boundary.deadline)) {
++            return this.decide(MACHINE_FAILURE);
++        }
++        if (!this.options.machine && this.start.machineVersion !== undefined) return this.decide(MACHINE_FAILURE);
+         if (this.start.version !== CODEMODE_MODULE_VERSION) {
+             return this.decide(errorResult(`The script cannot resume: it started under code mode version ${this.start.version}, this is ${CODEMODE_MODULE_VERSION}.`));
+         }
+@@ -317,11 +338,15 @@
+         }
+         finally {
+             context.abortSignal?.removeEventListener("abort", onAbort);
++            if (this.options.machine) {
++                this.controller.abort();
++                await this.run?.joined;
++            }
+         }
+     }
+     /** Store an outcome the call decided, and end the VM if it runs; returns the outcome. */
+     async decide(decided) {
+-        const result = { ...decided, details: this.details() };
++        const result = this.options.machine ? MACHINE_FAILURE : { ...decided, details: this.details() };
+         await this.api.commit(async (tx) => {
+             const run = await tx.doc(CodemodeRunDoc, this.api.taskId);
+             run.result ??= copyJson(result, { omitUndefinedProperties: true });
+@@ -332,7 +357,7 @@
+     diverge(message) {
+         if (this.ended !== undefined || this.failure !== undefined)
+             return;
+-        const result = errorResult(`The script took a different path when resumed after a restart: ${message}`);
++        const result = this.options.machine ? MACHINE_FAILURE : errorResult(`The script took a different path when resumed after a restart: ${message}`);
+         this.ended = result;
+         this.decide(result).then(() => this.controller.abort(new Error(message)), (error) => this.fail(error));
+     }
+@@ -348,6 +373,22 @@
+     }
+     /** The script's own outcome, stored with its store writes in one transaction. */
+     async complete(result) {
++        if (this.options.machine) {
++            let tool = MACHINE_FAILURE;
++            if (result.ok) {
++                try {
++                    const value = await sanitizedMachineResult(result.value, this.api.restricted.sanitizeMachine, this.context);
++                    this.context.abortSignal?.throwIfAborted();
++                    if (this.api.now() >= this.start.deadline) return this.decide(MACHINE_FAILURE);
++                    tool = { output: [], structuredOutput: value };
++                } catch { this.context.abortSignal?.throwIfAborted(); }
++            }
++            return this.api.commit(async (tx) => {
++                const run = await tx.doc(CodemodeRunDoc, this.api.taskId);
++                run.result ??= copyJson(tool);
++                return copyJson(run.result); // Never return a settled Chord overlay.
++            }, this.context);
++        }
+         const details = this.details();
+         const formatted = await formatResult(result, {
+             generatedImages: this.generatedImages,
+@@ -447,6 +488,9 @@
+     onCall(made) {
+         if (this.stopped)
+             return;
++        if (this.options.machine && (made.target !== "tool" || !this.start.tools.some((tool) => tool.name === made.name))) {
++            this.diverge("Restricted capability denied"); return;
++        }
+         const call = asToolCall(made);
+         if (call.target === "tool")
+             this.started(call);
+@@ -852,4 +896,3 @@
+     return (keys.length === Object.keys(b).length &&
+         keys.every((key) => Object.hasOwn(b, key) && sameJson(a[key], b[key])));
+ }
+-//# sourceMappingURL=codemode.js.map
+\ No newline at end of file
+diff --git a/dist/codemode/index.d.ts b/dist/codemode/index.d.ts
+--- a/dist/codemode/index.d.ts
++++ b/dist/codemode/index.d.ts
+@@ -1,3 +1,2 @@
+-export { CODEMODE_MODULE_VERSION, CODEMODE_TOOL_NAME, type CodemodeGlobal, type CodemodeNestedCall, CodemodeStoreDoc, type CodemodeToolDetails, type CodemodeToolInput, type CodemodeToolOptions, createCodemodeExtension, createCodemodeTool, } from "./codemode.ts";
++export { CODEMODE_MODULE_VERSION, CODEMODE_TOOL_NAME, type CodemodeGlobal, type CodemodeNestedCall, CodemodeStoreDoc, type CodemodeToolDetails, type CodemodeToolInput, type CodemodeToolOptions, createCodemodeExtension, createCodemodeTool, createCodemodeCheckTool, } from "./codemode.ts";
+ export { type CodemodeNamespace, DEFAULT_CODEMODE_INLINE_BUDGET } from "./describe.ts";
+-//# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/dist/codemode/index.js b/dist/codemode/index.js
+--- a/dist/codemode/index.js
++++ b/dist/codemode/index.js
+@@ -1,3 +1,2 @@
+-export { CODEMODE_MODULE_VERSION, CODEMODE_TOOL_NAME, CodemodeStoreDoc, createCodemodeExtension, createCodemodeTool, } from "./codemode.js";
++export { CODEMODE_MODULE_VERSION, CODEMODE_TOOL_NAME, CodemodeStoreDoc, createCodemodeExtension, createCodemodeTool, createCodemodeCheckTool, } from "./codemode.js";
+ export { DEFAULT_CODEMODE_INLINE_BUDGET } from "./describe.js";
+-//# sourceMappingURL=index.js.map
+\ No newline at end of file
+diff --git a/dist/codemode/machine.d.ts b/dist/codemode/machine.d.ts
+new file mode 100644
+--- /dev/null
++++ b/dist/codemode/machine.d.ts
+@@ -0,0 +1,15 @@
++import type { Context } from "@earendil-works/chord/context";
++import type { JsonValue } from "@earendil-works/chord/json";
++export declare const MACHINE_VERSION = 2;
++export declare const MACHINE_FAILURE: Readonly<{
++    output: never[];
++    isError: true;
++    diagnostics: { severity: "error"; code: string; message: string }[];
++}>;
++export declare const machineResultSchema: {
++    anyOf: ({ type: string } | { type: string; required: string[]; additionalProperties: boolean; properties: { progress: { type: string; minimum: number; maximum: number }; note: { type: string; maxLength: number } } })[];
++};
++export type MachineResult = number | boolean | { progress: number; note?: string };
++export declare function boundedJson(value: unknown, maxBytes?: number): JsonValue;
++export declare function boundedMachineResult(value: unknown): MachineResult;
++export declare function sanitizedMachineResult(value: unknown, sanitize: (value: MachineResult, context: Context) => Promise<MachineResult>, context: Context): Promise<MachineResult>;
+diff --git a/dist/codemode/machine.js b/dist/codemode/machine.js
+new file mode 100644
+--- /dev/null
++++ b/dist/codemode/machine.js
+@@ -0,0 +1,82 @@
++/** Restricted machine values. No VM, model, storage, or replacement interpreter here. */
++export const MACHINE_VERSION = 2;
++export const MACHINE_FAILURE = Object.freeze({
++    output: Object.freeze([]), isError: true,
++    diagnostics: Object.freeze([Object.freeze({ severity: "error", code: "machine_failed", message: "Restricted check failed" })]),
++});
++export const machineResultSchema = {
++    anyOf: [
++        { type: "boolean" },
++        { type: "number", minimum: 0, maximum: 1 },
++        { type: "object", required: ["progress"], additionalProperties: false,
++          properties: { progress: { type: "number", minimum: 0, maximum: 1 }, note: { type: "string", maxLength: 500 } } },
++    ],
++};
++/** Bound before walking/copying, including keys, UTF-8 bytes, depth and total nodes.
++ * Reject accessors, prototypes, sparse arrays, cycles and non-JSON rather than silently
++ * changing their meaning. Never put the rejected input in an exception message.
++ */
++export function boundedJson(value, maxBytes = 8192) {
++    let bytes = 0, nodes = 0;
++    const seen = new Set();
++    const encoder = new TextEncoder();
++    const add = (s) => {
++        bytes += encoder.encode(s).byteLength;
++        if (bytes > maxBytes) throw new Error("Restricted JSON limit");
++    };
++    const walk = (v, depth) => {
++        if (++nodes > 4096 || depth > 32) throw new Error("Restricted JSON limit");
++        if (v === null || typeof v === "boolean" || (typeof v === "number" && Number.isFinite(v))) {
++            add(JSON.stringify(v)); return v;
++        }
++        if (typeof v === "string") {
++            if (v.length > maxBytes) throw new Error("Restricted JSON limit");
++            add(JSON.stringify(v)); return v;
++        }
++        if (typeof v !== "object" || v === null || seen.has(v)) throw new Error("Restricted JSON required");
++        seen.add(v);
++        try {
++            if (Array.isArray(v)) {
++                if (v.length > 4096 || Reflect.ownKeys(v).length !== v.length + 1) throw new Error("Restricted JSON required");
++                add("["); const result = [];
++                for (let i = 0; i < v.length; i++) {
++                    const d = Object.getOwnPropertyDescriptor(v, String(i));
++                    if (!d || !("value" in d)) throw new Error("Restricted JSON required");
++                    if (i) add(","); result.push(walk(d.value, depth + 1));
++                }
++                add("]"); return result;
++            }
++            if (Object.getPrototypeOf(v) !== Object.prototype && Object.getPrototypeOf(v) !== null) throw new Error("Restricted JSON required");
++            const keys = Reflect.ownKeys(v);
++            if (keys.length > 4096) throw new Error("Restricted JSON limit");
++            add("{"); const result = {};
++            keys.forEach((key, index) => {
++                if (typeof key !== "string" || key.length > maxBytes) throw new Error("Restricted JSON required");
++                const d = Object.getOwnPropertyDescriptor(v, key);
++                if (!d || !d.enumerable || !("value" in d)) throw new Error("Restricted JSON required");
++                if (index) add(","); add(JSON.stringify(key)); add(":");
++                Object.defineProperty(result, key, { value: walk(d.value, depth + 1), enumerable: true, writable: true, configurable: true });
++            });
++            add("}"); return result;
++        } finally { seen.delete(v); }
++    };
++    return walk(value, 0);
++}
++export function boundedMachineResult(value) {
++    const result = boundedJson(value);
++    const progress = (value) => typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 1;
++    if (typeof result === "boolean" || progress(result)) return result;
++    if (!result || Array.isArray(result) || typeof result !== "object" || !progress(result.progress) ||
++        Object.keys(result).some((key) => !["progress", "note"].includes(key)) ||
++        (Object.hasOwn(result, "note") && (typeof result.note !== "string" || result.note.length > 500))) {
++        throw new Error("Restricted check result required");
++    }
++    return result;
++}
++/** Both bounds are necessary. The callback is private host state; it is not durable
++ * input and must never expose its credential literal set to the VM or model. */
++export async function sanitizedMachineResult(value, sanitize, context) {
++    if (typeof sanitize !== "function") throw new Error("Restricted sanitizer missing");
++    const input = boundedMachineResult(value);
++    return boundedMachineResult(await sanitize(input, context));
++}
+diff --git a/dist/harness/compaction.js b/dist/harness/compaction.js
+--- a/dist/harness/compaction.js
++++ b/dist/harness/compaction.js
+@@ -53,8 +53,9 @@
+  */
+ export const CompactionTask = defineTask({
+     name: "pi.compaction",
+-    version: 1,
++    version: 2,
+     initial: () => ({ phase: "select" }),
++    migrate: (input, checkpoint) => ({ input, checkpoint }),
+     phases: {
+         select: async (task, runtime, context) => {
+             if (cutOffTooOften(task, runtime))
+@@ -398,7 +399,9 @@
+     };
+     const result = current.owner === undefined
+         ? {
+-            submissionId: (await admitSubmission(tx, runtime.conversationId, { type: "write", requestId: `compaction:${runtime.taskId}`, entry }, runtime.now(), runtime.settings)).id,
++            submissionId: (await admitSubmission(tx, runtime.conversationId, { type: "write", requestId: `compaction:${runtime.taskId}`,
++                ...(!runtime.modelOperationGuarded ? {} : { modelOperation: runtime.taskId }),
++                entry }, runtime.now(), runtime.settings)).id,
+         }
+         : { entryId: (await tx.appendEntry(runtime.conversationId, entry)).id };
+     return { status: "terminal", outcome: { status: "completed", result } };
+@@ -428,4 +431,3 @@
+         return { status: "terminal", outcome: { status: "failed", error: { message, detail: { reason: "no_model" } } } };
+     }, context);
+ }
+-//# sourceMappingURL=compaction.js.map
+\ No newline at end of file
+diff --git a/dist/harness/generation-acceptance.d.ts b/dist/harness/generation-acceptance.d.ts
+new file mode 100644
+--- /dev/null
++++ b/dist/harness/generation-acceptance.d.ts
+@@ -0,0 +1,12 @@
++import type { JsonValue } from "@earendil-works/chord/json";
++import type { EntryId, EntryRecord, StorageWrite, TaskRecord, Tx } from "../types.ts";
++import type { Transaction } from "../session/transaction.ts";
++/** Native-only helpers, not package exports or public receipt/grant APIs. */
++export declare function assistantDecision<T extends object>(tx: Tx, runtime: object, next: T, entry: EntryRecord, unoffered?: readonly string[]): T;
++export declare function prepareAssistantAcceptance<T extends TaskRecord<JsonValue, JsonValue, JsonValue>>(tx: Transaction, runtime: object, current: T, next: object | undefined, accept: () => void, guard: () => void): T;
++export declare function validateAssistantAcceptance(tx: Transaction, writes: readonly StorageWrite[], entryLookup: (id: EntryId) => Promise<EntryRecord | undefined>, taskLookup: (id: import("../types.ts").TaskId) => Promise<TaskRecord<JsonValue, JsonValue, JsonValue> | undefined>): Promise<void>;
++export declare function checkAssistantAcceptance(tx: Transaction): void;
++export declare function admitAssistantAcceptance(tx: Transaction): void;
++export declare function discardAssistantAcceptance(tx: Transaction): void;
++/** Exact native-key lookups; never captures Models or returns authority. */
++export declare function validateRecoveredGeneration(record: TaskRecord<JsonValue, JsonValue, JsonValue>, tx: Tx): Promise<boolean>;
+diff --git a/dist/harness/generation-acceptance.js b/dist/harness/generation-acceptance.js
+new file mode 100644
+--- /dev/null
++++ b/dist/harness/generation-acceptance.js
+@@ -0,0 +1,205 @@
++// Native-only protocol. Not exported from a package entry point. Trusted storage and
++// SDK internals are the persistence boundary, not a sandbox against same-Node mutation.
++const decisions = new WeakMap();
++const transactions = new WeakMap();
++class InvalidGenerationMembership extends Error {}
++const invalid = () => new InvalidGenerationMembership("Invalid native accepted generation membership");
++const key = value => Number.isSafeInteger(value) && value > 0;
++const successful = entry => entry?.kind === "pi.assistant" && Array.isArray(entry.model) && entry.model.length === 1 &&
++    entry.model[0]?.role === "assistant" && Array.isArray(entry.model[0].content) && ["stop", "length", "toolUse"].includes(entry.model[0].stopReason);
++const callsOf = entry => entry.model[0].content.filter(c => c?.type === "toolCall");
++function uniqueCalls(calls) {
++    return calls.every(c => typeof c.id === "string") && new Set(calls.map(c => c.id)).size === calls.length;
++}
++/** Only the two native successful assistant writers issue these ephemeral candidates.
++ * A returned state, real runtime reference and real Transaction must all match. */
++export function assistantDecision(tx, runtime, next, entry, unoffered = []) {
++    decisions.set(next, { tx, runtime, entry, unoffered: [...unoffered] });
++    return next;
++}
++/** Scheduler authenticates the exact run invocation BEFORE stamping any persisted DATA. */
++export function prepareAssistantAcceptance(tx, runtime, current, next, accept, guard) {
++    const candidate = next && decisions.get(next);
++    if (!candidate) return current;
++    decisions.delete(next);
++    const advancing = current.state.checkpoint?.phase === "tools";
++    if (candidate.tx !== tx || candidate.runtime !== runtime || current.kind !== "pi.generation" ||
++        !["request", "poll", "tools"].includes(current.state.checkpoint?.phase) ||
++        candidate.entry.byTaskId !== current.id || candidate.entry.conversationId !== current.conversationId ||
++        !successful(candidate.entry)) throw invalid();
++    if (current.modelOperation === undefined) return current; // ordinary, unguarded SDK contract
++    if (current.modelOperation.used !== true || (!advancing && current.modelOperation.accepted !== undefined)) throw invalid();
++    const calls = callsOf(candidate.entry);
++    if (!uniqueCalls(calls)) throw invalid();
++    const tools = next.checkpoint?.phase === "tools";
++    if (tools && (candidate.entry.model[0].stopReason !== "toolUse" || calls.length === 0)) throw invalid();
++    let receipt;
++    if (advancing) {
++        const previous = current.modelOperation.accepted;
++        // Legacy DATA has no new receipt; do not invent original acceptance.
++        if (previous === undefined) return current;
++        checkReceipt(current, candidate.entry, previous);
++        const old = current.state.checkpoint.tools;
++        if (!tools || previous.kind !== "tools" || JSON.stringify(previous.tools) !== JSON.stringify(old) ||
++            next.checkpoint.tools.length !== old.length + 1 || old.some((id, i) => next.checkpoint.tools[i] !== id)) throw invalid();
++        receipt = { ...previous, tools: [...next.checkpoint.tools] };
++    } else {
++        receipt = {
++            version: 1, taskId: current.id, conversationId: current.conversationId,
++            assistant: candidate.entry.id, kind: tools ? "tools" : "answer",
++            calls: calls.map(c => ({ id: c.id, unoffered: candidate.unoffered.includes(c.id) })),
++            tools: tools ? [...next.checkpoint.tools] : [],
++        };
++    }
++    transactions.set(tx, { current, next, receipt, entry: candidate.entry, accept, guard, advancing, validated: false });
++    return { ...current, modelOperation: { used: true, accepted: receipt } };
++}
++/** Called after native settlement has prepared the actual batch, BEFORE any final guards. */
++export async function validateAssistantAcceptance(tx, writes, entryLookup, taskLookup) {
++    const candidate = transactions.get(tx);
++    if (!candidate) return;
++    const { current, next, receipt, entry } = candidate;
++    const actualEntry = candidate.advancing ? await entryLookup(receipt.assistant) :
++        writes.find(w => w.type === "entry" && w.value.id === receipt.assistant)?.value;
++    const task = writes.find(w => w.type === "task" && w.value.id === current.id)?.value;
++    if (!actualEntry || !task || JSON.stringify(actualEntry) !== JSON.stringify(entry) ||
++        task.modelOperation?.used !== true || JSON.stringify(task.modelOperation.accepted) !== JSON.stringify(receipt)) throw invalid();
++    if (receipt.kind === "tools") {
++        if (task.state.status !== "waiting" || task.state.checkpoint.assistant !== receipt.assistant ||
++            JSON.stringify(task.state.checkpoint) !== JSON.stringify(next.checkpoint)) throw invalid();
++        const lookup = async id => writes.find(w => w.type === "task" && w.value.id === id)?.value ?? await taskLookup(id);
++        await validateTools(task, actualEntry, receipt, lookup);
++        for (const id of task.state.checkpoint.tools.slice(candidate.advancing ? current.state.checkpoint.tools.length : 0)) {
++            const child = await lookup(id);
++            // Acceptance must create these intents, not attach a preexisting foreign call.
++            if (!child || child.state.status !== "pending") throw invalid();
++        }
++    } else {
++        const state = task.state;
++        if (!(state.status === "terminal" && state.outcome.status === "completed" && state.outcome.result?.entryId === entry.id) &&
++            !(state.status === "running" && state.checkpoint?.phase === "finish" && state.checkpoint.run?.answer === entry.id) &&
++            !(state.status === "completing" && state.outcome.status === "completed" && state.outcome.result?.entryId === entry.id)) throw invalid();
++    }
++    candidate.validated = true;
++}
++/** One final native owner check AFTER even the public beforeCommit guard. */
++export function checkAssistantAcceptance(tx) {
++    const candidate = transactions.get(tx);
++    if (candidate) {
++        if (!candidate.validated) throw invalid();
++        candidate.guard();
++    }
++}
++/** Invoked INSIDE Writer.admit, after every final guard, before pump/storage starts.
++ * Only the scheduler's private candidate can install this non-user callback. */
++export function admitAssistantAcceptance(tx) {
++    const candidate = transactions.get(tx);
++    if (!candidate) return;
++    transactions.delete(tx);
++    // Validation already threw on the transaction line. This path cannot reject admission.
++    if (candidate.validated) candidate.accept();
++}
++export function discardAssistantAcceptance(tx) { transactions.delete(tx); }
++function checkReceipt(record, entry, receipt) {
++    if (!successful(entry) || entry.byTaskId !== record.id || entry.conversationId !== record.conversationId) throw invalid();
++    const calls = callsOf(entry);
++    if (!uniqueCalls(calls)) throw invalid();
++    if (receipt !== undefined && (!receipt || typeof receipt !== "object" || receipt.version !== 1 || receipt.taskId !== record.id ||
++        receipt.conversationId !== record.conversationId || receipt.assistant !== entry.id ||
++        !["tools", "answer"].includes(receipt.kind) || !Array.isArray(receipt.calls) ||
++        receipt.calls.length !== calls.length || receipt.calls.some((c, i) => !c || c.id !== calls[i].id || typeof c.unoffered !== "boolean") ||
++        !Array.isArray(receipt.tools) || new Set(receipt.tools).size !== receipt.tools.length || receipt.tools.some(id => !key(id)) ||
++        (receipt.kind === "answer" && receipt.tools.length !== 0))) throw invalid();
++    return calls;
++}
++async function validateTools(record, entry, receipt, lookup) {
++    const calls = checkReceipt(record, entry, receipt);
++    const cp = record.state.checkpoint;
++    if (entry.model[0].stopReason !== "toolUse" || calls.length === 0 || cp?.phase !== "tools" || cp.assistant !== entry.id ||
++        !Array.isArray(cp.tools) || !Array.isArray(cp.pending) || cp.tools.length === 0 ||
++        (receipt && JSON.stringify(receipt.tools) !== JSON.stringify(cp.tools)) ||
++        cp.tools.length + cp.pending.length !== calls.length || new Set(cp.tools).size !== cp.tools.length ||
++        cp.pending.some((id, i) => id !== calls[cp.tools.length + i].id)) throw invalid();
++    for (let i = 0; i < cp.tools.length; i++) {
++        if (!key(cp.tools[i])) throw invalid();
++        const child = await lookup(cp.tools[i]);
++        const input = child?.input;
++        if (!child || child.id !== cp.tools[i] || child.kind !== "pi.tool" || child.owner !== record.id ||
++            child.conversationId !== record.conversationId || input?.kind !== "model" ||
++            input.assistant !== entry.id || input.callId !== calls[i].id ||
++            (input.unoffered !== undefined && input.unoffered !== true) ||
++            (receipt && (input.unoffered === true) !== receipt.calls[i].unoffered)) throw invalid();
++    }
++    if (record.state.status === "waiting") {
++        const on = record.state.on;
++        if (record.state.policy !== "allSettled" || !Array.isArray(on) || on.length === 0 ||
++            new Set(on).size !== on.length || on.some(id => !cp.tools.includes(id))) throw invalid();
++        // Parallel waits contain all admitted calls; sequential waits only the last.
++        if (!(on.length === cp.tools.length && on.every((id, i) => id === cp.tools[i])) &&
++            !(on.length === 1 && on[0] === cp.tools.at(-1))) throw invalid();
++    }
++}
++/** Trusted immutable native records are the proof. Receipt-shaped public input is not.
++ * All lookups are exact native keys; no transcript length bound or model acquisition. */
++export async function validateRecoveredGeneration(record, tx) {
++    try {
++        if (record.kind !== "pi.generation" || record.modelOperation?.used !== true) return false;
++        const cp = record.state.checkpoint;
++        const receipt = record.modelOperation.accepted;
++        const assistant = receipt?.assistant ?? (cp?.phase === "tools" ? cp.assistant :
++            cp?.phase === "finish" ? cp.run?.answer : cp?.phase === "drain" ? cp.answer :
++            record.state.status === "completing" && record.state.outcome.status === "completed" ? record.state.outcome.result?.entryId : undefined);
++        if (!key(assistant)) return false;
++        const entry = await tx.entry(assistant);
++        checkReceipt(record, entry, receipt);
++        if (cp?.phase === "tools") {
++            if (receipt && receipt.kind !== "tools") return false;
++            await validateTools(record, entry, receipt, id => tx.task(id));
++            return true;
++        }
++        if (cp?.phase === "finish" ? cp.run?.answer !== assistant :
++            cp?.phase === "drain" ? cp.answer !== assistant :
++            !(record.state.status === "completing" && record.state.outcome.status === "completed" && record.state.outcome.result?.entryId === assistant)) return false;
++        // Legacy finish/drain may be a terminating tools round; its original immutable
++        // model ToolTasks must cover every call. Page fully, never cap transcript/history.
++        const calls = callsOf(entry);
++        if (calls.length > 0 && entry.model[0].stopReason === "toolUse") {
++            const children = [];
++            if (receipt) {
++                for (const id of receipt.tools) {
++                    const child = await tx.task(id);
++                    if (!child || child.id !== id || child.kind !== "pi.tool" || child.owner !== record.id ||
++                        child.conversationId !== record.conversationId || child.input?.kind !== "model") return false;
++                    children.push(child);
++                }
++            } else {
++                let cursor;
++                do {
++                    const page = await tx.scanTasks({ conversationId: record.conversationId, kind: "pi.tool" }, 256, cursor);
++                    children.push(...page.items.filter(t => t.owner === record.id && t.input?.kind === "model"));
++                    cursor = page.next;
++                } while (cursor !== undefined);
++            }
++            if (children.length !== calls.length || children.some(t => t.input.assistant !== assistant || t.state.status !== "terminal")) return false;
++            for (let i = 0; i < calls.length; i++) {
++                const matches = children.filter(t => t.input.callId === calls[i].id);
++                if (matches.length !== 1 || (matches[0].input.unoffered !== undefined && matches[0].input.unoffered !== true) ||
++                    (receipt && (children[i].id !== matches[0].id || (matches[0].input.unoffered === true) !== receipt.calls[i].unoffered))) return false;
++            }
++        }
++        if (cp?.phase === "drain") {
++            if (!Array.isArray(cp.tasks) || new Set(cp.tasks).size !== cp.tasks.length) return false;
++            for (const id of cp.tasks) {
++                if (!key(id)) return false;
++                const child = await tx.task(id);
++                if (!child || child.owner !== record.id || child.conversationId !== record.conversationId) return false;
++            }
++            if (record.state.status === "waiting" && (record.state.policy !== "allSettled" ||
++                JSON.stringify(record.state.on) !== JSON.stringify(cp.tasks))) return false;
++        }
++        return true;
++    } catch (error) {
++        if (error instanceof InvalidGenerationMembership) return false;
++        throw error; // Storage/cancellation failure is NOT a benign invalid receipt.
++    }
++}
+diff --git a/dist/harness/generation.js b/dist/harness/generation.js
+--- a/dist/harness/generation.js
++++ b/dist/harness/generation.js
+@@ -1,4 +1,5 @@
+ import { copyJson } from "@earendil-works/chord/json";
++import { assistantDecision } from "./generation-acceptance.js";
+ import { isContextOverflow } from "@earendil-works/pi-ai/utils/overflow";
+ import { isRetryableAssistantError, retryDelayMs } from "@earendil-works/pi-ai/utils/retry";
+ import { getCurrentTools } from "@earendil-works/pi-ai/utils/transcript";
+@@ -22,7 +23,7 @@
+  */
+ export const GenerationTask = defineTask({
+     name: "pi.generation",
+-    version: 2,
++    version: 3,
+     initial: () => ({ phase: "prepare", attempt: 1 }),
+     // Version 2 leaves calls to tools not offered in a sequential round's `pending`, flagged `unoffered` in their slots.
+     // A version 1 Harness would start their tool tasks unflagged, resolving the name, so it leaves version 2 blocked
+@@ -208,7 +209,9 @@
+             const [next, ...rest] = pending;
+             if (next === undefined)
+                 return finishToolRound(runtime, assistant, tools, context);
+-            // Sequential round: start the next call and wait for it.
++            // Sequential round: extend only native DATA membership, never inference.
++            const acceptedEntry = await runtime.entry(AssistantEntry, assistant, context);
++            if (acceptedEntry === undefined) throw new Error("Accepted native assistant missing");
+             await runtime.commit(async (tx) => {
+                 const live = await tx.doc(LiveDoc, runtime.conversationId);
+                 const slot = live.tools?.find((slot) => slot.callId === next && slot.taskId === undefined);
+@@ -221,7 +224,7 @@
+                     tools: [...tools, taskId],
+                     pending: rest,
+                 };
+-                return { status: "waiting", checkpoint, on: [taskId], policy: "allSettled" };
++                return assistantDecision(tx, runtime, { status: "waiting", checkpoint, on: [taskId], policy: "allSettled" }, acceptedEntry);
+             }, context);
+         },
+         /**
+@@ -673,12 +676,13 @@
+         const boundary = await prepareBoundary(tx, conversationId, runtime.settings);
+         const live = await tx.doc(LiveDoc, conversationId);
+         const entry = await appendAssistant(tx, conversationId, message);
++        const accept = next => assistantDecision(tx, runtime, next, entry);
+         const result = { status: "terminal", outcome: { status: "completed", result: { entryId: entry.id } } };
+         const continues = takesContinuation(continuation, boundary) ? continuation : undefined;
+         if (continues === undefined && afterRun) {
+             const held = holdRun(tx, live, runtime, { reason: "answer", answer: entry.id, last: entry.id });
+             if (held !== undefined)
+-                return held;
++                return accept(held);
+         }
+         const { users, first } = await applyBoundary(tx, boundary, "final", runtime.now());
+         if (continues !== undefined) {
+@@ -689,12 +693,12 @@
+                 live.run.turns = 0;
+             handOver(live, runtime.taskId, await createGeneration(tx, conversationId));
+             delete live.generation;
+-            return result;
++            return accept(result);
+         }
+         endRun(tx, live, runtime.taskId, { status: "done", answer: entry.id });
+         if (users.length > 0)
+             await startRun(tx, conversationId, live, { inputs: users, first });
+-        return result;
++        return accept(result);
+     }, context);
+ }
+ /** Whether the phase's agent selects an `afterRun` hook, so a run that answers waits for its tasks (spec §8.3). */
+@@ -838,7 +842,8 @@
+             live.run.first ??= entry.id;
+         }
+         const checkpoint = { phase: "tools", assistant: entry.id, tools, pending };
+-        return { status: "waiting", checkpoint, on: tools, policy: "allSettled" };
++        return assistantDecision(tx, runtime, { status: "waiting", checkpoint, on: tools, policy: "allSettled" },
++            entry, calls.filter(call => !offered.has(call.name)).map(call => call.id));
+     }, context);
+ }
+ /**
+@@ -954,4 +959,3 @@
+     if (live.run?.taskId === from)
+         live.run.taskId = to;
+ }
+-//# sourceMappingURL=generation.js.map
+\ No newline at end of file
+diff --git a/dist/harness/harness.js b/dist/harness/harness.js
+--- a/dist/harness/harness.js
++++ b/dist/harness/harness.js
+@@ -10,6 +10,7 @@
+ import { readContext } from "./context.js";
+ import { InboxDoc, withdrawQueuedInputs } from "./inbox.js";
+ import { LIMITS_RESTARTS, LiveDoc, settleSchedulerOutcome } from "./live.js";
++import { ModelOperations } from "./model-operations.js";
+ import { ProviderDoc } from "./provider.js";
+ import { BUILTIN_TASKS } from "./registry.js";
+ import { TaskScheduler } from "./scheduler.js";
+@@ -99,6 +100,7 @@
+ }
+ /** Session kernel extended with conversation handles and a registry. */
+ class HarnessImpl extends SessionImpl {
++    #operations;
+     #options;
+     #hostSettings;
+     #report;
+@@ -118,12 +120,16 @@
+         this.#report = report;
+         this.#hostSettings = hostSettings;
+         const settings = () => resolveSettings(hostSettings());
++        this.#operations = new ModelOperations(this, options.beginModelOperation,
++            hostTimers(options.setTimer, (error) => report(error, { kind: "host_error", callback: "setTimer" })),
++            options.modelOperationLifetimeMs, context);
+         this.#tasks = new TaskScheduler({
+             telemetry: options.telemetry,
+             session: this,
+             storage,
+             registry: options.registry,
+             models: currentModels(options.models, options.identity),
++            modelOperations: this.#operations,
+             agent: (id, snapshot, callContext) => this.resolveAgent(id, snapshot, callContext),
+             settings,
+             env: (id, callContext) => this.buildEnv(id, callContext),
+@@ -142,6 +148,7 @@
+             context: withoutAbortSignal(context),
+             readOnly: options.readOnly === true,
+         });
++        this.#operations.bindCancellation(id => this.#tasks.abort(id, withoutAbortSignal(context)));
+         this.#submissions = new Submissions(this, now, settings, () => this.#tasks.resume(), options.telemetry);
+         this.#taskGraph = new TaskGraphView(this, {
+             blocked: (record) => this.#tasks.blockedReason(record),
+@@ -172,7 +179,9 @@
+         return build({ conversationId: id, ...(cwd === undefined ? {} : { cwd }), read: this }, context);
+     }
+     /** Reconcile surviving `running` tasks to `pending`; part of open. */
+-    openTasks(context) {
++    get modelOperations() { return this.#operations; }
++    async openTasks(context) {
++        await this.#operations.recover(context, this.#options.readOnly === true);
+         return this.#tasks.open(context);
+     }
+     resume() {
+@@ -372,13 +381,18 @@
+     };
+     async function submit(first, second) {
+         binding.check();
++        let options;
++        if (binding.guard !== undefined) {
++            options = await binding.guard();
++            binding.check();
++        }
+         // The overloads pair a draft with a context, and anything else (a transaction) with a draft.
+         if (!("type" in first)) {
+             // The caller's commit carries its own context, so the invocation's abort is checked here.
+             binding.signal.throwIfAborted();
+-            return submissions.admit(first, id, second);
+-        }
+-        const submission = await submissions.submit(id, first, bind(second));
++            return submissions.admit(first, id, second, options);
++        }
++        const submission = await submissions.submit(id, first, bind(second), options);
+         return {
+             id: submission.id,
+             status: bound((callContext) => submission.status(callContext)),
+@@ -419,4 +433,3 @@
+         return harness;
+     },
+ };
+-//# sourceMappingURL=harness.js.map
+\ No newline at end of file
+diff --git a/dist/harness/inbox.d.ts b/dist/harness/inbox.d.ts
+--- a/dist/harness/inbox.d.ts
++++ b/dist/harness/inbox.d.ts
+@@ -1,5 +1,6 @@
+ import type { Draft } from "@earendil-works/chord/delta";
+ import { type JsonRepresentation } from "@earendil-works/chord/json";
++import type { TaskId } from "../types.ts";
+ import type { ConversationId, EntryDraft, EntryId, EntryRecord, JsonObject, SubmissionId, Tx } from "../types.ts";
+ import type { InputEntry, QueueMode, Settings, UserInput } from "./types.ts";
+ /** A queued submission: user input for a run, with the entry it is placed as when not `pi.user`, or an entry write. */
+@@ -13,6 +14,8 @@
+  | {
+     id: SubmissionId;
+     mode: "write";
++    /** Nonsecret native association; the original private owner is still required at placement. */
++    modelOperation?: TaskId;
+     entry: JsonObject;
+ };
+ /** Built-in queue of one conversation's submissions waiting for a boundary, in ID order. */
+@@ -73,4 +76,3 @@
+  * `unanswered` with `reason` (default `aborted`) and leaves the inbox; queued writes stay for later placement.
+  */
+ export declare function withdrawQueuedInputs(tx: Tx, conversationId: ConversationId, reason?: string): Promise<void>;
+-//# sourceMappingURL=inbox.d.ts.map
+\ No newline at end of file
+diff --git a/dist/harness/inbox.js b/dist/harness/inbox.js
+--- a/dist/harness/inbox.js
++++ b/dist/harness/inbox.js
+@@ -3,7 +3,8 @@
+ import { UserEntry } from "../entries.js";
+ export const InboxDoc = defineDoc({
+     kind: "pi.inbox",
+-    version: 1,
++    version: 2,
++    migrate: value => value,
+     scope: "conversation",
+     history: "latest",
+     fork: "initial",
+@@ -52,6 +53,13 @@
+         if (isStale(boundary, draft)) {
+             tx.settleSubmission(item.id, { status: "unanswered", reason: "stale" });
+             continue;
++        }
++        if (item.modelOperation !== undefined) {
++            const allowed = await tx.guardModelPublication(item.modelOperation);
++            if (!allowed) {
++                tx.settleSubmission(item.id, { status: "unanswered", reason: "model_owner_lost_or_revoked" });
++                continue;
++            }
+         }
+         const entry = await tx.appendEntry(conversationId, draft);
+         if (draft.head !== undefined)
+@@ -120,4 +128,3 @@
+         items.splice(index, 1);
+     }
+ }
+-//# sourceMappingURL=inbox.js.map
+\ No newline at end of file
+diff --git a/dist/harness/model-operations.d.ts b/dist/harness/model-operations.d.ts
+new file mode 100644
+--- /dev/null
++++ b/dist/harness/model-operations.d.ts
+@@ -0,0 +1,32 @@
++import type { Context } from "@earendil-works/chord/context";
++import type { TaskId, TaskRecord } from "../types.ts";
++import type { JsonValue } from "@earendil-works/chord/json";
++import type { SessionImpl } from "../session/session.ts";
++import type { Transaction } from "../session/transaction.ts";
++import type { Timers } from "../timers.ts";
++import type { HostModelOperation, ModelOperationFactory } from "./types.ts";
++/** Private native implementation, not a root export or persisted object. */
++export declare class ModelOperations {
++    #private;
++    constructor(session: SessionImpl, factory: ModelOperationFactory | undefined, timers: Timers, lifetime: number | undefined, context: Context);
++    get enabled(): boolean;
++    has(id: TaskId): boolean;
++    signal(id: TaskId): AbortSignal;
++    bindCancellation(cancel: (id: TaskId) => Promise<unknown>): void;
++    /** Internal successful-assistant writer-admission handoff; never a public grant API. */
++    get sizes(): { readonly slots: number; readonly accepted: number; readonly denied: number; readonly pending: number; readonly recovered: number };
++    prepareAssistant<T extends TaskRecord<JsonValue, JsonValue, JsonValue>>(tx: Transaction, runtime: object, current: T, next: object | undefined): T;
++    recovered(record: TaskRecord<JsonValue, JsonValue, JsonValue>, tx: Transaction): Promise<boolean>;
++    wasRecovered(id: TaskId): boolean;
++    checkTask(id: TaskId): void;
++    runCommitCallback<T>(id: TaskId, callback: () => T | Promise<T>): T | Promise<T>;
++    recover(context: Context, readOnly: boolean): Promise<void>;
++    begin(record: TaskRecord<JsonValue, JsonValue, JsonValue>, runtime: {
++        agent(context: Context): Promise<{ readonly model?: { readonly provider: string; readonly modelId: string } }>;
++        readonly signal: AbortSignal;
++    }, context: Context): Promise<void>;
++    operation(id: TaskId): HostModelOperation | undefined;
++    assertCurrent(id: TaskId): void;
++    fresh(id: TaskId): Promise<void>;
++    placement(tx: Transaction, id: TaskId): Promise<boolean>;
++}
+diff --git a/dist/harness/model-operations.js b/dist/harness/model-operations.js
+new file mode 100644
+--- /dev/null
++++ b/dist/harness/model-operations.js
+@@ -0,0 +1,316 @@
++import { awaitWithContext, withAbortSignal, withoutAbortSignal } from "@earendil-works/chord/context";
++import { InboxDoc } from "./inbox.js";
++import { prepareAssistantAcceptance, validateRecoveredGeneration } from "./generation-acceptance.js";
++import { scanAll } from "./util.js";
++
++const lost = () => new Error("Model operation owner lost; submit a new request");
++const noop = () => {};
++/** One private authority table per Harness. No entry, signal identity or model text is an authority token. */
++export class ModelOperations {
++    #session;
++    #factory;
++    #timers;
++    #lifetime;
++    #cancel;
++    #context;
++    #slots = new Map();
++    #recovered = new Set();
++    #accepted = new Set();
++    #denied = new Map();
++    #pending = new Map();
++    #rejecting = new Set();
++    #closed = false;
++    constructor(session, factory, timers, lifetime = 300000, context) {
++        if (!Number.isFinite(lifetime) || lifetime <= 0)
++            throw new TypeError("modelOperationLifetimeMs must be finite and positive");
++        this.#session = session;
++        this.#factory = factory;
++        this.#timers = timers;
++        this.#lifetime = lifetime;
++        this.#context = withoutAbortSignal(context);
++        session.followCommits(p => this.#observe(p));
++        session.subscribeClose(() => {
++            this.#closed = true;
++            for (const slot of this.#slots.values()) {
++                slot.controller.abort(new Error("Harness closed"));
++                this.#dispose(slot);
++            }
++            this.#slots.clear();
++            this.#pending.clear();
++            this.#rejecting.clear();
++            this.#recovered.clear();
++            this.#accepted.clear();
++            this.#denied.clear();
++        });
++    }
++    get enabled() { return this.#factory !== undefined; }
++    has(id) { return this.#slots.has(id); }
++    signal(id) {
++        // Host revocation already calls #expire synchronously. Do not wire host
++        // disposal itself into native task cancellation after successful admission.
++        return this.#slots.get(id).controller.signal;
++    }
++    /** Native writer-admission handoff only; never exported as a public task API.
++     * All original final guards and native prepared-membership checks have passed. */
++    get sizes() {
++        return { slots: this.#slots.size, accepted: this.#accepted.size, denied: this.#denied.size, pending: this.#pending.size, recovered: this.#recovered.size };
++    }
++    prepareAssistant(tx, runtime, current, next) {
++        return prepareAssistantAcceptance(tx, runtime, current, next, () => this.#acceptAssistant(current.id),
++            () => this.#slots.has(current.id) ? this.assertCurrent(current.id) : this.checkTask(current.id));
++    }
++    #acceptAssistant(id) {
++        const slot = this.#slots.get(id);
++        if (!slot || slot.failed || slot.disposed) return;
++        slot.detach();
++        slot.disarm();
++        this.#slots.delete(id);
++        this.#accepted.add(id);
++        // Do NOT abort slot.controller: it is still in the accepting invocation's
++        // context. Host disposal irreversibly poisons the actual Models instead.
++        this.#dispose(slot);
++    }
++    bindCancellation(cancel) { this.#cancel = cancel; }
++    async recovered(record, tx) {
++        // Trusted immutable native assistant/tool records, not a phase spelling or
++        // copied receipt, prove generation DATA recovery. Legacy accepted rounds
++        // are validated by the same membership rules without acquiring Models.
++        if ((record.kind === "pi.generation" && await validateRecoveredGeneration(record, tx)) ||
++            (record.kind !== "pi.generation" && record.state.status === "completing" && record.state.outcome.status === "completed")) {
++            this.#accepted.add(record.id);
++            return false;
++        }
++        const unused = this.enabled && record.modelOperation?.used === false &&
++            record.kind !== "pi.generation" && record.kind !== "pi.compaction";
++        const lostOwner = !unused && (this.enabled || record.modelOperation !== undefined);
++        if (lostOwner) this.#recovered.add(record.id);
++        return lostOwner;
++    }
++    wasRecovered(id) { return this.#recovered.has(id); }
++    checkTask(id) {
++        if (this.#denied.has(id)) throw this.#denied.get(id);
++        if (this.#slots.has(id)) this.assertCurrent(id);
++    }
++    /** Recovered summaries, including pre-patch summaries when enabling the factory, have no private owner. */
++    async recover(context, readOnly) {
++        if (readOnly) return;
++        const queued = await this.#session.readOnLine(storage =>
++            scanAll(cursor => storage.scanSubmissions({ status: "queued" }, 256, cursor, context)));
++        const conversations = new Set(queued.filter(item => item.type === "write").map(item => item.conversationId));
++        for (const id of conversations) {
++            await this.#session.commitWith(async tx => {
++                const inbox = await tx.doc(InboxDoc, id);
++                for (let i = inbox.items.length - 1; i >= 0; i--) {
++                    const item = inbox.items[i];
++                    if (item.mode !== "write" || (item.modelOperation === undefined &&
++                        !(this.enabled && item.entry.kind === "pi.compaction"))) continue;
++                    tx.settleSubmission(item.id, { status: "unanswered", reason: "model_owner_lost" });
++                    inbox.items.splice(i, 1);
++                }
++            }, context);
++        }
++    }
++    async begin(record, runtime, context) {
++        const existing = this.#slots.get(record.id);
++        if (existing !== undefined) { this.assertCurrent(record.id); return; }
++        if (this.#accepted.has(record.id)) { this.checkTask(record.id); return; }
++        const reusable = this.enabled && record.modelOperation?.used === false &&
++            record.kind !== "pi.generation" && record.kind !== "pi.compaction";
++        if ((record.modelOperation !== undefined && !reusable) || this.#recovered.has(record.id)) throw lost();
++        if (!this.enabled) return;
++        // Configuration reads do not acquire provider authority. Tool/auxiliary tasks capture no provider eagerly.
++        const purpose = record.kind === "pi.generation" ? "generation" : record.kind === "pi.compaction" ? "compaction" :
++            record.kind === "pi.tool" ? "tool" : "auxiliary";
++        const model = purpose === "generation" || purpose === "compaction" ? (await runtime.agent(context)).model : undefined;
++        await this.#session.commitWith(async tx => {
++            const current = await tx.task(record.id);
++            if (current === undefined || current.abortRequested || current.state.status !== "running") throw lost();
++            if (current.modelOperation !== undefined && (!reusable || current.modelOperation.used !== false)) throw lost();
++            if (current.modelOperation === undefined) tx.setTask({ ...current, modelOperation: { used: false } });
++        }, context);
++        runtime.signal.throwIfAborted();
++        const slot = { id: record.id, conversationId: record.conversationId, controller: new AbortController(),
++            operation: undefined, beforeUse: undefined, used: false, inCommit: 0, failed: undefined,
++            terminal: false, disarm: noop, detach: noop, disposed: false };
++        this.#slots.set(record.id, slot);
++        const taskSignal = runtime.signal;
++        const cancelled = () => this.#expire(slot, taskSignal.reason ?? new Error("Task cancelled"));
++        taskSignal.addEventListener("abort", cancelled, { once: true });
++        if (taskSignal.aborted) cancelled();
++        try {
++            slot.controller.signal.throwIfAborted();
++            const opening = Promise.resolve(this.#factory({ taskId: record.id, conversationId: record.conversationId,
++                purpose, ...(model === undefined ? {} : { model }), signal: slot.controller.signal, lifetimeMs: this.#lifetime,
++                beforeUse: () => this.#beforeUse(slot) }, context));
++            // A host that returns late after cancellation must not leak its owner or resurrect authority.
++            opening.then(operation => {
++                if (slot.failed || this.#closed) { try { operation.dispose(); } catch {} }
++            }, noop);
++            const operation = await awaitWithContext(opening, withAbortSignal(slot.controller.signal, context));
++            if (this.#closed) throw new Error("Harness closed");
++            slot.controller.signal.throwIfAborted();
++            slot.operation = operation;
++            const aborted = () => this.#expire(slot, operation.signal.reason ?? new Error("Model operation revoked"));
++            operation.signal.addEventListener("abort", aborted, { once: true });
++            slot.detach = () => operation.signal.removeEventListener("abort", aborted);
++            if (operation.signal.aborted) aborted();
++            this.assertCurrent(record.id);
++        } catch (error) {
++            this.#expire(slot, error);
++            throw error;
++        } finally {
++            taskSignal.removeEventListener("abort", cancelled);
++        }
++    }
++    runCommitCallback(id, callback) {
++        const slot = this.#slots.get(id);
++        if (!slot) return callback();
++        slot.inCommit++;
++        try { return Promise.resolve(callback()).finally(() => { slot.inCommit--; }); }
++        catch (error) { slot.inCommit--; throw error; }
++    }
++    #beforeUse(slot) {
++        if (slot.inCommit > 0 && !slot.used) {
++            const error = new Error("First model authority use must occur outside a native transaction callback");
++            this.#expire(slot, error);
++            const rejected = Promise.reject(error); rejected.catch(noop); return rejected;
++        }
++        // Empty task owners may sleep for days without using a model. Start the
++        // authority deadline only when actual first use begins, not at task entry.
++        if (slot.beforeUse === undefined)
++            slot.disarm = this.#timers.foreground(() => this.#expire(slot, new Error("Model operation timed out")), this.#lifetime);
++        // The host pins/verifies its source/selection admission across this await. No credentials/functions are stored.
++        slot.beforeUse ??= this.#session.commitWith(async tx => {
++            const current = await tx.task(slot.id);
++            if (current === undefined || current.abortRequested || current.state.status !== "running" ||
++                current.modelOperation?.used !== false) throw lost();
++            tx.setTask({ ...current, modelOperation: { used: true } });
++        }, withAbortSignal(slot.controller.signal, this.#context), undefined,
++            { beforeCommit: () => slot.controller.signal.throwIfAborted() }).then(() => { slot.used = true; });
++        slot.beforeUse.catch(noop);
++        return slot.beforeUse;
++    }
++    operation(id) {
++        const slot = this.#slots.get(id);
++        if (slot === undefined) {
++            if (this.enabled || this.#recovered.has(id) || this.#accepted.has(id)) {
++                const error = lost();
++                if (this.#accepted.has(id)) this.#denied.set(id, error);
++                throw error;
++            }
++            return undefined;
++        }
++        this.assertCurrent(id);
++        return slot.operation;
++    }
++    assertCurrent(id) {
++        const slot = this.#slots.get(id);
++        if (slot === undefined || slot.failed || slot.disposed || slot.operation === undefined)
++            throw slot?.failed ?? lost();
++        slot.controller.signal.throwIfAborted();
++        slot.operation.signal.throwIfAborted();
++        const returned = slot.operation.assertCurrent();
++        if (returned !== undefined) {
++            Promise.resolve(returned).catch(noop);
++            throw new TypeError("HostModelOperation.assertCurrent must be synchronous and return undefined");
++        }
++    }
++    async fresh(id) {
++        const slot = this.#slots.get(id);
++        if (slot === undefined && !this.enabled && !this.#recovered.has(id)) return;
++        this.assertCurrent(id);
++        await slot.operation.assertFresh();
++        this.assertCurrent(id);
++    }
++    /** Register a retained final-placement guard; failure is a transaction rejection, never storage failure. */
++    async placement(tx, id) {
++        try {
++            await this.fresh(id);
++            // An ownership marker is never allowed without the original private slot, even without a factory now.
++            this.assertCurrent(id);
++        } catch (error) {
++            const slot = this.#slots.get(id);
++            if (slot) this.#expire(slot, error);
++            return false;
++        }
++        tx.addBeforeCommit(() => {
++            try { this.assertCurrent(id); }
++            catch (error) { this.#expire(this.#slots.get(id), error); throw error; }
++        });
++        return true;
++    }
++    #expire(slot, error) {
++        if (slot === undefined || slot.failed || this.#closed) return;
++        slot.failed = error instanceof Error ? error : new Error("Model operation revoked");
++        slot.controller.abort(slot.failed);
++        slot.disarm();
++        // No host authority remains usable. Keep the tombstone until native task/publications have settled.
++        this.#dispose(slot);
++        queueMicrotask(() => {
++            if (this.#closed) return;
++            if (!slot.terminal) void this.#cancel?.(slot.id).catch(noop);
++            this.#queueReject(slot.id);
++        });
++    }
++    #queueReject(id) {
++        if (this.#closed || this.#rejecting.has(id)) return;
++        this.#rejecting.add(id);
++        queueMicrotask(() => {
++            if (this.#closed) { this.#rejecting.delete(id); return; }
++            void this.#rejectPending(id).catch(noop).finally(() => this.#rejecting.delete(id));
++        });
++    }
++    async #rejectPending(id) {
++        const refs = [...this.#pending].filter(([, ref]) => ref.taskId === id);
++        if (refs.length === 0) return;
++        await this.#session.commitWith(async tx => {
++            for (const [submissionId, ref] of refs) {
++                const items = (await tx.doc(InboxDoc, ref.conversationId)).items;
++                const i = items.findIndex(item => item.id === submissionId && item.modelOperation === id);
++                if (i < 0) continue;
++                tx.settleSubmission(submissionId, { status: "unanswered", reason: "model_operation_revoked" });
++                items.splice(i, 1);
++            }
++        }, this.#context);
++    }
++    #observe(publication) {
++        // Process inbox references BEFORE terminal task changes in the same atomic publication.
++        for (const change of publication.changes) {
++            if (change.type !== "document" || change.kind !== "change" || change.record.kind !== InboxDoc.definition.kind) continue;
++            const conversationId = change.conversationId;
++            for (const [id, ref] of this.#pending) if (ref.conversationId === conversationId) this.#pending.delete(id);
++            for (const item of change.value.items) if (item.mode === "write" && item.modelOperation !== undefined)
++                this.#pending.set(item.id, { taskId: item.modelOperation, conversationId });
++        }
++        for (const change of publication.changes) {
++            if (change.type !== "task") continue;
++            const record = change.value, slot = this.#slots.get(record.id);
++            if (record.state.status === "terminal") {
++                this.#recovered.delete(record.id);
++                this.#accepted.delete(record.id);
++                this.#denied.delete(record.id);
++                if (slot) {
++                    slot.terminal = true;
++                    if (record.state.outcome.status !== "completed")
++                        queueMicrotask(() => this.#expire(slot, new Error("Task did not complete")));
++                }
++            } else if (record.abortRequested && slot) {
++                // Defer host disposal/cancellation outside synchronous native publication.
++                queueMicrotask(() => this.#expire(slot, new Error("Task cancelled")));
++            }
++        }
++        for (const [id, slot] of this.#slots) {
++            if (slot.terminal && ![...this.#pending.values()].some(ref => ref.taskId === id)) {
++                this.#slots.delete(id);
++                queueMicrotask(() => { slot.controller.abort(new Error("Operation settled")); this.#dispose(slot); });
++            } else if (slot.failed) this.#queueReject(id);
++        }
++    }
++    #dispose(slot) {
++        if (slot.disposed) return;
++        slot.disposed = true;
++        slot.disarm(); slot.detach();
++        // Host contract: dispose is idempotent/nonthrowing; contain violations during shutdown/publication.
++        try { slot.operation?.dispose(); } catch {}
++    }
++}
+diff --git a/dist/harness/scheduler.d.ts b/dist/harness/scheduler.d.ts
+--- a/dist/harness/scheduler.d.ts
++++ b/dist/harness/scheduler.d.ts
+@@ -23,9 +23,12 @@
+ /** An invocation a conversation handle is bound to: its signal, and a check that throws once it ended. */
+ export type InvocationBinding = {
+     readonly signal: AbortSignal;
++    /** Private host-only publication fence for invocation-bound conversation submissions. */
++    readonly guard?: () => Promise<import("../types.ts").CommitOptions | undefined>;
+     check(): void;
+ };
+ export type TaskSchedulerOptions = {
++    readonly modelOperations: import("./model-operations.js").ModelOperations;
+     readonly telemetry?: HarnessOptions["telemetry"];
+     readonly session: SessionImpl;
+     readonly storage: Storage;
+@@ -176,4 +179,3 @@
+ /** `state`, marked as ending its task for crashes (`task_interrupted` with `message`), whatever its outcome. */
+ export declare function endedByCrashes<T extends object>(state: T, message: string): T;
+ export {};
+-//# sourceMappingURL=scheduler.d.ts.map
+\ No newline at end of file
+diff --git a/dist/harness/scheduler.js b/dist/harness/scheduler.js
+--- a/dist/harness/scheduler.js
++++ b/dist/harness/scheduler.js
+@@ -1,3 +1,4 @@
++import { registerToolExecutionScope } from "./tool-execution-scope.js";
+ import { awaitWithContext, withAbortSignal, withoutAbortSignal, withTelemetry, } from "@earendil-works/chord/context";
+ import { ownedSlice } from "@earendil-works/chord/delta";
+ import { copyJson } from "@earendil-works/chord/json";
+@@ -78,6 +79,7 @@
+     #storage;
+     #registry;
+     #models;
++    #operations;
+     #agent;
+     #settings;
+     #env;
+@@ -198,6 +200,7 @@
+         this.#storage = options.storage;
+         this.#registry = options.registry;
+         this.#models = options.models;
++        this.#operations = options.modelOperations;
+         this.#agent = options.agent;
+         this.#settings = options.settings;
+         this.#env = options.env;
+@@ -232,12 +235,24 @@
+             for (const status of LIVE_STATUSES) {
+                 scans.push(await scanAll((cursor) => tx.scanTasks({ status }, SCAN_PAGE_SIZE, cursor)));
+             }
++            // Validate every accepted DATA recovery before staging any table write.
++            // Exact entry/task lookups remain legal even for arbitrarily long histories.
++            const recovered = new Map();
++            for (const records of scans)
++                for (const record of records)
++                    recovered.set(record.id, await this.#operations.recovered(record, tx));
+             for (const records of scans) {
+                 for (const record of records) {
+                     this.#track(undefined, record);
+                     this.#resumed.add(record.id);
++                    const lostOwner = recovered.get(record.id);
+                     if (this.#readOnly)
+                         continue;
++                    if (lostOwner) {
++                        // Abort through native bottom-up cleanup, including sleeps; never renew an interrupted grant.
++                        tx.setTask(withAbortMark(record, "restart"));
++                        continue;
++                    }
+                     if (record.abandonOnRestart === true)
+                         this.#abandoned.add(record.id);
+                     if (record.state.status === "running") {
+@@ -2083,6 +2098,17 @@
+                 phase.agent = undefined;
+                 let previous;
+                 try {
++                    // A task's native cancellation lifetime outlives accepted inference.
++                    // Never inherit a disposed previous phase's authority signal.
++                    invocation.modelSignal = undefined;
++                    invocation.context = withAbortSignal(invocation.controller.signal, invocation.context);
++                    await this.#operations.begin(task, runtime, invocation.context);
++                    if (this.#operations.has(task.id)) {
++                        invocation.modelSignal = AbortSignal.any([
++                            invocation.controller.signal, this.#operations.signal(task.id),
++                        ]);
++                        invocation.context = withAbortSignal(invocation.modelSignal, invocation.context);
++                    }
+                     await erased(state.task).phases[checkpoint.phase](task, runtime, invocation.context);
+                     previous = { checkpoint };
+                 }
+@@ -2292,6 +2318,10 @@
+      * validated first.
+      */
+     async #commitState(tx, invocation, current, next) {
++        if (next.status === "terminal" && next.outcome.status === "aborted" && this.#operations.wasRecovered(current.id)) {
++            next = { ...next, outcome: { ...next.outcome, reason: "model_owner_lost" } };
++        }
++
+         if (next.status === "waiting")
+             await this.#validateWait(tx, invocation, current, next.on, next.policy);
+         if (next.status === "sleeping")
+@@ -2472,22 +2502,29 @@
+             if (invocation.ended)
+                 return Promise.reject(endedError(invocation));
+             if (phase.agent === undefined) {
+-                phase.agent = this.#agent(invocation.conversationId, phase.snapshot(), invocation.context);
++                phase.agent = this.#agent(phase.executionConversationId ?? invocation.conversationId, phase.snapshot(), invocation.context);
+                 // A caller that stops waiting must not leave the shared resolution's failure unobserved.
+                 phase.agent.catch(() => { });
+             }
+             return phase.agent;
+         };
++        let boundaryAgent;
+         const hooks = {
+             each: async (name, invoke) => {
+-                for (const { extension, handlers } of agentHooks(await agent(), phase.task().definition.name)) {
++                // Boundary is a private immutable-owner host hook, never an ordinary target hook.
++                const hookAgent = name === "toolBoundary"
++                    ? await (boundaryAgent ??= this.#agent(invocation.conversationId, phase.snapshot(), invocation.context))
++                    : await agent();
++                for (const { extension, handlers } of agentHooks(hookAgent, phase.task().definition.name)) {
+                     const handler = handlers[name];
+                     if (typeof handler !== "function")
+                         continue;
+                     try {
+                         await invoke(handler.bind(handlers));
++                        if (invocation.mode === "run") this.#operations.checkTask(invocation.taskId);
+                     }
+                     catch (error) {
++                        if (invocation.mode === "run") this.#operations.checkTask(invocation.taskId);
+                         if (invocation.controller.signal.aborted)
+                             throw error;
+                         this.#report(error, { kind: "extension_error", extension, task: reportTask(invocation) }, invocation.context);
+@@ -2497,29 +2534,57 @@
+         };
+         const settings = this.#settings;
+         const models = this.#models;
+-        return {
++        const operations = this.#operations;
++        const runtime = {
+             taskId: invocation.taskId,
+             conversationId: invocation.conversationId,
+-            signal: invocation.controller.signal,
++            get signal() { return invocation.modelSignal ?? invocation.controller.signal; },
++            get modelOperationGuarded() { return operations.has(invocation.taskId); },
+             get models() {
++                if (operations.enabled || invocation.record?.modelOperation !== undefined) {
++                    const operation = operations.operation(invocation.taskId);
++                    if (operation === undefined) throw new Error("Model operation owner lost");
++                    return operation.models;
++                }
+                 return models();
+             },
+             agent: (context) => invocation.ended ? Promise.reject(endedError(invocation)) : awaitWithContext(agent(), context),
+             get settings() {
+                 return settings();
+             },
+-            env: (context) => this.#read(invocation, () => this.#env(invocation.conversationId, context)),
++            env: (context) => this.#read(invocation, () => this.#env(phase.executionConversationId ?? invocation.conversationId, context)),
+             hooks: hooks,
+             get registry() {
+                 return phase.snapshot();
+             },
+             commit: async (change, context, options) => {
++                if (invocation.ended) throw endedError(invocation);
++                // Async freshness is checked off the transaction line; the final synchronous guard remains after
++                // all transaction/predecessor/serialization waits. Failure cleanup must still be able to commit.
++                let freshness;
++                if (invocation.mode === "run" && !operations.has(invocation.taskId)) operations.checkTask(invocation.taskId);
++                if (invocation.mode === "run" && operations.has(invocation.taskId)) {
++                    try { await operations.fresh(invocation.taskId); }
++                    catch (error) { freshness = { error }; }
++                }
+                 let checkpoint;
+                 let interrupted;
+                 await this.#gated(invocation, async (tx, current) => {
+                     const next = await change(tx, current);
+-                    if (next !== undefined)
+-                        await this.#commitState(tx, invocation, current, next);
++                    const cleanup = next?.status === "terminal" && next.outcome.status !== "completed" &&
++                        invocation.kind !== "pi.tool" && !tx.hasUnacceptedModelResult();
++                    if (invocation.mode === "run" && !cleanup && operations.has(invocation.taskId)) {
++                        if (freshness) throw freshness.error;
++                        // The callback may have used a new physical provider through its scoped Models.
++                        await operations.fresh(invocation.taskId);
++                        tx.addBeforeCommit(() => operations.assertCurrent(invocation.taskId));
++                    }
++                    if (next !== undefined) {
++                        const accepted = invocation.mode === "run"
++                            ? operations.prepareAssistant(tx, runtime, current, next)
++                            : current;
++                        await this.#commitState(tx, invocation, accepted, next);
++                    }
+                     if (next?.status === "running" && current.state.checkpoint.phase !== next.checkpoint.phase) {
+                         checkpoint = next.checkpoint.phase;
+                     }
+@@ -2558,7 +2623,7 @@
+                     return this.#read(invocation, async () => memoOf(this.#live.get(invocation.taskId), name));
+                 }
+                 const candidate = rest[0];
+-                return this.#gated(invocation, (tx, current) => {
++                return this.#modelGate(invocation, (tx, current) => {
+                     const winner = memoOf(current, name);
+                     if (winner !== undefined)
+                         return winner;
+@@ -2566,7 +2631,7 @@
+                     return candidate;
+                 }, rest[1]);
+             }),
+-            sleepUntil: (until, checkpoint, context) => this.#gated(invocation, (tx, current) => this.#commitState(tx, invocation, current, { status: "sleeping", checkpoint, until }), context),
++            sleepUntil: (until, checkpoint, context) => this.#modelGate(invocation, (tx, current) => this.#commitState(tx, invocation, current, { status: "sleeping", checkpoint, until }), context),
+             watchDoc: ((...args) => this.#watchDoc(invocation, args)),
+             snapshot: ((...args) => this.#read(invocation, () => sessionMethod(this.#session, "snapshot")(...args))),
+             snapshotAsOf: ((...args) => this.#read(invocation, () => sessionMethod(this.#session, "snapshotAsOf")(...args))),
+@@ -2615,7 +2680,21 @@
+                 return outcomes;
+             }))),
+             conversation: (id, context) => this.#read(invocation, () => this.#conversation(id, {
+-                signal: invocation.controller.signal,
++                signal: invocation.modelSignal ?? invocation.controller.signal,
++                ...(operations.enabled || invocation.record?.modelOperation !== undefined ? {
++                guard: async () => {
++                    if (invocation.ended) throw endedError(invocation);
++                    if (invocation.mode !== "run" || !operations.has(invocation.taskId)) {
++                        if (invocation.mode === "run") operations.checkTask(invocation.taskId);
++                        return undefined;
++                    }
++                    await operations.fresh(invocation.taskId);
++                    return { beforeCommit: () => {
++                        if (invocation.ended) throw endedError(invocation);
++                        operations.assertCurrent(invocation.taskId);
++                    } };
++                },
++                } : {}),
+                 check: () => {
+                     if (invocation.ended)
+                         throw endedError(invocation);
+@@ -2701,6 +2780,15 @@
+                         : { kind: "host_error", callback: from.callback, task }, invocation.context);
+             },
+         };
++        return registerToolExecutionScope(runtime, id => {
++            if (invocation.ended) throw endedError(invocation);
++            if (phase.executionConversationId !== undefined && phase.executionConversationId !== id)
++                throw new Error("Tool execution scope changed");
++            if (phase.executionConversationId === undefined) {
++                phase.executionConversationId = id;
++                phase.agent = undefined;
++            }
++        });
+     }
+     /**
+      * On the line: wait until every commit admitted before is published, for a decision that reads what cannot be keyed,
+@@ -2718,6 +2806,22 @@
+         return read();
+     }
+     /** Commit after rereading the task on the line and gating the invocation. */
++    #modelGate(invocation, change, context) {
++        if (invocation.ended || invocation.mode !== "run" || !this.#operations.has(invocation.taskId)) {
++            if (invocation.mode === "run") this.#operations.checkTask(invocation.taskId);
++            return this.#gated(invocation, change, context);
++        }
++        return (async () => {
++            await this.#operations.fresh(invocation.taskId);
++            return this.#gated(invocation, async (tx, current) => {
++                const result = await change(tx, current);
++                await this.#operations.fresh(invocation.taskId);
++                tx.addBeforeCommit(() => this.#operations.assertCurrent(invocation.taskId));
++                return result;
++            }, context);
++        })();
++    }
++
+     #gated(invocation, change, context, options) {
+         if (invocation.ended)
+             return Promise.reject(endedError(invocation));
+@@ -2740,7 +2844,7 @@
+             // The step that ends it may have run while the region waited.
+             if (invocation.ended)
+                 throw endedError(invocation);
+-            return change(tx, current);
++            return this.#operations.runCommitCallback(invocation.taskId, () => change(tx, current));
+         }, context, { conversationId: invocation.conversationId, taskId: invocation.taskId }, options);
+     }
+     async #watchDoc(invocation, args) {
+@@ -2921,4 +3025,3 @@
+         return false;
+     return keys.every((key) => Object.hasOwn(right, key) && jsonEqual(left[key], right[key]));
+ }
+-//# sourceMappingURL=scheduler.js.map
+\ No newline at end of file
+diff --git a/dist/harness/submissions.d.ts b/dist/harness/submissions.d.ts
+--- a/dist/harness/submissions.d.ts
++++ b/dist/harness/submissions.d.ts
+@@ -14,12 +14,12 @@
+     #private;
+     constructor(session: SessionImpl, now: () => number, queueModes: () => QueueModes, resume: () => void, telemetry?: TelemetryContext);
+     /** Admit a submission in one commit; see `admitSubmission()`. */
+-    submit(conversationId: ConversationId, draft: SubmissionDraft, context: Context): Promise<Submission>;
++    submit(conversationId: ConversationId, draft: SubmissionDraft, context: Context, options?: import("../types.ts").CommitOptions): Promise<Submission>;
+     /**
+      * Admit a submission inside the caller's commit `tx`, with the rules of `submit()`. The admission is stored or lost
+      * with that commit. It must come before the commit's first table write, another admission's included.
+      */
+-    admit(tx: Tx, conversationId: ConversationId, draft: SubmissionDraft): Promise<SubmissionId>;
++    admit(tx: Tx, conversationId: ConversationId, draft: SubmissionDraft, options?: import("../types.ts").CommitOptions): Promise<SubmissionId>;
+     /** Handle for an existing submission, or `undefined`. */
+     get(id: SubmissionId, context: Context): Promise<Submission | undefined>;
+     status(id: SubmissionId, context: Context): Promise<SubmissionRecord>;
+@@ -39,6 +39,5 @@
+  * input's own) and starts a run, and an idle write appends its entry and settles `done`, or `stale` when its head
+  * reaches before the active range.
+  */
+-export declare function admitSubmission(tx: Tx, conversationId: ConversationId, draft: SubmissionDraft, now: number, queueModes: QueueModes, span?: TelemetrySpan): Promise<Admission>;
++export declare function admitSubmission(tx: Tx, conversationId: ConversationId, draft: SubmissionDraft & { readonly modelOperation?: import("../types.ts").TaskId }, now: number, queueModes: QueueModes, span?: TelemetrySpan): Promise<Admission>;
+ export {};
+-//# sourceMappingURL=submissions.d.ts.map
+\ No newline at end of file
+diff --git a/dist/harness/submissions.js b/dist/harness/submissions.js
+--- a/dist/harness/submissions.js
++++ b/dist/harness/submissions.js
+@@ -31,20 +31,21 @@
+         });
+     }
+     /** Admit a submission in one commit; see `admitSubmission()`. */
+-    async submit(conversationId, draft, context) {
+-        const { id } = await this.#traced(conversationId, draft, context, (span) => this.#session.commitWith((tx) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span), withTelemetry(span, context)));
++    async submit(conversationId, draft, context, options) {
++        const { id } = await this.#traced(conversationId, draft, context, (span) => this.#session.commitWith((tx) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span), withTelemetry(span, context), undefined, options));
+         return new SubmissionHandle(id, this);
+     }
+     /**
+      * Admit a submission inside the caller's commit `tx`, with the rules of `submit()`. The admission is stored or lost
+      * with that commit. It must come before the commit's first table write, another admission's included.
+      */
+-    async admit(tx, conversationId, draft) {
++    async admit(tx, conversationId, draft, options) {
+         if (!this.#session.ownsTransaction(tx))
+             throw new Error("The transaction belongs to another Session");
+         // Enforced on every path: admission reads tables only on some (request IDs, an idle boundary, a steer's trace).
+         if (tx.hasTableWrite)
+             throw new ReadAfterWrite("submit(tx, draft)");
++        if (options?.beforeCommit !== undefined) tx.addBeforeCommit(options.beforeCommit);
+         const admission = await this.#traced(conversationId, draft, tx.context, (span) => admitSubmission(tx, conversationId, draft, this.#now(), this.#queueModes(), span));
+         return admission.id;
+     }
+@@ -227,7 +228,9 @@
+         });
+         const items = (boundary?.inbox ?? (await tx.doc(InboxDoc, conversationId))).items;
+         if (draft.type === "write")
+-            items.push({ id, mode: "write", entry: value });
++            items.push({ id, mode: "write", entry: value,
++                ...(draft.modelOperation === undefined ? {} : { modelOperation: draft.modelOperation }),
++            });
+         else {
+             const mode = draft.whenBusy === "steer" ? "steer" : "followUp";
+             const content = value;
+@@ -259,4 +262,3 @@
+     await startRun(tx, conversationId, live, { inputs: [id], first: entry.id });
+     return { id, status: "placed" };
+ }
+-//# sourceMappingURL=submissions.js.map
+\ No newline at end of file
+diff --git a/dist/harness/tool-execution-scope.js b/dist/harness/tool-execution-scope.js
+new file mode 100644
+--- /dev/null
++++ b/dist/harness/tool-execution-scope.js
+@@ -0,0 +1,82 @@
++/** Internal native seam. Not exported by the package entry points or copied into VM start data. */
++const scopes = new WeakMap();
++
++// Only TaskScheduler registers a genuine invocation runtime here.
++export function registerToolExecutionScope(runtime, select) {
++    if (scopes.has(runtime)) throw new Error("Tool scope already registered");
++    scopes.set(runtime, { select, selected: undefined });
++    return runtime;
++}
++
++function required(input) {
++    return input.kind === "nested" && input.restricted === 1;
++}
++
++export async function readToolBoundary(runtime, input, call, context) {
++    if (!required(input)) return undefined;
++    let boundary, failed = false;
++    // Scheduler deliberately uses the immutable owner's hooks ONLY for this private host hook.
++    // Every ordinary hook uses the selected genuine Agent after selection below.
++    await runtime.hooks.each("toolBoundary", async hook => {
++        try {
++            const value = await hook(call, runtime, context);
++            if (value !== undefined) {
++                if (boundary !== undefined) failed = true;
++                boundary = value;
++            }
++        } catch { failed = true; }
++    });
++    if (failed || !boundary || boundary.version !== 1 ||
++        typeof boundary.authorizeNested !== "function" || typeof boundary.sanitizeResult !== "function" ||
++        !Number.isSafeInteger(boundary.deadline) || runtime.now() >= boundary.deadline) {
++        throw new Error("Restricted boundary unavailable");
++    }
++    const id = boundary.executionConversationId;
++    if (id !== undefined && (!Number.isSafeInteger(id) || id < 1 ||
++        typeof boundary.assertExecutionScope !== "function" ||
++        typeof boundary.assertExecutionScopeCurrent !== "function")) {
++        throw new Error("Restricted execution scope unavailable");
++    }
++    const scope = scopes.get(runtime);
++    if (!scope) throw new Error("Native tool runtime unavailable");
++    // Once selected, even a later host boundary cannot migrate this invocation to another scope.
++    if (scope.selected !== undefined && scope.selected !== id) throw new Error("Restricted execution scope changed");
++    return boundary;
++}
++
++/** Runs IN the actual creation/publication transaction, before its first input/index write.
++ * addBeforeCommit composes with the scheduler's model-operation and Session/source guards.
++ */
++export async function assertToolExecutionScope(runtime, boundary, tx) {
++    if (!boundary || boundary.executionConversationId === undefined) return;
++    await boundary.assertExecutionScope(tx);
++    if (!await tx.conversation(boundary.executionConversationId)) throw new Error("Execution conversation missing");
++    assertToolExecutionScopeCurrent(runtime, boundary);
++    tx.addBeforeCommit(() => assertToolExecutionScopeCurrent(runtime, boundary));
++}
++
++export function assertToolExecutionScopeCurrent(runtime, boundary) {
++    if (!boundary || boundary.executionConversationId === undefined) return;
++    const returned = boundary.assertExecutionScopeCurrent();
++    if (returned && typeof returned.then === "function") {
++        Promise.resolve(returned).catch(() => {});
++        throw new Error("Execution scope assertion must be synchronous");
++    }
++    if (runtime.now() >= boundary.deadline) throw new Error("Restricted deadline exceeded");
++}
++
++/** Before lookup, repair, hooks, or replay; never an Agent/env/Models supplied by the host. */
++export async function enterToolExecutionScope(runtime, input, call, context) {
++    const boundary = await readToolBoundary(runtime, input, call, context);
++    if (!boundary) return undefined;
++    await runtime.commit(async tx => {
++        await assertToolExecutionScope(runtime, boundary, tx);
++        return undefined;
++    }, context);
++    const scope = scopes.get(runtime);
++    if (boundary.executionConversationId !== undefined) {
++        scope.select(boundary.executionConversationId);
++        scope.selected = boundary.executionConversationId;
++    }
++    return boundary;
++}
+diff --git a/dist/harness/tool.d.ts b/dist/harness/tool.d.ts
+--- a/dist/harness/tool.d.ts
++++ b/dist/harness/tool.d.ts
+@@ -20,6 +20,8 @@
+     call: ToolCall;
+     /** `false`: commit no running output, details, or diagnostics to the slot; the result still gets them. */
+     progress?: false;
++    /** Not authority. Requires a private toolBoundary supplied from actual persisted ownership. */
++    restricted?: 1;
+ };
+ export type ToolTaskCheckpoint = {
+     phase: "call";
+@@ -75,4 +77,3 @@
+ }): Promise<TypedEntry<{
+     diagnostics: ToolDiagnostic[];
+ }>>;
+-//# sourceMappingURL=tool.d.ts.map
+\ No newline at end of file
+diff --git a/dist/harness/tool.js b/dist/harness/tool.js
+--- a/dist/harness/tool.js
++++ b/dist/harness/tool.js
+@@ -1,3 +1,5 @@
++import { enterToolExecutionScope, readToolBoundary, assertToolExecutionScope } from "./tool-execution-scope.js";
++import { boundedJson, boundedMachineResult, MACHINE_FAILURE } from "../codemode/machine.js";
+ import { awaitWithContext } from "@earendil-works/chord/context";
+ import { overlap, ownedSlice } from "@earendil-works/chord/delta";
+ import { copyJson } from "@earendil-works/chord/json";
+@@ -42,7 +44,7 @@
+  */
+ export const ToolTask = defineTask({
+     name: "pi.tool",
+-    version: 3,
++    version: 4,
+     initial: () => ({ phase: "call" }),
+     // Version 1 had only model-issued calls, without `kind`; version 3 added `unoffered`, absent in version 2 inputs.
+     migrate: (input, checkpoint, fromVersion) => ({
+@@ -54,6 +56,12 @@
+     phases: {
+         call: async (task, runtime, context) => {
+             const call = await readCall(runtime, task.input, context);
++            if (task.input.kind === "nested" && task.input.restricted === 1) {
++                // Initial refusal publishes only a fixed error receipt, without archived hooks.
++                // Execute-phase recovery remains fail-closed for already-admitted work.
++                try { await enterToolExecutionScope(runtime, task.input, call, context); }
++                catch { return settle(runtime, task.input, call, COMPLETED, MACHINE_FAILURE, context); }
++            }
+             if (cutOffTooOften(task, runtime))
+                 return endCutOff(runtime, task, call, context);
+             const tool = isUnoffered(task.input) ? undefined : await resolveTool(runtime, task.input, call.name, context);
+@@ -187,6 +195,10 @@
+  * without, it is settled as built, when the hooks may be what cuts the task off.
+  */
+ async function settleFromSlot(runtime, input, call, hooks, ending, code, message, context) {
++    if (input.kind === "nested" && input.restricted === 1) {
++        try { await enterToolExecutionScope(runtime, input, call, context); }
++        catch { hooks = undefined; }
++    }
+     const live = await runtime.snapshot(LiveDoc, runtime.conversationId, context);
+     const { result, truncation } = fromSlot(live === undefined ? undefined : toolSlot(live, runtime.taskId), code, message);
+     const settled = hooks !== undefined
+@@ -211,6 +223,7 @@
+ }
+ /** The called tool: among the tools the model is offered for a model-issued call, else among those tools may call. */
+ async function resolveTool(runtime, input, name, context) {
++    await enterToolExecutionScope(runtime, input, await readCall(runtime, input, context), context);
+     const agent = await runtime.agent(context);
+     return (input.kind === "model" ? agent.tools : agent.callable).find((tool) => tool.name === name);
+ }
+@@ -271,7 +284,9 @@
+ async function run(runtime, input, call, tool, args, context) {
+     const limits = outputLimits(tool);
+     const reported = { output: new OutputBuffer(limits), limits, diagnostics: [], details: undefined };
+-    const streams = input.kind === "model" || input.progress !== false;
++    const restricted = await enterToolExecutionScope(runtime, input, call, context);
++    reported.restricted = restricted;
++    const streams = restricted === undefined && (input.kind === "model" || input.progress !== false);
+     const progress = publishProgress(runtime, reported, streams, context);
+     /** Nested call admissions this invocation started; cleanup waits for them, so it sees every nested call. */
+     const admissions = [];
+@@ -294,6 +309,7 @@
+         conversationId: runtime.conversationId,
+         callId: call.id,
+         registry: runtime.registry,
++        restricted,
+         agent: runtime.agent,
+         get models() {
+             return runtime.models;
+@@ -329,21 +345,29 @@
+             assertLive();
+             detailsContext.abortSignal?.throwIfAborted();
+             reported.details = copyJson(value, { omitUndefinedProperties: true });
++            // A restricted subtree deliberately has no live-progress commit to await.
++            if (restricted !== undefined) return;
+             const committed = progress.markAndWait();
+             // Cancelling the wait leaves the update in place; the commit's own outcome stays observed.
+             committed.catch(() => { });
+             return awaitWithContext(committed, detailsContext);
+         },
+         commit: async (change, commitContext, options) => {
++            if (restricted && !restricted.root) throw new Error("Restricted tool persistence denied");
+             let result;
+             await runtime.commit(async (tx) => {
++                await assertToolExecutionScope(runtime, restricted, tx);
+                 result = await change(tx);
+                 return undefined;
+             }, commitContext, options);
+             return result;
+         },
+-        memo: runtime.memo,
++        memo: (...args) => {
++            if (restricted && !restricted.root && args.length > 2) throw new Error("Restricted tool persistence denied");
++            return runtime.memo(...args);
++        },
+         createTask: async (task, input, options, taskContext) => {
++            if (restricted) throw new Error("Restricted scheduling denied");
+             const child = options.ownership.kind === "task" && !resumes ? { abandonOnRestart: true, ...options } : options;
+             let id;
+             await runtime.commit(async (tx) => {
+@@ -354,12 +378,20 @@
+         },
+         getTask: runtime.getTask,
+         waitForTask: runtime.waitForTask,
+-        conversation: runtime.conversation,
++        conversation: (...args) => {
++            if (restricted) throw new Error("Restricted conversation access denied");
++            return runtime.conversation(...args);
++        },
+         snapshot: runtime.snapshot,
+         snapshotAsOf: runtime.snapshotAsOf,
+         watchDoc: runtime.watchDoc,
+         executeTool: async (name, toolArgs, callContext, options = {}) => {
+             assertLive();
++            if (restricted !== undefined) {
++                await restricted.authorizeNested(name, toolArgs, callContext);
++                callContext.abortSignal?.throwIfAborted();
++                assertLive();
++            }
+             const key = options.key ?? String(++sequence);
+             if (options.key !== undefined)
+                 checkKey(options.key);
+@@ -369,7 +401,7 @@
+                 throw error;
+             });
+             // Registered now, so cleanup waits for it.
+-            const admission = madeNestedMemo.then(() => startNestedCall(runtime, call.id, name, toolArgs, { key, progress: options.progress, abandonOnRestart: !resumes }, callContext));
++            const admission = madeNestedMemo.then(() => startNestedCall(runtime, call.id, name, toolArgs, { key, progress: restricted ? false : options.progress, restricted: restricted ? 1 : undefined, abandonOnRestart: !resumes }, callContext, restricted));
+             admissions.push(admission);
+             const id = await admission;
+             const settled = await runtime.waitForTask(id, callContext);
+@@ -518,6 +550,14 @@
+         details: result.details === undefined ? reported.details : result.details,
+         diagnostics: [...reported.diagnostics, ...(result.diagnostics ?? [])],
+     };
++    if (reported.restricted) {
++        try {
++            const raw = boundedJson(Object.fromEntries(Object.entries(final).filter(([, value]) => value !== undefined)), 32768);
++            const clean = await reported.restricted.sanitizeResult(raw, context);
++            final = boundedJson(Object.fromEntries(Object.entries(clean).filter(([, value]) => value !== undefined)), 32768);
++            if (!final || typeof final !== "object" || Array.isArray(final)) throw new Error("Restricted result invalid");
++        } catch { final = MACHINE_FAILURE; }
++    }
+     await runtime.hooks.each("afterTool", async (hook) => {
+         final = (await hook(call, final, runtime, context)) ?? final;
+     });
+@@ -571,7 +611,7 @@
+  * is kept only while the hooks keep that output.
+  */
+ async function afterHarnessResult(runtime, input, call, tool, result, truncation, context) {
+-    let final = result;
++    let final = input.kind === "nested" && input.restricted === 1 ? MACHINE_FAILURE : result;
+     await runtime.hooks.each("afterTool", async (hook) => {
+         final = (await hook(call, final, runtime, context)) ?? final;
+     });
+@@ -623,6 +663,26 @@
+  * slots below the call leave `pi.live`. `control` applies only when the task completes.
+  */
+ async function settle(runtime, input, call, ending, result, context, durationMs) {
++    let restrictedDeadline, settlementBoundary;
++    // Last private host boundary, AFTER every afterTool hook and all harness diagnostics,
++    // BEFORE NestedCallDoc, usage, live summaries, transcript or terminal checkpoint.
++    // Applies even to abort/restart-limit paths that intentionally skip afterTool.
++    if (input.kind === "nested" && input.restricted === 1) {
++        try {
++            const boundary = await readToolBoundary(runtime, input, call, context);
++            settlementBoundary = boundary;
++            restrictedDeadline = boundary.deadline;
++            const detached = boundedJson(Object.fromEntries(Object.entries(result).filter(([, value]) => value !== undefined)), 32768);
++            const sanitized = await boundary.sanitizeResult(detached, context);
++            result = boundedJson(Object.fromEntries(Object.entries(sanitized).filter(([, value]) => value !== undefined)), 32768);
++            if (!result || Array.isArray(result) || typeof result !== "object") throw new Error("Restricted result invalid");
++            // Control is never authority in the machine subtree. Usage is kept only if the host sanitizer keeps it.
++            delete result.control;
++            if (call.name === "codemode_check") {
++                result = result.isError === true || runtime.now() >= restrictedDeadline ? MACHINE_FAILURE : { output: [], structuredOutput: boundedMachineResult(result.structuredOutput) };
++            }
++        } catch { result = MACHINE_FAILURE; }
++    }
+     // A crash in between leaves the call in `execute`: a safe rerun reattaches to the calls, an interruption ends here.
+     // Every live nested call the task owns, also those an earlier attempt made and this one never called again.
+     const nestedIds = (await runtime.ownedTasks(context))
+@@ -633,6 +693,7 @@
+     // Mark them all before waiting for any: one may run until a sibling is cancelled.
+     await Promise.all(nestedIds.map((id) => runtime.abortOwned(id, context)));
+     await runtime.commit(async (tx) => {
++        await assertToolExecutionScope(runtime, settlementBoundary, tx);
+         const conversationId = runtime.conversationId;
+         const live = await tx.doc(LiveDoc, conversationId);
+         const slot = toolSlot(live, runtime.taskId);
+@@ -680,7 +741,11 @@
+             return { status: "terminal", outcome: { status: "failed", error, result: settled } };
+         }
+         return { status: "terminal", outcome: { status: "completed", result: settled } };
+-    }, context);
++    }, context, restrictedDeadline === undefined || result.isError === true ? undefined : {
++        beforeCommit: () => {
++            if (runtime.now() >= restrictedDeadline) throw new Error("Restricted deadline exceeded");
++        },
++    });
+ }
+ /**
+  * A nested call's result, as stored and returned: strict JSON, without `output`, which only the model reads, and
+@@ -704,7 +769,7 @@
+  * Create nested call `key` of the call `parentCallId` in one commit: its tool task, owned by the calling task, its slot,
+  * and its `NestedCallDoc`. A key already made returns that call's task when it names the same tool and arguments.
+  */
+-async function startNestedCall(runtime, parentCallId, name, args, options, context) {
++async function startNestedCall(runtime, parentCallId, name, args, options, context, restricted) {
+     const key = options.key;
+     const call = {
+         type: "toolCall",
+@@ -715,6 +780,8 @@
+     let id;
+     let replayed = false;
+     await runtime.commit(async (tx) => {
++        // Before index creation, argument/input persistence, or existing-key replay.
++        await assertToolExecutionScope(runtime, restricted, tx);
+         // Opened, or created empty for a key not made yet.
+         const state = await tx.doc(NestedCallDoc, runtime.taskId, key, null);
+         const existing = state.taskId;
+@@ -736,6 +803,7 @@
+             key,
+             call,
+             ...(options.progress === false ? { progress: false } : {}),
++            ...(options.restricted === 1 ? { restricted: 1 } : {}),
+         };
+         const created = await tx.createTask(ToolTask, input, {
+             ownership: { kind: "task", taskId: runtime.taskId },
+@@ -907,4 +975,3 @@
+     const keys = Object.keys(a);
+     return (keys.length === Object.keys(b).length && keys.every((key) => Object.hasOwn(b, key) && jsonEqual(a[key], b[key])));
+ }
+-//# sourceMappingURL=tool.js.map
+\ No newline at end of file
+diff --git a/dist/harness/types.d.ts b/dist/harness/types.d.ts
+--- a/dist/harness/types.d.ts
++++ b/dist/harness/types.d.ts
+@@ -15,6 +15,28 @@
+     readonly modelId: string;
+ };
+ export type UserInput = UserMessage["content"];
++/** Private host-owned authority for one logical native task, not a persisted/wire object. */
++export interface HostModelOperation {
++    readonly models: Models;
++    readonly signal: AbortSignal;
++    assertCurrent(): void;
++    assertFresh(): Promise<void>;
++    /** Idempotent and nonthrowing. */
++    dispose(): void;
++}
++export interface BeginModelOperation {
++    readonly taskId: TaskId;
++    readonly conversationId: ConversationId;
++    readonly purpose: "generation" | "compaction" | "tool" | "auxiliary";
++    /** Omitted for tool/auxiliary tasks: no eager provider authority is needed. */
++    readonly model?: ModelRef;
++    readonly signal: AbortSignal;
++    readonly lifetimeMs: number;
++    /** Await once before first physical-provider authority capture; pin/recheck admission across this await. */
++    readonly beforeUse?: () => Promise<void>;
++}
++export type ModelOperationFactory = (input: BeginModelOperation, context: Context) => Promise<HostModelOperation>;
++
+ /**
+  * The entry an input is placed as, instead of `pi.user`: an application kind, and data the transcript shows, such as its
+  * author. Its model message is still the input's user message.
+@@ -187,7 +209,24 @@
+  * Operations available to one tool invocation. A plain object, so a wrapper can spread it. Every operation rejects after
+  * the invocation ends.
+  */
++/** Private host callbacks; never serialized or exposed to the VM. */
++export interface RestrictedToolBoundary {
++    readonly version: 1;
++    readonly root: boolean;
++    readonly deadline: number;
++    readonly tools: readonly string[];
++    /** Private host-derived accepted identity, never an Agent/Models/env override. */
++    readonly executionConversationId?: ConversationId;
++    /** Required with executionConversationId; re-resolve persisted receipt/selection IN tx. */
++    assertExecutionScope?(tx: Tx): Promise<void>;
++    /** Required with executionConversationId; synchronous finalSource/selection writer fence. */
++    assertExecutionScopeCurrent?(): void;
++    authorizeNested(name: string, args: unknown, context: Context): Promise<void>;
++    sanitizeResult(result: JsonValue, context: Context): Promise<ToolExecutionResult>;
++    sanitizeMachine(value: import("../codemode/machine.js").MachineResult, context: Context): Promise<import("../codemode/machine.js").MachineResult>;
++}
+ export interface ToolExecutionApi<TDetails extends JsonValue = JsonValue> extends DocumentObserver, DocumentReader {
++    readonly restricted?: RestrictedToolBoundary;
+     readonly taskId: TaskId;
+     readonly conversationId: ConversationId;
+     readonly callId: string;
+@@ -637,6 +676,13 @@
+      */
+     readonly models: Models | (() => Models);
+     /**
++     * Opt-in private task ownership. Receives the original bounded task signal, not a per-phase signal.
++     * The exact returned Models view is used by native generation/compaction, HookApi and ToolExecutionApi.
++     * Owners survive retries/backoff and pending summary placement. Lost owners fail closed on recovery.
++     */
++    readonly beginModelOperation?: ModelOperationFactory;
++    readonly modelOperationLifetimeMs?: number;
++    /**
+      * How model requests identify the app to providers, merged field by field over `DEFAULT_HARNESS_IDENTITY`
+      * (`{ attribution: PI_ATTRIBUTION }`, provider attribution to pi). It applies to every request through the Harness's
+      * models, including hooks and tools, and overrides the identity the `Models` was created with; a request's own
+@@ -969,6 +1015,8 @@
+ };
+ /** Hooks of the built-in tool task, for model-issued and nested calls. */
+ export interface ToolHooks {
++    /** Private admission/settlement boundary. Resolve using api.taskId and persisted ownership, never call.parent. */
++    toolBoundary(call: ToolHookCall, api: HookApi, context: Context): HookResult<RestrictedToolBoundary>;
+     /** Before intent; the first `block` wins, otherwise `arguments` replace the call's arguments. A throw blocks. */
+     beforeTool(call: ToolHookCall, api: HookApi, context: Context): HookResult<{
+         readonly arguments?: JsonObject;
+@@ -1008,4 +1056,3 @@
+     }>;
+ }
+ export {};
+-//# sourceMappingURL=types.d.ts.map
+\ No newline at end of file
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -1,3 +1,4 @@
++export type { BeginModelOperation, HostModelOperation, ModelOperationFactory } from "./harness/types.ts";
+ export type { NativeWatchCall, WatchCall, WatchEnd, WatchHandle } from "@earendil-works/chord/watch";
+ export { defineDoc, defineDocFamily } from "./documents.ts";
+ export { AssistantEntry, CompactionEntry, defineEntry, ResetEntry, SystemEntry, ToolResultEntry, UserEntry, } from "./entries.ts";
+@@ -17,7 +18,7 @@
+ export { DURABLE_TELEMETRY_SCHEMA } from "./harness/telemetry.ts";
+ export { NestedCallDoc, type NestedCallState, ToolTask, type ToolTaskCheckpoint, type ToolTaskInput, type ToolTaskResult, } from "./harness/tool.ts";
+ export { ConversationTranscript, type ConversationTranscriptOptions, type EntryLoader, type TranscriptItem, type TranscriptView, } from "./harness/transcript.ts";
+-export type { AfterFailedRun, Agent, AgentChange, AgentState, AnyTask, CompactionHooks, CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView, Conversation, ConversationAbortOptions, ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch, EnvTarget, Extension, GenerationHooks, HarnessInspection, HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HooksOf, InputEntry, InputSubmissionDraft, ModelRef, NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection, QueueMode, Registry, RegistryReader, RegistrySnapshot, RunEndTask, RunSummary, Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, TaskInspection, ToolControl, ToolDiagnostic, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolHookCall, ToolHooks, ToolRegistration, UserInput, Wake, Wrap, } from "./harness/types.ts";
++export type { AfterFailedRun, Agent, AgentChange, AgentState, AnyTask, CompactionHooks, CompactionPolicy, CompactionReason, CompactionResult, CompactionSettings, ContextView, Conversation, ConversationAbortOptions, ConversationCreateOptions, ConversationHandle, ConversationInit, ConversationRetryPolicy, ConversationStreamOptions, ConversationWatch, EnvTarget, Extension, GenerationHooks, HarnessInspection, HarnessOptions, HarnessSettings, HookApi, HookRegistration, HookResult, HooksOf, InputEntry, InputSubmissionDraft, ModelRef, NestedToolExecutionResult, ProgressPolicy, PromptInput, PromptSection, QueueMode, Registry, RegistryReader, RegistrySnapshot, RunEndTask, RunSummary, Settings, SettledSubmissionRecord, SettledTask, Submission, SubmissionDraft, TaskInspection, ToolControl, ToolDiagnostic, RestrictedToolBoundary, ToolExecutionApi, ToolExecutionMode, ToolExecutionResult, ToolHookCall, ToolHooks, ToolRegistration, UserInput, Wake, Wrap, } from "./harness/types.ts";
+ export { UsageDoc, type UsageState } from "./harness/usage.ts";
+ export type { ConversationView, ConversationWindow } from "./harness/view.ts";
+ export { createSession } from "./session/session.ts";
+@@ -25,4 +26,3 @@
+ export { defineTask } from "./tasks.ts";
+ export type { CheckpointInfo, CommitChange, CommitObservation, CommitObserver, CommitOptions, CommitPersistence, CommitPublication, CommitResult, CommonDocDefinition, ContextEdit, ConversationDocFamilyToken, ConversationDocToken, ConversationId, ConversationOwnership, ConversationQuery, ConversationRecord, Cursor, DocDefinition, DocFamilyDefinition, DocFamilyToken, DocToken, DocumentAddress, DocumentCommitChange, DocumentContent, DocumentCopySource, DocumentCreate, DocumentId, DocumentObserver, DocumentPoint, DocumentQuery, DocumentReader, DocumentRecord, DocumentSemantics, DocumentWatch, Entry, EntryDraft, EntryId, EntryQuery, EntryRecord, HookRunner, HostCallback, Id, JoinPolicy, JsonObject, LatestConversationSemantics, NextTaskState, Observation, Observer, Page, PhaseHandler, Report, ReportFrom, ReportInfo, ReportTask, RewindableConversationDocFamilyToken, RewindableConversationDocToken, RewindableConversationSemantics, RunningTask, ScanOrder, Seq, Session, SessionDocFamilyToken, SessionDocToken, SessionEnd, SetTimer, Storage, StorageWrite, StoredDocument, SubmissionCreate, SubmissionId, SubmissionQuery, SubmissionRecord, SubmissionSettlement, TableCommitChange, Task, TaskDefinition, TaskDocFamilyToken, TaskDocToken, TaskId, TaskOptions, TaskOutcome, TaskOutcomeError, TaskOwnership, TaskQuery, TaskRecord, TaskRuntime, TaskState, Tx, TypedEntry, TypedEntryDraft, } from "./types.ts";
+ export { ROOT_CONVERSATION_ID } from "./types.ts";
+-//# sourceMappingURL=index.d.ts.map
+\ No newline at end of file
+diff --git a/dist/session/session.d.ts b/dist/session/session.d.ts
+--- a/dist/session/session.d.ts
++++ b/dist/session/session.d.ts
+@@ -69,6 +69,7 @@
+  * Storage's to retry. Reopening recovers from what was committed.
+  */
+ export declare class SessionImpl implements Session {
++    protected get modelOperations(): import("../harness/model-operations.js").ModelOperations | undefined;
+     #private;
+     get closed(): Promise<SessionEnd>;
+     /** Internal: the error that failed the Session, if one did. */
+@@ -284,4 +285,3 @@
+     detach(): void;
+ }): Observation<T>;
+ export {};
+-//# sourceMappingURL=session.d.ts.map
+\ No newline at end of file
+diff --git a/dist/session/session.js b/dist/session/session.js
+--- a/dist/session/session.js
++++ b/dist/session/session.js
+@@ -10,6 +10,7 @@
+ import { ALL_KEYS, appendKey, conversationKey, documentKey, GatedStorage, incarnationKey } from "./keys.js";
+ import { storeHeld, Transaction, } from "./transaction.js";
+ import { Writer } from "./writer.js";
++import { admitAssistantAcceptance, checkAssistantAcceptance } from "../harness/generation-acceptance.js";
+ const NO_HOLDS = [];
+ const NO_OPERATIONS = [];
+ const NO_KEYS = [];
+@@ -206,6 +207,7 @@
+             }
+         };
+         this.#host = {
++            modelOperations: () => this.modelOperations,
+             storage: this.#gated,
+             touch: (key) => this.touch(key),
+             now,
+@@ -321,14 +323,19 @@
+      */
+     commitWith(change, context, scope, options) {
+         let withinMs;
++        let beforeCommit;
+         try {
+             this.assertUsable();
+-            withinMs = this.#deferral(options?.persistence);
++            beforeCommit = options?.beforeCommit;
++            if (beforeCommit !== undefined && typeof beforeCommit !== "function")
++                throw new TypeError("CommitOptions.beforeCommit must be a function");
++            const requested = this.#deferral(options?.persistence);
++            withinMs = beforeCommit === undefined && !this.modelOperations?.enabled ? requested : undefined;
+         }
+         catch (error) {
+             return Promise.reject(error);
+         }
+-        return this.#enqueue((index) => this.#runCommit(change, context, scope, withinMs, index));
++        return this.#enqueue((index) => this.#runCommit(change, context, scope, withinMs, index, beforeCommit));
+     }
+     /**
+      * Internal: `commitWith()` for a commit of the scheduler's own whose outcome goes only to scheduler code. When it
+@@ -787,9 +794,17 @@
+                 this.#touchDocument(addressId);
+         };
+     }
+-    async #runCommit(change, context, scope, withinMs, index) {
++    async #runCommit(change, context, scope, withinMs, index, beforeCommit) {
+         this.#assertHealthy();
+         context.abortSignal?.throwIfAborted();
++        if (beforeCommit !== undefined || this.modelOperations?.enabled) {
++            // A denied guard must not consume a prior accepted hold via takeHeld().
++            // A lifecycle-enabled Harness can attach placement guards during its callback, so every such
++            // job drains first. No other line job can create holds before this job's admission.
++            await this.#storeHolds(() => [...this.#holds.values()], withoutAbortSignal(context));
++            this.#assertHealthy();
++            context.abortSignal?.throwIfAborted();
++        }
+         const tx = new Transaction(this.#host, context, scope);
+         let result;
+         try {
+@@ -857,12 +872,30 @@
+         const keys = tx.writeKeys();
+         for (const key of membership)
+             keys.push(key);
++        try {
++            tx.checkBeforeCommit();
++            if (beforeCommit !== undefined) {
++                const returned = beforeCommit();
++                if (returned !== undefined) {
++                    Promise.resolve(returned).catch(ignore);
++                    throw new TypeError("CommitOptions.beforeCommit must be synchronous and return undefined");
++                }
++            }
++            checkAssistantAcceptance(tx);
++        }
++        catch (error) {
++            tx.discard();
++            this.#sweepDocuments();
++            throw error;
++        }
+         const part = this.#writer.admit({
+             index,
+             writes,
+             keys,
+             context,
+             publish: (seq) => this.#adopt(tx, writes, taken, seq, context),
++            // Private native handoff: all transaction AND public final guards ran.
++            admitted: () => admitAssistantAcceptance(tx),
+             discard,
+         });
+         this.#sweepDocuments();
+@@ -872,6 +905,8 @@
+      * Publish a stored commit (`Writer`), after the read caches took its writes: adopt it in memory and run its
+      * publication. A throw of the adoption leaves memory behind durable state; the writer fails the Session with it.
+      */
++    get modelOperations() { return undefined; }
++
+     #adopt(tx, writes, taken, seq, context) {
+         let documents;
+         try {
+@@ -1698,4 +1733,3 @@
+             throw new SessionFailed(failure.error);
+     }
+ }
+-//# sourceMappingURL=session.js.map
+\ No newline at end of file
+diff --git a/dist/session/transaction.d.ts b/dist/session/transaction.d.ts
+--- a/dist/session/transaction.d.ts
++++ b/dist/session/transaction.d.ts
+@@ -35,6 +35,7 @@
+ };
+ /** Session services used by a transaction while it holds the mutation line. */
+ export interface TransactionHost {
++    readonly modelOperations?: () => import("../harness/model-operations.js").ModelOperations | undefined;
+     /** Reads wait while their key has an unpublished writer (`GatedStorage`). */
+     readonly storage: Storage;
+     /** Wait while `key` has an unpublished writer; `undefined` when it has none. */
+@@ -79,6 +80,10 @@
+  * one settlement method, then either discards prepared changes or adopts them once after Storage succeeds.
+  */
+ export declare class Transaction implements Tx {
++    guardModelPublication(taskId: TaskId): Promise<boolean>;
++    addBeforeCommit(guard: () => void): void;
++    checkBeforeCommit(): void;
++    hasUnacceptedModelResult(): boolean;
+     #private;
+     constructor(host: TransactionHost, context: Context, scope?: TransactionScope);
+     /** Internal: the context of the commit this transaction belongs to. */
+@@ -196,4 +201,3 @@
+     readonly ops: readonly Op[];
+ };
+ export {};
+-//# sourceMappingURL=transaction.d.ts.map
+\ No newline at end of file
+diff --git a/dist/session/transaction.js b/dist/session/transaction.js
+--- a/dist/session/transaction.js
++++ b/dist/session/transaction.js
+@@ -1,3 +1,4 @@
++import { validateAssistantAcceptance, discardAssistantAcceptance } from "../harness/generation-acceptance.js";
+ import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
+ import { track, } from "@earendil-works/chord/delta";
+ import { copyJson } from "@earendil-works/chord/json";
+@@ -35,6 +36,7 @@
+  * one settlement method, then either discards prepared changes or adopts them once after Storage succeeds.
+  */
+ export class Transaction {
++    #beforeCommit = [];
+     #host;
+     #context;
+     #scope;
+@@ -68,6 +70,23 @@
+         return this.#context;
+     }
+     /** Internal: whether a table write was staged, after which table reads throw `ReadAfterWrite`. */
++    guardModelPublication(taskId) {
++        try {
++            this.#assertOpen();
++            return this.#track((async () => (await this.#host.modelOperations?.()?.placement(this, taskId)) ?? false)());
++        } catch (error) { return Promise.reject(error); }
++    }
++    addBeforeCommit(guard) {
++        this.#assertOpen();
++        this.#beforeCommit.push(guard);
++    }
++    checkBeforeCommit() {
++        for (const guard of this.#beforeCommit) guard();
++    }
++    hasUnacceptedModelResult() {
++        return this.#writes.some(write => write.type === "entry" && write.value.kind === "pi.assistant" &&
++            write.value.model?.some(message => message.role === "assistant" && message.stopReason !== "aborted"));
++    }
+     get hasTableWrite() {
+         return this.#hasTableWrite;
+     }
+@@ -779,6 +798,9 @@
+             if (plan.retire)
+                 writes.push({ type: "document.retire", id: plan.record.id });
+         }
++        await validateAssistantAcceptance(this, writes,
++            async id => (await storage.entry(id, this.#context))?.entry,
++            id => storage.task(id, this.#context));
+         return writes;
+     }
+     // ─── Helpers ────────────────────────────────────────────────────────────
+@@ -827,6 +849,7 @@
+         }
+     }
+     #abortChanges() {
++        discardAssistantAcceptance(this);
+         for (const document of this.#documents)
+             document.change?.abort();
+     }
+@@ -1004,4 +1027,3 @@
+ function publishes(plan) {
+     return plan.retire || plan.change?.loaded === undefined || plan.content !== undefined;
+ }
+-//# sourceMappingURL=transaction.js.map
+\ No newline at end of file
+diff --git a/dist/session/writer.d.ts b/dist/session/writer.d.ts
+--- a/dist/session/writer.d.ts
++++ b/dist/session/writer.d.ts
+@@ -17,6 +17,8 @@
+     readonly publish: (seq: Seq | undefined) => PublishFailure | undefined;
+     /** It will never be published: abort what it prepared. */
+     readonly discard: () => void;
++    /** Internal native-only infallible admission handoff; never a CommitOptions callback. */
++    readonly admitted?: () => void;
+ };
+ /** An admitted part and its outcome. */
+ export type Part = PartSpec & {
+diff --git a/dist/session/writer.js b/dist/session/writer.js
+--- a/dist/session/writer.js
++++ b/dist/session/writer.js
+@@ -48,6 +48,9 @@
+             this.#unpublished.set(key, part);
+         this.#newest = part;
+         this.#queue.push(part);
++        // Logical acceptance is irreversible. Native-only, infallible handoff,
++        // after admission but BEFORE even synchronous storage dispatch starts.
++        spec.admitted?.();
+         this.#pump();
+         return part;
+     }
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -240,6 +240,8 @@
+     readonly settings: Settings;
+     /** `HarnessOptions.models`, resolved at each access. */
+     readonly models: Models;
++    /** Whether this logical task has a private host owner. No authority or owner handle is exposed. */
++    readonly modelOperationGuarded: boolean;
+     /** Calls `HarnessOptions.env` for the task's conversation; rejects with its error. */
+     env(context: Context): Promise<ExecutionEnv | undefined>;
+     /** Handlers of this task's name from the extensions its conversation selects, in extension order. */
+@@ -638,6 +640,22 @@
+     readonly conversationId: ConversationId;
+     /** Registered task definition name. */
+     readonly kind: string;
++    /** Nonsecret native ownership marker. Lost private owners cannot be reacquired on recovery.
++     * Accepted generation DATA is written only with the original guarded native assistant batch.
++     * Receipt-shaped data never grants Models; recovery validates immutable native membership. */
++    readonly modelOperation?: {
++        readonly used: boolean;
++        readonly accepted?: {
++            readonly version: 1;
++            readonly taskId: TaskId;
++            readonly conversationId: ConversationId;
++            readonly assistant: EntryId;
++            readonly kind: "tools" | "answer";
++            readonly calls: readonly { readonly id: string; readonly unoffered: boolean }[];
++            /** Monotone exact native ToolTask membership, extended only by sequential admission. */
++            readonly tools: readonly TaskId[];
++        };
++    };
+     /** Definition version used to migrate live input and checkpoints. */
+     readonly version: number;
+     /** Original task input retained while the task is live or terminal. */
+@@ -893,6 +911,16 @@
+  * Session may freeze them (its caches and context ranges keep them), so mutating one can throw.
+  */
+ export interface Tx {
++    /**
++     * Compose a synchronous final acceptance guard on this commit's native writer.
++     * Never acquires authority. Must not call Session/Harness or perform async work.
++     */
++    addBeforeCommit(guard: () => void): void;
++    /**
++     * Native delayed-publication fence. Requires the original private owner; never acquires authority.
++     * False means discard/settle the queued write. A true result installs a final acceptance guard.
++     */
++    guardModelPublication(taskId: TaskId): Promise<boolean>;
+     conversation(id: ConversationId): Promise<ConversationRecord | undefined>;
+     entry(id: EntryId): Promise<EntryRecord | undefined>;
+     /** Undefined when the entry is absent or has another kind. */
+@@ -1039,6 +1067,14 @@
+ /** Options of one Session commit. */
+ export type CommitOptions = {
+     readonly persistence?: CommitPersistence;
++    /**
++     * Host-only synchronous final acceptance guard, never persisted. Called once for a nonempty batch after
++     * callback, settlement, predecessor, membership and read waits, immediately before native writer admission.
++     * No await intervenes. Must return undefined; promises are rejected. A throw discards this transaction,
++     * not the Session. Guarded commits are immediate; prior accepted deferred changes are stored first.
++     * Batches irreversibly admitted before revocation may persist afterward. Do not reenter Session APIs.
++     */
++    readonly beforeCommit?: () => void;
+ };
+ /** Owner of one mutation line, its records, and its tracked documents. */
+ export interface Session extends DocumentObserver {
+@@ -1182,4 +1218,3 @@
+     close(context: Context): Promise<void>;
+ }
+ export {};
+-//# sourceMappingURL=types.d.ts.map
+\ No newline at end of file

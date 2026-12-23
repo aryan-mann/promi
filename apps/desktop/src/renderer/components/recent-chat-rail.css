@@ -1,0 +1,14 @@
+/* Rail theme tokens remain shared with chat previews and user styles. */
+@layer promi-layout {
+  :where(:root) {
+    --rail-target-size: var(--workspace-control-size);
+    --rail-target-radius: var(--radius-control);
+    --rail-target-hover: var(--surface-hover);
+    --rail-target-selected: var(--surface-selected);
+    --rail-edge-color: var(--accent);
+    --rail-status-idle: var(--status-idle);
+    --rail-status-running: var(--status-running);
+    --rail-status-waiting: var(--status-waiting);
+    --rail-status-attention: var(--status-attention);
+  }
+}

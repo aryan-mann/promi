@@ -1,0 +1,141 @@
+/* Voice mode: the bar above the composer, its toggle, and hidden reply text. */
+
+.voice-mode-toggle[aria-pressed="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.voice-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-raised);
+}
+
+.voice-mode-bar.mobile {
+  margin: 0 8px 6px;
+  border-radius: 22px;
+}
+
+.voice-mode-talk {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.voice-mode-bar.mobile .voice-mode-talk {
+  width: var(--mobile-chat-hit-target);
+  height: var(--mobile-chat-hit-target);
+}
+
+.voice-mode-talk[data-listening="true"] {
+  background: var(--danger);
+  color: #fff;
+  animation: voice-mode-pulse 1.4s ease-in-out infinite;
+}
+
+.voice-mode-talk:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+
+.voice-mode-status {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  line-height: 1.25;
+}
+
+/* The reply's waveform, in the accent colour; the microphone's stays red. */
+.voice-mode-meter {
+  flex: 0 0 auto;
+}
+
+.voice-mode-meter > span {
+  background: var(--accent);
+}
+
+.voice-mode-status-text {
+  overflow: hidden;
+  color: var(--text);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.voice-mode-icon {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.voice-mode-bar.mobile .voice-mode-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.voice-mode-icon:hover,
+.voice-mode-icon[aria-pressed="true"] {
+  background: var(--border-soft);
+  color: var(--text);
+}
+
+.voice-mode-notice {
+  flex-basis: 100%;
+  margin: 0 4px 2px;
+  color: var(--text-dim);
+  font-size: 12px;
+}
+
+.voice-mode-notice.error {
+  color: var(--danger);
+}
+
+/* Hidden reply text keeps its space small and says why it is gone. */
+:root[data-voice-hide-text="true"] .message.assistant [data-semantic-id="assistant-text"] > .markdown {
+  display: none;
+}
+
+:root[data-voice-hide-text="true"] .message.assistant [data-semantic-id="assistant-text"]::before {
+  content: "Spoken reply · text hidden";
+  color: var(--text-faint);
+  font-size: 13px;
+  font-style: italic;
+}
+
+@keyframes voice-mode-pulse {
+  50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--danger) 22%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voice-mode-talk[data-listening="true"] {
+    animation: none;
+  }
+}

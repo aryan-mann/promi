@@ -1,0 +1,640 @@
+diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -377,6 +377,12 @@
+ 
+ Every provider owns its auth: how API keys resolve (stored credentials, environment variables, ambient sources like AWS profiles or gcloud ADC) and, where supported, OAuth login/refresh flows.
+ 
++### Maintained host-transport adapter branch
++
++`ProviderRequestOptions.authentication` can carry `{ mode: "host-transport", fetch }` for the audited raw-HTTP Mistral chat and TypeSafe System One implementations, and for the maintained native HTTP/SSE OpenAI, Anthropic and OpenRouter adapter slice. The common-vendor branches require the matching maintained OpenAI/Anthropic SDK patches; they retain native request/response parsers without supplying a fake API key. Selected branches bypass legacy credential preparation, reject conflicting authentication/transport overrides, and preserve the selection through simple options. This is **not** blanket support for every provider, API, subclass or transport: unaudited modes, including WebSockets, fail closed.
++
++This is a low-level adapter seam, **not** a general `createModels()` authentication policy or a native-registration identity assertion. The embedding host must separately enforce source provenance, legacy-auth bypass, operation/retry/publication lifetimes, metadata-only auth reads and child inheritance through its native Models facade. A supported `auto`/`sse` preference is consumed before this HTTP/SSE dispatch; it does not authorize a WebSocket fallback. The host fetch owns exact-URL authorization, credential injection, cancellation/body lifetime and response/error sanitation. Ordinary unselected provider credentials and OAuth remain unchanged.
++
+ ### How Auth Resolves
+ 
+ When you call `models.stream()`, the collection resolves auth through the owning provider and merges it into the request. Explicit per-request values always win:
+diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
+--- a/dist/api/anthropic-messages.js
++++ b/dist/api/anthropic-messages.js
+@@ -574,6 +574,7 @@
+             timestamp: Date.now(),
+         };
+         try {
++            const hostFetch = commonHostFetch(model, options);
+             let client;
+             let isOAuth;
+             let usageModel = model;
+@@ -590,8 +591,8 @@
+             }
+             else {
+                 const apiKey = options?.apiKey;
+-                const federation = getAnthropicFederation(model, apiKey, options?.headers, options?.env);
+-                if (!federation)
++                const federation = hostFetch ? undefined : getAnthropicFederation(model, apiKey, options?.headers, options?.env);
++                if (!hostFetch && !federation)
+                     assertRequestAuth(model.provider, apiKey, options?.headers);
+                 let copilotDynamicHeaders;
+                 if (model.provider === "github-copilot") {
+@@ -601,7 +602,7 @@
+                         hasImages,
+                     });
+                 }
+-                const created = createClient(model, apiKey, options?.headers, options?.fetch, copilotDynamicHeaders, cacheSessionId, federation, options?.identity);
++                const created = createClient(model, apiKey, options?.headers, options?.fetch, copilotDynamicHeaders, cacheSessionId, federation, options?.identity, hostFetch);
+                 client = created.client;
+                 isOAuth = created.isOAuthToken;
+             }
+@@ -927,7 +928,7 @@
+     }
+ }
+ export const streamSimple = (model, context, options) => {
+-    if (!getAnthropicFederation(model, options?.apiKey, options?.headers, options?.env)) {
++    if (!commonHostFetch(model, options) && !getAnthropicFederation(model, options?.apiKey, options?.headers, options?.env)) {
+         assertRequestAuth(model.provider, options?.apiKey, options?.headers);
+     }
+     const base = {
+@@ -964,7 +965,18 @@
+ function isOAuthToken(apiKey) {
+     return apiKey.includes("sk-ant-oat");
+ }
+-function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sessionId, federation, identity) {
++function commonHostFetch(model, options) {
++    if (options?.authentication === undefined) return undefined;
++    const auth = options.authentication;
++    if (auth?.mode !== "host-transport" || typeof auth.fetch !== "function" ||
++        !["anthropic", "openrouter"].includes(model.provider) || model.api !== "anthropic-messages") throw new Error("Unsupported host transport authentication");
++    for (const key of ["apiKey", "fetch", "env", "client", "transport", "baseUrl", "authToken", "dispatcher", "httpAgent"]) {
++        if (options[key] !== undefined) throw new Error("Conflicting host transport options");
++    }
++    if (Object.keys(model.headers ?? {}).length || Object.keys(options.headers ?? {}).length) throw new Error("Conflicting host transport headers");
++    return auth.fetch;
++}
++function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sessionId, federation, identity, hostFetch) {
+     // Copilot: Bearer auth.
+     if (model.provider === "github-copilot") {
+         const client = new PiAnthropic({
+@@ -1024,11 +1036,9 @@
+         return { client: federationClient.client.withOptions({ defaultHeaders }), isOAuthToken: false };
+     }
+     const client = new PiAnthropic({
+-        apiKey: apiKey ?? null,
+-        authToken: null,
++        ...(hostFetch ? { authentication: { mode: "host-transport", fetch: hostFetch } } : { apiKey: apiKey ?? null, authToken: null, fetch }),
+         baseURL: model.baseUrl,
+         dangerouslyAllowBrowser: true,
+-        fetch,
+         defaultHeaders,
+     });
+     return { client, isOAuthToken: false };
+diff --git a/dist/api/classifier-shared.js b/dist/api/classifier-shared.js
+--- a/dist/api/classifier-shared.js
++++ b/dist/api/classifier-shared.js
+@@ -2,6 +2,7 @@
+ import { headersToRecord, providerHeadersToRecord } from "../utils/headers.js";
+ import { getIdentityHeaders } from "../utils/identity.js";
+ import { retryProviderRequest } from "../utils/provider-retry.js";
++import { hostTransportFetch } from "./host-transport.js";
+ function httpError(label, response, body) {
+     const error = new Error(`${label} returned ${response.status}`);
+     error.status = response.status;
+@@ -27,7 +28,7 @@
+     return value;
+ }
+ function requestHeaders(model, apiKey, optionsHeaders, identity) {
+-    return (providerHeadersToRecord(getIdentityHeaders(model, identity), { authorization: `Bearer ${apiKey}`, "content-type": "application/json" }, model.headers, optionsHeaders) ?? {});
++    return (providerHeadersToRecord(getIdentityHeaders(model, identity), { ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}), "content-type": "application/json" }, model.headers, optionsHeaders) ?? {});
+ }
+ /**
+  * Posts one JSON classifier request with bearer auth, `onPayload`/`onResponse` hooks, a fresh
+@@ -35,14 +36,15 @@
+  * `noRetryStatuses` lists HTTP statuses that fail at once although they are normally retried.
+  */
+ export async function postClassifierRequest(label, url, model, body, options, noRetryStatuses) {
+-    if (!options?.apiKey)
++    const hostFetch = hostTransportFetch(model, options);
++    if (!options?.apiKey && !hostFetch)
+         throw new Error(`No API key for provider: ${model.provider}`);
+-    const apiKey = options.apiKey;
++    const apiKey = options?.apiKey;
+     let payload = body;
+     const transformed = await options.onPayload?.(payload, model);
+     if (transformed !== undefined)
+         payload = transformed;
+-    const requestFetch = options.fetch ?? globalThis.fetch;
++    const requestFetch = hostFetch ?? options.fetch ?? globalThis.fetch;
+     const { response, json } = await retryProviderRequest(async () => {
+         const timeoutSignal = options.timeoutMs !== undefined ? AbortSignal.timeout(options.timeoutMs) : undefined;
+         const signal = options.signal && timeoutSignal
+diff --git a/dist/api/host-transport.d.ts b/dist/api/host-transport.d.ts
+new file mode 100644
+--- /dev/null
++++ b/dist/api/host-transport.d.ts
+@@ -0,0 +1,3 @@
++import type { AnyModel, FetchFunction, ProviderRequestOptions } from "../types.ts";
++/** Internal raw-HTTP adapter validation. Not a registration-provenance assertion. */
++export declare function hostTransportFetch<TModel extends AnyModel>(model: TModel, options?: ProviderRequestOptions<TModel>): FetchFunction | undefined;
+diff --git a/dist/api/host-transport.js b/dist/api/host-transport.js
+new file mode 100644
+--- /dev/null
++++ b/dist/api/host-transport.js
+@@ -0,0 +1,19 @@
++/** Validate the genuine keyless branch before any adapter auth/header preparation. */
++export function hostTransportFetch(model, options) {
++    if (options?.authentication === undefined) return undefined;
++    const auth = options.authentication;
++    const mistral = model.provider === "mistral" && model.api === "mistral-conversations";
++    const typesafe = model.provider === "typesafe" && model.api === "typesafe-system-one";
++    if (auth?.mode !== "host-transport" || typeof auth.fetch !== "function" || (!mistral && !typesafe)) {
++        throw new Error("Unsupported host transport authentication");
++    }
++    for (const key of ["apiKey", "fetch", "env", "client", "transport", "baseUrl", "authToken", "dispatcher", "httpAgent"]) {
++        if (options[key] !== undefined) throw new Error("Conflicting host transport options");
++    }
++    if (model.headers && Object.keys(model.headers).length) throw new Error("Conflicting host transport model headers");
++    // System One adds only this non-auth opt-in after the runtime has checked caller headers.
++    for (const name of Object.keys(options.headers ?? {})) {
++        if (!typesafe || name.toLowerCase() !== "typesafe-danger-zone-images") throw new Error("Conflicting host transport headers");
++    }
++    return auth.fetch;
++}
+diff --git a/dist/api/mistral-conversations.js b/dist/api/mistral-conversations.js
+--- a/dist/api/mistral-conversations.js
++++ b/dist/api/mistral-conversations.js
+@@ -11,6 +11,7 @@
+ import { getCurrentTools, resolveTranscript } from "../utils/transcript.js";
+ import { getJsonSchemaToolParameters, resolveJsonSchemaStrictSampling } from "./constrained-sampling.js";
+ import { buildBaseOptions } from "./simple-options.js";
++import { hostTransportFetch } from "./host-transport.js";
+ import { transformMessages } from "./transform-messages.js";
+ const MISTRAL_TOOL_CALL_ID_LENGTH = 9;
+ const MAX_MISTRAL_ERROR_BODY_CHARS = 4000;
+@@ -23,8 +24,9 @@
+     (async () => {
+         const output = createOutput(model);
+         try {
++            const hostFetch = hostTransportFetch(model, options);
+             const apiKey = options?.apiKey;
+-            if (!apiKey) {
++            if (!apiKey && !hostFetch) {
+                 throw new Error(`No API key for provider: ${model.provider}`);
+             }
+             const normalizeMistralToolCallId = createMistralToolCallIdNormalizer();
+@@ -62,8 +64,9 @@
+  * Maps provider-agnostic `SimpleStreamOptions` to Mistral options.
+  */
+ export const streamSimple = (model, context, options) => {
++    const hostFetch = hostTransportFetch(model, options);
+     const apiKey = options?.apiKey;
+-    if (!apiKey) {
++    if (!apiKey && !hostFetch) {
+         throw new Error(`No API key for provider: ${model.provider}`);
+     }
+     const base = {
+@@ -169,7 +172,7 @@
+     const combinedSignal = combineAbortSignals([options?.signal, headerTimeoutSignal]);
+     let response;
+     try {
+-        response = await (options?.fetch ?? globalThis.fetch)(url, {
++        response = await (hostTransportFetch(model, options) ?? options?.fetch ?? globalThis.fetch)(url, {
+             method: "POST",
+             headers,
+             body: JSON.stringify(toMistralWirePayload(payload)),
+@@ -209,7 +212,7 @@
+     const headers = new Headers({
+         ...getIdentityHeaders(model, options?.identity),
+         accept: "text/event-stream",
+-        authorization: `Bearer ${apiKey}`,
++        ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+         "content-type": "application/json",
+     });
+     applyMistralHeaderOverrides(headers, model.headers);
+diff --git a/dist/api/native-web.d.ts b/dist/api/native-web.d.ts
+new file mode 100644
+--- /dev/null
++++ b/dist/api/native-web.d.ts
+@@ -0,0 +1,6 @@
++import type { Api, Model, ProviderStreams, StreamOptions, TranscriptContext, AssistantMessageEventStream } from "../types.js";
++/** Actual SDK-owned DeepSeek/Antigravity/Ollama web operation. Calls are made
++ * through Models/createProvider; this module does not resolve authentication. */
++export declare function stream(model: Model<Api>, context: TranscriptContext, options?: StreamOptions): AssistantMessageEventStream;
++export declare const streamSimple: typeof stream;
++export declare function nativeWebApi(): ProviderStreams;
+diff --git a/dist/api/native-web.js b/dist/api/native-web.js
+new file mode 100644
+--- /dev/null
++++ b/dist/api/native-web.js
+@@ -0,0 +1,155 @@
++// Maintained pi-ai@1.5.0 addition. Genuine SDK provider operation, not an extension
++// transport/credential resolver. Called by createProvider AFTER Models.applyAuth;
++// keyless host calls arrive through the existing NativeModels raw-provider branch.
++import { AssistantMessageEventStream } from "../utils/event-stream.js";
++import { calculateCost } from "../models.js";
++const object = v => v && typeof v === "object" && !Array.isArray(v) ? v : {};
++const list = v => Array.isArray(v) ? v : [];
++const string = v => typeof v === "string" ? v : undefined;
++function request(options) {
++    const r = options?.nativeWeb;
++    if (!r || !["web_search", "url_context"].includes(r.mode) || typeof r.query !== "string" ||
++        (r.urls !== undefined && (!Array.isArray(r.urls) || r.urls.length > 20 || r.urls.some(x => typeof x !== "string"))) ||
++        (r.mode === "url_context" && !r.urls?.length)) throw new Error("Invalid native web request");
++    return { mode: r.mode, query: r.query, ...(r.urls === undefined ? {} : { urls: [...r.urls] }) };
++}
++function kind(model) {
++    if (model.provider === "deepseek") return "deepseek";
++    if (model.provider === "antigravity" || model.api === "antigravity") return "antigravity";
++    if (model.provider === "ollama-cloud") return "ollama";
++    try { if (new URL(model.baseUrl).hostname === "ollama.com") return "ollama"; } catch {}
++    throw new Error("This provider uses its standard native SDK adapter");
++}
++function transport(model, options, provider) {
++    const headers = new Headers();
++    const host = options.authentication;
++    if (host !== undefined) {
++        if (host?.mode !== "host-transport" || typeof host.fetch !== "function") throw new Error("Unsupported host authentication");
++        for (const key of ["apiKey", "fetch", "env", "client", "transport", "baseUrl", "authToken", "dispatcher", "httpAgent"]) {
++            if (options[key] !== undefined) throw new Error("Conflicting host transport options");
++        }
++        if (Object.keys(model.headers ?? {}).length || Object.keys(options.headers ?? {}).length) throw new Error("Conflicting host transport headers");
++    } else {
++        for (const source of [model.headers, options.headers]) for (const [key, value] of Object.entries(source ?? {})) { if (value === null) headers.delete(key); else headers.set(key, value); }
++    }
++    headers.set("content-type", "application/json");
++    headers.set("accept", provider === "ollama" ? "application/json" : "text/event-stream");
++    // Authentication was resolved inside Models, never by a plugin. No environment,
++    // profile file, ambient auth API, or credential fallback is consulted here.
++    const key = options.apiKey;
++    if (!host && provider === "deepseek" && key && !headers.has("authorization") && !headers.has("x-api-key")) headers.set("x-api-key", key);
++    if (!host && provider === "ollama") { if (!key) throw new Error("Ollama web search needs a configured API key"); headers.set("authorization", `Bearer ${key}`); }
++    if (!host && provider === "deepseek" && !headers.has("authorization") && !headers.has("x-api-key")) throw new Error("DeepSeek web search needs a configured API key");
++    let project = "aicode-consumers";
++    if (provider === "antigravity") {
++        if (host) throw new Error("Antigravity host transport requires a separately audited OAuth/project plan");
++        if (!key) throw new Error("Antigravity web search needs a configured token");
++        let token = key; try { const data = object(JSON.parse(key)); token = string(data.token) || key; project = string(data.projectId) || project; } catch {}
++        headers.set("authorization", `Bearer ${token}`);
++        const platform = process.platform === "darwin" ? "MACOS" : process.platform === "win32" ? "WINDOWS" : "LINUX";
++        const os = process.platform === "darwin" ? "darwin" : process.platform === "win32" ? "windows" : "linux";
++        headers.set("user-agent", `antigravity/hub/2.8.0 ${os}/${process.arch === "arm64" ? "arm64" : "x64"}`);
++        headers.set("x-goog-api-client", "google-cloud-sdk vscode_cloudshelleditor/0.1");
++        headers.set("client-metadata", JSON.stringify({ ideType: "ANTIGRAVITY", platform, pluginType: "GEMINI" }));
++    }
++    if (provider === "deepseek") headers.set("anthropic-version", "2023-06-01");
++    return { fetch: host?.fetch ?? options.fetch ?? globalThis.fetch, headers, project };
++}
++async function boundedBytes(response, signal, consume) {
++    if (!response.body) throw new Error("Missing provider response body");
++    const reader = response.body.getReader(); let bytes = 0;
++    try { for (;;) { signal?.throwIfAborted(); const item = await reader.read(); signal?.throwIfAborted(); if (item.done) break;
++        bytes += item.value.byteLength; if (bytes > 2 * 1024 * 1024) throw new Error("Provider response limit"); await consume(item.value);
++    } } finally { await reader.cancel().catch(() => {}); reader.releaseLock(); }
++}
++async function sse(response, signal, callback) {
++    const decoder = new TextDecoder(); let buffer = "", ended = false;
++    const frame = async raw => { const data = raw.split("\n").filter(line => line.startsWith("data:")).map(line => line.slice(5).replace(/^ /, "")).join("\n");
++        if (!data || ended) return; if (data.trim() === "[DONE]") { ended = true; return; } await callback(JSON.parse(data)); };
++    await boundedBytes(response, signal, async bytes => { buffer += decoder.decode(bytes, { stream: true }); buffer = buffer.replace(/\r\n/g, "\n");
++        let index; while ((index = buffer.indexOf("\n\n")) >= 0) { const item = buffer.slice(0, index); buffer = buffer.slice(index + 2); await frame(item); }
++        if (buffer.length > 256 * 1024) throw new Error("Provider event limit");
++    }); buffer += decoder.decode(); if (buffer.trim()) await frame(buffer.replace(/\r\n/g, "\n"));
++}
++async function post(target, url, body, options, model, json = false) {
++    options.signal?.throwIfAborted();
++    const transformed = options.onPayload ? await options.onPayload(body, model) : undefined;
++    options.signal?.throwIfAborted();
++    const response = await target.fetch(url, { method: "POST", headers: target.headers, body: JSON.stringify(transformed === undefined ? body : transformed), signal: options.signal, redirect: "error" });
++    try {
++        await options.onResponse?.({ status: response.status, headers: Object.fromEntries(response.headers) }, model);
++        options.signal?.throwIfAborted(); if (!response.ok) throw new Error(`Web provider HTTP ${response.status}`);
++        if (!json) return response;
++        const decoder = new TextDecoder(); let data = ""; await boundedBytes(response, options.signal, bytes => { data += decoder.decode(bytes, { stream: true }); });
++        return JSON.parse(data + decoder.decode());
++    } catch (error) { await response.body?.cancel().catch(() => {}); throw error; }
++}
++export function stream(model, _context, options = {}) {
++    const output = { role: "assistant", content: [], api: model.api, provider: model.provider, model: model.id,
++        usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } }, stopReason: "pending", timestamp: Date.now() };
++    const events = new AssistantMessageEventStream();
++    // Capture the typed JSON option synchronously, before any caller can mutate it.
++    let captured; try { captured = request(options); } catch { captured = undefined; }
++    void (async () => {
++        try {
++            if (!captured) throw new Error("Invalid native web request");
++            const r = captured, provider = kind(model), target = transport(model, options, provider);
++            events.push({ type: "start", partial: output });
++            const observe = async value => { options.signal?.throwIfAborted(); await options.onProviderStreamEvent?.(value, model); options.signal?.throwIfAborted(); };
++            let block; const append = value => { if (!value) return; if (!block) { block = { type: "text", text: "" }; output.content.push(block); events.push({ type: "text_start", contentIndex: 0, partial: output }); } block.text += value; events.push({ type: "text_delta", contentIndex: 0, delta: value, partial: output }); };
++            if (provider === "ollama") {
++                const root = model.baseUrl.replace(/\/+$/, "").replace(/\/v\d+$/i, "");
++                let search; if (r.mode === "web_search") search = await post(target, `${root}/api/web_search`, { query: r.query, max_results: 10 }, options, model, true);
++                const pages = await Promise.all((r.urls ?? []).map(async url => {
++                    try { const data = object(await post(target, `${root}/api/web_fetch`, { url }, options, model, true)); return { url, ...(typeof data.title === "string" ? { title: data.title } : {}), ...(typeof data.content === "string" ? { content: data.content } : {}), ok: true }; }
++                    catch { options.signal?.throwIfAborted(); return { url, ok: false, status: "Ollama fetch failed" }; }
++                }));
++                await observe({ type: "ollama.web.result", mode: r.mode, query: r.query, ...(search === undefined ? {} : { search }), pages });
++                // Standalone REST search/fetch is NOT an LLM answer or token-usage report.
++                output.stopReason = "stop";
++            } else if (provider === "deepseek") {
++                if (r.mode !== "web_search") throw new Error("DeepSeek does not provide URL Context");
++                const base = model.baseUrl.replace(/\/+$/, ""), anthropic = /\/anthropic(?:\/v1)?$/.test(base) ? base : `${base.replace(/\/v1$/, "")}/anthropic`;
++                const url = anthropic.endsWith("/v1") ? `${anthropic}/messages` : `${anthropic}/v1/messages`;
++                const prompt = r.urls?.length ? `${r.query}\n\nAlso analyze these URLs:\n${r.urls.join("\n")}` : r.query;
++                const response = await post(target, url, { model: model.id, max_tokens: Math.min(Math.max(1024, Math.floor(model.maxTokens / 3) || 4096), 8192), messages: [{ role: "user", content: prompt }], tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 10, allowed_callers: ["direct"] }], stream: true }, options, model);
++                await sse(response, options.signal, async raw => { await observe(raw); const e = object(raw), b = object(e.content_block), d = object(e.delta);
++                    if (e.type === "error") throw new Error("DeepSeek provider error");
++                    if (e.type === "content_block_start" && b.type === "text") append(string(b.text));
++                    if (e.type === "content_block_delta" && d.type === "text_delta") append(string(d.text));
++                    const usage = object(object(e.message).usage || e.usage); if (typeof usage.input_tokens === "number") output.usage.input = usage.input_tokens;
++                    if (typeof usage.output_tokens === "number") output.usage.output = usage.output_tokens;
++                    if (typeof usage.cache_read_input_tokens === "number") output.usage.cacheRead = usage.cache_read_input_tokens;
++                    if (typeof usage.cache_creation_input_tokens === "number") output.usage.cacheWrite = usage.cache_creation_input_tokens;
++                    if (d.stop_reason === "max_tokens") output.stopReason = "length";
++                    if (e.type === "message_stop" && output.stopReason === "pending") output.stopReason = "stop";
++                });
++            } else {
++                const map = { "gemini-3.7-flash": "gemini-3.7-flash-medium", "gemini-3.7-flash-medium": "gemini-3.7-flash-medium", "gemini-3.6-flash": "gemini-3.6-flash-low", "gemini-3.5-flash": "gemini-3.5-flash-extra-low" };
++                const prompt = r.urls?.length ? `${r.query}\n\n${r.mode === "url_context" ? "URLs:" : "Also analyze these URLs:"}\n${r.urls.join("\n")}` : r.query;
++                const tools = r.mode === "url_context" ? [{ url_context: {} }] : [{ google_search: {} }, ...(r.urls?.length ? [{ url_context: {} }] : [])];
++                const body = { project: target.project, model: map[model.id] || model.id, request: { contents: [{ role: "user", parts: [{ text: prompt }] }], tools }, requestType: "AGENT", userAgent: "antigravity" };
++                const response = await post(target, "https://daily-cloudcode-pa.googleapis.com/v1internal:streamGenerateContent?alt=sse", body, options, model);
++                await sse(response, options.signal, async raw => { await observe(raw); const row = object(raw), data = object(row.response || row), candidate = object(list(data.candidates)[0]);
++                    if (row.error || data.error) throw new Error("Antigravity provider error");
++                    for (const value of list(object(candidate.content).parts)) { const part = object(value); if (part.functionCall) throw new Error("Unexpected local tool call"); append(string(part.text)); }
++                    if (candidate.finishReason) { if (!["STOP", "MAX_TOKENS"].includes(candidate.finishReason)) throw new Error("Antigravity generation blocked"); output.stopReason = candidate.finishReason === "MAX_TOKENS" ? "length" : "stop"; }
++                    const usage = object(data.usageMetadata); if (typeof usage.promptTokenCount === "number") output.usage.input = usage.promptTokenCount - (usage.cachedContentTokenCount || 0);
++                    if (typeof usage.candidatesTokenCount === "number") output.usage.output = usage.candidatesTokenCount + (usage.thoughtsTokenCount || 0);
++                    if (typeof usage.cachedContentTokenCount === "number") output.usage.cacheRead = usage.cachedContentTokenCount;
++                });
++            }
++            options.signal?.throwIfAborted();
++            if (output.stopReason === "pending") throw new Error("Provider stream ended without a terminal event");
++            output.usage.totalTokens = output.usage.input + output.usage.output + output.usage.cacheRead + output.usage.cacheWrite; calculateCost(model, output.usage);
++            if (block) events.push({ type: "text_end", contentIndex: 0, content: block.text, partial: output });
++            events.push({ type: "done", reason: output.stopReason, message: output }); events.end();
++        } catch { output.stopReason = options.signal?.aborted ? "aborted" : "error"; output.errorMessage = "Native web provider operation unavailable or revoked";
++            events.push({ type: "error", reason: output.stopReason, error: output }); events.end(); }
++    })();
++    return events;
++}
++export const streamSimple = stream;
++/** Explicit configured API for the retained Antigravity web operation. It does
++ * not claim to implement a missing general-purpose Antigravity chat adapter. */
++export function nativeWebApi() { return { stream, streamSimple }; }
+diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
+--- a/dist/api/openai-completions.js
++++ b/dist/api/openai-completions.js
+@@ -179,12 +179,13 @@
+             }
+         };
+         try {
+-            const apiKey = getClientApiKey(model.provider, options?.apiKey, options?.headers);
++            const hostFetch = commonHostFetch(model, options);
++            const apiKey = hostFetch ? undefined : getClientApiKey(model.provider, options?.apiKey, options?.headers);
+             const compat = getCompat(model);
+             const grammarToolInputProperties = createGrammarToolInputProperties(getDeclaredTools(normalizedContext.messages), compat.supportsOpenAIGrammarTools);
+             const cacheRetention = resolveCacheRetention(options?.cacheRetention, options?.env);
+             const cacheSessionId = cacheRetention === "none" ? undefined : options?.sessionId;
+-            const client = createClient(model, normalizedContext, apiKey, options?.headers, options?.identity, options?.fetch, cacheSessionId, compat);
++            const client = createClient(model, normalizedContext, apiKey, options?.headers, options?.identity, options?.fetch, cacheSessionId, compat, hostFetch);
+             let params = buildParams(model, normalizedContext, options, compat, cacheRetention, grammarToolInputProperties);
+             const nextParams = await options?.onPayload?.(params, model);
+             if (nextParams !== undefined) {
+@@ -500,7 +501,7 @@
+     return stream;
+ };
+ export const streamSimple = (model, context, options) => {
+-    getClientApiKey(model.provider, options?.apiKey, options?.headers);
++    if (!commonHostFetch(model, options)) getClientApiKey(model.provider, options?.apiKey, options?.headers);
+     const base = {
+         ...buildBaseOptions(model, context, options, options?.apiKey),
+         toolChoice: options?.toolChoice,
+@@ -513,7 +514,18 @@
+         thinkingBudgets: options?.thinkingBudgets,
+     });
+ };
+-function createClient(model, context, apiKey, optionsHeaders, identity, fetch, sessionId, compat = getCompat(model)) {
++function commonHostFetch(model, options) {
++    if (options?.authentication === undefined) return undefined;
++    const auth = options.authentication;
++    if (auth?.mode !== "host-transport" || typeof auth.fetch !== "function" ||
++        !["openai", "openrouter"].includes(model.provider) || model.api !== "openai-completions") throw new Error("Unsupported host transport authentication");
++    for (const key of ["apiKey", "fetch", "env", "client", "transport", "baseUrl", "authToken", "dispatcher", "httpAgent"]) {
++        if (options[key] !== undefined) throw new Error("Conflicting host transport options");
++    }
++    if (Object.keys(model.headers ?? {}).length || Object.keys(options.headers ?? {}).length) throw new Error("Conflicting host transport headers");
++    return auth.fetch;
++}
++function createClient(model, context, apiKey, optionsHeaders, identity, fetch, sessionId, compat = getCompat(model), hostFetch) {
+     const headers = { ...getIdentityHeaders(model, identity), ...model.headers };
+     if (model.provider === "github-copilot") {
+         const hasImages = hasCopilotVisionInput(context.messages);
+@@ -540,10 +552,9 @@
+         Object.assign(headers, optionsHeaders);
+     }
+     return new OpenAI({
+-        apiKey,
++        ...(hostFetch ? { authentication: { mode: "host-transport", fetch: hostFetch } } : { apiKey, fetch }),
+         baseURL: model.baseUrl,
+         dangerouslyAllowBrowser: true,
+-        fetch,
+         defaultHeaders: headers,
+     });
+ }
+diff --git a/dist/api/openai-responses.js b/dist/api/openai-responses.js
+--- a/dist/api/openai-responses.js
++++ b/dist/api/openai-responses.js
+@@ -132,11 +132,12 @@
+         };
+         try {
+             // Create OpenAI client
+-            const apiKey = getClientApiKey(model.provider, options?.apiKey, options?.headers);
++            const hostFetch = commonHostFetch(model, options);
++            const apiKey = hostFetch ? undefined : getClientApiKey(model.provider, options?.apiKey, options?.headers);
+             const cacheRetention = resolveCacheRetention(options?.cacheRetention, options?.env);
+             const cacheSessionId = cacheRetention === "none" ? undefined : options?.sessionId;
+             const grammarToolInputProperties = createGrammarToolInputProperties(getDeclaredTools(normalizedContext.messages), compat.supportsOpenAIGrammarTools);
+-            const client = createClient(model, normalizedContext, apiKey, options?.headers, options?.identity, options?.fetch, cacheSessionId);
++            const client = createClient(model, normalizedContext, apiKey, options?.headers, options?.identity, options?.fetch, cacheSessionId, hostFetch);
+             let params = buildParams(model, normalizedContext, options, compat, grammarToolInputProperties, configurationUpdateEffort);
+             const nextParams = await options?.onPayload?.(params, model);
+             if (nextParams !== undefined) {
+@@ -193,7 +194,7 @@
+     return stream;
+ };
+ export const streamSimple = (model, context, options) => {
+-    getClientApiKey(model.provider, options?.apiKey, options?.headers);
++    if (!commonHostFetch(model, options)) getClientApiKey(model.provider, options?.apiKey, options?.headers);
+     const base = {
+         ...buildBaseOptions(model, context, options, options?.apiKey),
+         toolChoice: options?.toolChoice,
+@@ -205,7 +206,17 @@
+         reasoningEffort,
+     });
+ };
+-function createClient(model, context, apiKey, optionsHeaders, identity, fetch, sessionId) {
++function commonHostFetch(model, options) {
++    if (options?.authentication === undefined) return undefined;
++    const auth = options.authentication;
++    if (auth?.mode !== "host-transport" || typeof auth.fetch !== "function" || model.provider !== "openai" || model.api !== "openai-responses") throw new Error("Unsupported host transport authentication");
++    for (const key of ["apiKey", "fetch", "env", "client", "transport", "baseUrl", "authToken", "dispatcher", "httpAgent"]) {
++        if (options[key] !== undefined) throw new Error("Conflicting host transport options");
++    }
++    if (Object.keys(model.headers ?? {}).length || Object.keys(options.headers ?? {}).length) throw new Error("Conflicting host transport headers");
++    return auth.fetch;
++}
++function createClient(model, context, apiKey, optionsHeaders, identity, fetch, sessionId, hostFetch) {
+     const compat = getCompat(model);
+     const headers = { ...getIdentityHeaders(model, identity), ...model.headers };
+     if (model.provider === "github-copilot") {
+@@ -232,10 +243,9 @@
+         Object.assign(headers, optionsHeaders);
+     }
+     return new OpenAI({
+-        apiKey,
++        ...(hostFetch ? { authentication: { mode: "host-transport", fetch: hostFetch } } : { apiKey, fetch }),
+         baseURL: model.baseUrl,
+         dangerouslyAllowBrowser: true,
+-        fetch,
+         defaultHeaders: headers,
+     });
+ }
+diff --git a/dist/api/simple-options.js b/dist/api/simple-options.js
+--- a/dist/api/simple-options.js
++++ b/dist/api/simple-options.js
+@@ -37,6 +37,7 @@
+         signal: options?.signal,
+         telemetry: options?.telemetry,
+         apiKey: apiKey || options?.apiKey,
++        authentication: options?.authentication,
+         fetch: options?.fetch,
+         transport: options?.transport,
+         cacheRetention: options?.cacheRetention,
+diff --git a/dist/auth/oauth/anthropic.js b/dist/auth/oauth/anthropic.js
+--- a/dist/auth/oauth/anthropic.js
++++ b/dist/auth/oauth/anthropic.js
+@@ -50,21 +50,11 @@
+ }
+ function formatErrorDetails(error) {
+     if (error instanceof Error) {
+-        const details = [`${error.name}: ${error.message}`];
+-        const errorWithCode = error;
+-        if (errorWithCode.code)
+-            details.push(`code=${errorWithCode.code}`);
+-        if (typeof errorWithCode.errno !== "undefined")
+-            details.push(`errno=${String(errorWithCode.errno)}`);
+-        if (typeof error.cause !== "undefined") {
+-            details.push(`cause=${formatErrorDetails(error.cause)}`);
+-        }
+-        if (error.stack) {
+-            details.push(`stack=${error.stack}`);
+-        }
+-        return details.join("; ");
+-    }
+-    return String(error);
++        // OAuth failures may embed callback codes or token responses in message,
++        // cause and stack. Never forward those through model-visible failures.
++        return "OAuth request failed";
++    }
++    return "OAuth request failed";
+ }
+ async function postJson(url, body, signal) {
+     const response = await fetch(url, {
+@@ -78,7 +68,7 @@
+     });
+     const responseBody = await response.text();
+     if (!response.ok) {
+-        throw new Error(`HTTP request failed. status=${response.status}; url=${url}; body=${responseBody}`);
++        throw new Error(`OAuth HTTP request failed. status=${response.status}`);
+     }
+     return responseBody;
+ }
+@@ -102,7 +92,7 @@
+         tokenData = JSON.parse(responseBody);
+     }
+     catch (error) {
+-        throw new Error(`Token exchange returned invalid JSON. url=${TOKEN_URL}; body=${responseBody}; details=${formatErrorDetails(error)}`);
++        throw new Error("Anthropic token exchange returned invalid JSON");
+     }
+     return {
+         type: "oauth",
+@@ -220,7 +210,7 @@
+         data = JSON.parse(responseBody);
+     }
+     catch (error) {
+-        throw new Error(`Anthropic token refresh returned invalid JSON. url=${TOKEN_URL}; body=${responseBody}; details=${formatErrorDetails(error)}`);
++        throw new Error("Anthropic token refresh returned invalid JSON");
+     }
+     return {
+         type: "oauth",
+diff --git a/dist/auth/types.d.ts b/dist/auth/types.d.ts
+--- a/dist/auth/types.d.ts
++++ b/dist/auth/types.d.ts
+@@ -4,6 +4,8 @@
+  * `apiKey`, `headers`, or `baseUrl`, it is provider config, not auth.
+  */
+ export interface ModelAuth {
++    /** Metadata only. The host transport is deliberately not exported through auth getters. */
++    mode?: "host-transport";
+     apiKey?: string;
+     headers?: ProviderHeaders;
+     baseUrl?: string;
+diff --git a/dist/models.js b/dist/models.js
+--- a/dist/models.js
++++ b/dist/models.js
+@@ -621,8 +621,12 @@
+             : undefined,
+         filterModels: input.filterModels,
+         filterAllModels: input.filterAllModels,
+-        stream: (model, context, options) => dispatch(model, (streams) => streams.stream(model, context, options), options?.signal),
+-        streamSimple: (model, context, options) => dispatch(model, (streams) => streams.streamSimple(model, context, options), options?.signal),
++        stream: (model, context, options) => options?.nativeWeb === undefined
++            ? dispatch(model, (streams) => streams.stream(model, context, options), options?.signal)
++            : lazyStream(model, async () => (await import("./api/native-web.js")).stream(model, context, options), undefined, options?.signal),
++        streamSimple: (model, context, options) => options?.nativeWeb === undefined
++            ? dispatch(model, (streams) => streams.streamSimple(model, context, options), options?.signal)
++            : lazyStream(model, async () => (await import("./api/native-web.js")).streamSimple(model, context, options), undefined, options?.signal),
+     };
+     if (streams.some((entry) => entry.fetchDeferred !== undefined)) {
+         provider.fetchDeferred = (model, handle, options) => lazyStream(model, async () => {
+diff --git a/dist/providers/data/openai.json b/dist/providers/data/openai.json
+--- a/dist/providers/data/openai.json
++++ b/dist/providers/data/openai.json
+@@ -1 +1 @@
+-{"openai-decisions":{"classifier:gpt-6-luna":{"type":"classifier","id":"gpt-6-luna","name":"GPT-6 Luna","api":"openai-decisions","provider":"openai","baseUrl":"https://api.openai.com/v1","input":["text","image"],"cost":{"input":0.1,"output":0,"cacheRead":0,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":0.2,"output":0,"cacheRead":0,"cacheWrite":0}]},"contextWindow":922000}},"openai-responses":{"chat:chat-latest":{"id":"chat-latest","name":"Chat Latest","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":5,"output":30,"cacheRead":0.5,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4":{"id":"gpt-4","name":"GPT-4","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text"],"cost":{"input":30,"output":60,"cacheRead":0,"cacheWrite":0},"contextWindow":8192,"maxTokens":8192,"compat":{"supportsStrictMode":true},"type":"chat"},"chat:gpt-4-turbo":{"id":"gpt-4-turbo","name":"GPT-4 Turbo","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":10,"output":30,"cacheRead":0,"cacheWrite":0},"contextWindow":128000,"maxTokens":4096,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4.1":{"id":"gpt-4.1","name":"GPT-4.1","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":2,"output":8,"cacheRead":0.5,"cacheWrite":0},"contextWindow":1047576,"maxTokens":32768,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4.1-mini":{"id":"gpt-4.1-mini","name":"GPT-4.1 mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":0.4,"output":1.6,"cacheRead":0.1,"cacheWrite":0},"contextWindow":1047576,"maxTokens":32768,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4.1-nano":{"id":"gpt-4.1-nano","name":"GPT-4.1 nano","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":0.1,"output":0.4,"cacheRead":0.025,"cacheWrite":0},"contextWindow":1047576,"maxTokens":32768,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o":{"id":"gpt-4o","name":"GPT-4o","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":2.5,"output":10,"cacheRead":1.25,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o-2024-05-13":{"id":"gpt-4o-2024-05-13","name":"GPT-4o (2024-05-13)","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":5,"output":15,"cacheRead":0,"cacheWrite":0},"contextWindow":128000,"maxTokens":4096,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o-2024-08-06":{"id":"gpt-4o-2024-08-06","name":"GPT-4o (2024-08-06)","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":2.5,"output":10,"cacheRead":1.25,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o-2024-11-20":{"id":"gpt-4o-2024-11-20","name":"GPT-4o (2024-11-20)","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":2.5,"output":10,"cacheRead":1.25,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o-mini":{"id":"gpt-4o-mini","name":"GPT-4o mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":0.15,"output":0.6,"cacheRead":0.075,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5":{"id":"gpt-5","name":"GPT-5","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.25,"output":10,"cacheRead":0.125,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"minimal","low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5-chat-latest":{"id":"gpt-5-chat-latest","name":"GPT-5 Chat Latest","api":"openai-responses","baseUrl":"https://api.openai.com/v1","provider":"openai","reasoning":false,"input":["text","image"],"cost":{"input":1.25,"output":10,"cacheRead":0.125,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"thinkingLevelMap":{"off":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5-mini":{"id":"gpt-5-mini","name":"GPT-5 Mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.25,"output":2,"cacheRead":0.025,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"minimal","low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5-nano":{"id":"gpt-5-nano","name":"GPT-5 Nano","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.05,"output":0.4,"cacheRead":0.005,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"minimal","low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5-pro":{"id":"gpt-5-pro","name":"GPT-5 Pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":15,"output":120,"cacheRead":0,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.1":{"id":"gpt-5.1","name":"GPT-5.1","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.25,"output":10,"cacheRead":0.125,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.2":{"id":"gpt-5.2","name":"GPT-5.2","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.75,"output":14,"cacheRead":0.175,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.2-pro":{"id":"gpt-5.2-pro","name":"GPT-5.2 Pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":21,"output":168,"cacheRead":0,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":null,"medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.3-codex":{"id":"gpt-5.3-codex","name":"GPT-5.3 Codex","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.75,"output":14,"cacheRead":0.175,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.3-codex-spark":{"id":"gpt-5.3-codex-spark","name":"GPT-5.3 Codex Spark","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.75,"output":14,"cacheRead":0.175,"cacheWrite":0},"contextWindow":128000,"maxTokens":32000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.4":{"id":"gpt-5.4","name":"GPT-5.4","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2.5,"output":15,"cacheRead":0.25,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":5,"output":22.5,"cacheRead":0.5,"cacheWrite":0}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.4-mini":{"id":"gpt-5.4-mini","name":"GPT-5.4 mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.75,"output":4.5,"cacheRead":0.075,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.4-nano":{"id":"gpt-5.4-nano","name":"GPT-5.4 nano","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.2,"output":1.25,"cacheRead":0.02,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.4-pro":{"id":"gpt-5.4-pro","name":"GPT-5.4 Pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":30,"output":180,"cacheRead":0,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":60,"output":270,"cacheRead":0,"cacheWrite":0}]},"contextWindow":1050000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":null,"medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.5":{"id":"gpt-5.5","name":"GPT-5.5","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":5,"output":30,"cacheRead":0.5,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":10,"output":45,"cacheRead":1,"cacheWrite":0}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.5-pro":{"id":"gpt-5.5-pro","name":"GPT-5.5 Pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":30,"output":180,"cacheRead":0,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":60,"output":270,"cacheRead":0,"cacheWrite":0}]},"contextWindow":1050000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":null,"medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-cyber":{"id":"gpt-5.6-cyber","name":"GPT-5.6 Cyber","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":12.5,"output":75,"cacheRead":1.25,"cacheWrite":15.625},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-luna":{"id":"gpt-5.6-luna","name":"GPT-5.6 Luna","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.2,"output":1.2,"cacheRead":0.02,"cacheWrite":0.25,"tiers":[{"inputTokensAbove":272000,"input":0.4,"output":1.8,"cacheRead":0.04,"cacheWrite":0.5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-sol":{"id":"gpt-5.6-sol","name":"GPT-5.6 Sol","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":4,"output":20,"cacheRead":0.4,"cacheWrite":5,"tiers":[{"inputTokensAbove":272000,"input":8,"output":30,"cacheRead":0.8,"cacheWrite":10}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-terra":{"id":"gpt-5.6-terra","name":"GPT-5.6 Terra","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":12,"cacheRead":0.2,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":18,"cacheRead":0.4,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-astra":{"id":"gpt-6-astra","name":"GPT-6 Astra","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":10,"output":50,"cacheRead":1,"cacheWrite":12.5,"tiers":[{"inputTokensAbove":272000,"input":20,"output":75,"cacheRead":2,"cacheWrite":25}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-luna":{"id":"gpt-6-luna","name":"GPT-6 Luna","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.1,"output":0.5,"cacheRead":0.01,"cacheWrite":0.125,"tiers":[{"inputTokensAbove":272000,"input":0.2,"output":0.75,"cacheRead":0.02,"cacheWrite":0.25}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-sol":{"id":"gpt-6-sol","name":"GPT-6 Sol","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.2,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.4,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.1-sol":{"id":"gpt-6.1-sol","name":"GPT-6.1 Sol","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.1,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.2,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.1-terra":{"id":"gpt-6.1-terra","name":"GPT-6.1 Terra","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1,"output":5,"cacheRead":0.05,"cacheWrite":1.25,"tiers":[{"inputTokensAbove":272000,"input":2,"output":7.5,"cacheRead":0.1,"cacheWrite":2.5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-daybreak-blue-latest":{"id":"gpt-daybreak-blue-latest","name":"Daybreak Blue","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":4,"output":20,"cacheRead":0.4,"cacheWrite":5,"tiers":[{"inputTokensAbove":272000,"input":8,"output":30,"cacheRead":0.8,"cacheWrite":10}]},"contextWindow":1050000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-daybreak-red-latest":{"id":"gpt-daybreak-red-latest","name":"Daybreak Red","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":12.5,"output":75,"cacheRead":1.25,"cacheWrite":15.625},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o1":{"id":"o1","name":"o1","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":15,"output":60,"cacheRead":7.5,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o1-pro":{"id":"o1-pro","name":"o1-pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":150,"output":600,"cacheRead":0,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o3":{"id":"o3","name":"o3","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":8,"cacheRead":0.5,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o3-mini":{"id":"o3-mini","name":"o3-mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text"],"cost":{"input":1.1,"output":4.4,"cacheRead":0.55,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"type":"chat"},"chat:o3-pro":{"id":"o3-pro","name":"o3-pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":20,"output":80,"cacheRead":0,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o4-mini":{"id":"o4-mini","name":"o4-mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.1,"output":4.4,"cacheRead":0.275,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"}}}
++{"openai-decisions":{"classifier:gpt-6-luna":{"type":"classifier","id":"gpt-6-luna","name":"GPT-6 Luna","api":"openai-decisions","provider":"openai","baseUrl":"https://api.openai.com/v1","input":["text","image"],"cost":{"input":0.1,"output":0,"cacheRead":0,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":0.2,"output":0,"cacheRead":0,"cacheWrite":0}]},"contextWindow":922000}},"openai-responses":{"chat:chat-latest":{"id":"chat-latest","name":"Chat Latest","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":5,"output":30,"cacheRead":0.5,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4":{"id":"gpt-4","name":"GPT-4","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text"],"cost":{"input":30,"output":60,"cacheRead":0,"cacheWrite":0},"contextWindow":8192,"maxTokens":8192,"compat":{"supportsStrictMode":true},"type":"chat"},"chat:gpt-4-turbo":{"id":"gpt-4-turbo","name":"GPT-4 Turbo","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":10,"output":30,"cacheRead":0,"cacheWrite":0},"contextWindow":128000,"maxTokens":4096,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4.1":{"id":"gpt-4.1","name":"GPT-4.1","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":2,"output":8,"cacheRead":0.5,"cacheWrite":0},"contextWindow":1047576,"maxTokens":32768,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4.1-mini":{"id":"gpt-4.1-mini","name":"GPT-4.1 mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":0.4,"output":1.6,"cacheRead":0.1,"cacheWrite":0},"contextWindow":1047576,"maxTokens":32768,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4.1-nano":{"id":"gpt-4.1-nano","name":"GPT-4.1 nano","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":0.1,"output":0.4,"cacheRead":0.025,"cacheWrite":0},"contextWindow":1047576,"maxTokens":32768,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o":{"id":"gpt-4o","name":"GPT-4o","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":2.5,"output":10,"cacheRead":1.25,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o-2024-05-13":{"id":"gpt-4o-2024-05-13","name":"GPT-4o (2024-05-13)","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":5,"output":15,"cacheRead":0,"cacheWrite":0},"contextWindow":128000,"maxTokens":4096,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o-2024-08-06":{"id":"gpt-4o-2024-08-06","name":"GPT-4o (2024-08-06)","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":2.5,"output":10,"cacheRead":1.25,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o-2024-11-20":{"id":"gpt-4o-2024-11-20","name":"GPT-4o (2024-11-20)","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":2.5,"output":10,"cacheRead":1.25,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-4o-mini":{"id":"gpt-4o-mini","name":"GPT-4o mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":false,"input":["text","image"],"cost":{"input":0.15,"output":0.6,"cacheRead":0.075,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5":{"id":"gpt-5","name":"GPT-5","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.25,"output":10,"cacheRead":0.125,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"minimal","low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5-chat-latest":{"id":"gpt-5-chat-latest","name":"GPT-5 Chat Latest","api":"openai-responses","baseUrl":"https://api.openai.com/v1","provider":"openai","reasoning":false,"input":["text","image"],"cost":{"input":1.25,"output":10,"cacheRead":0.125,"cacheWrite":0},"contextWindow":128000,"maxTokens":16384,"thinkingLevelMap":{"off":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5-mini":{"id":"gpt-5-mini","name":"GPT-5 Mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.25,"output":2,"cacheRead":0.025,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"minimal","low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5-nano":{"id":"gpt-5-nano","name":"GPT-5 Nano","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.05,"output":0.4,"cacheRead":0.005,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":"minimal","low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5-pro":{"id":"gpt-5-pro","name":"GPT-5 Pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":15,"output":120,"cacheRead":0,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":null,"medium":null,"high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.1":{"id":"gpt-5.1","name":"GPT-5.1","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.25,"output":10,"cacheRead":0.125,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.2":{"id":"gpt-5.2","name":"GPT-5.2","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.75,"output":14,"cacheRead":0.175,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.2-pro":{"id":"gpt-5.2-pro","name":"GPT-5.2 Pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":21,"output":168,"cacheRead":0,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":null,"medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.3-codex":{"id":"gpt-5.3-codex","name":"GPT-5.3 Codex","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.75,"output":14,"cacheRead":0.175,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.3-codex-spark":{"id":"gpt-5.3-codex-spark","name":"GPT-5.3 Codex Spark","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.75,"output":14,"cacheRead":0.175,"cacheWrite":0},"contextWindow":128000,"maxTokens":32000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.4":{"id":"gpt-5.4","name":"GPT-5.4","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2.5,"output":15,"cacheRead":0.25,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":5,"output":22.5,"cacheRead":0.5,"cacheWrite":0}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.4-mini":{"id":"gpt-5.4-mini","name":"GPT-5.4 mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.75,"output":4.5,"cacheRead":0.075,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.4-nano":{"id":"gpt-5.4-nano","name":"GPT-5.4 nano","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.2,"output":1.25,"cacheRead":0.02,"cacheWrite":0},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.4-pro":{"id":"gpt-5.4-pro","name":"GPT-5.4 Pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":30,"output":180,"cacheRead":0,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":60,"output":270,"cacheRead":0,"cacheWrite":0}]},"contextWindow":1050000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":null,"medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.5":{"id":"gpt-5.5","name":"GPT-5.5","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":5,"output":30,"cacheRead":0.5,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":10,"output":45,"cacheRead":1,"cacheWrite":0}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsMidConvoSystemMessages":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.5-pro":{"id":"gpt-5.5-pro","name":"GPT-5.5 Pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":30,"output":180,"cacheRead":0,"cacheWrite":0,"tiers":[{"inputTokensAbove":272000,"input":60,"output":270,"cacheRead":0,"cacheWrite":0}]},"contextWindow":1050000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":null,"medium":"medium","high":"high","xhigh":"xhigh","max":null},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-cyber":{"id":"gpt-5.6-cyber","name":"GPT-5.6 Cyber","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":12.5,"output":75,"cacheRead":1.25,"cacheWrite":15.625},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-luna":{"id":"gpt-5.6-luna","name":"GPT-5.6 Luna","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.2,"output":1.2,"cacheRead":0.02,"cacheWrite":0.25,"tiers":[{"inputTokensAbove":272000,"input":0.4,"output":1.8,"cacheRead":0.04,"cacheWrite":0.5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-sol":{"id":"gpt-5.6-sol","name":"GPT-5.6 Sol","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":4,"output":20,"cacheRead":0.4,"cacheWrite":5,"tiers":[{"inputTokensAbove":272000,"input":8,"output":30,"cacheRead":0.8,"cacheWrite":10}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-5.6-terra":{"id":"gpt-5.6-terra","name":"GPT-5.6 Terra","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":12,"cacheRead":0.2,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":18,"cacheRead":0.4,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-astra":{"id":"gpt-6-astra","name":"GPT-6 Astra","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":10,"output":50,"cacheRead":1,"cacheWrite":12.5,"tiers":[{"inputTokensAbove":272000,"input":20,"output":75,"cacheRead":2,"cacheWrite":25}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-luna":{"id":"gpt-6-luna","name":"GPT-6 Luna","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":0.1,"output":0.5,"cacheRead":0.01,"cacheWrite":0.125,"tiers":[{"inputTokensAbove":272000,"input":0.2,"output":0.75,"cacheRead":0.02,"cacheWrite":0.25}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6-sol":{"id":"gpt-6-sol","name":"GPT-6 Sol","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.2,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.4,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.1-sol":{"id":"gpt-6.1-sol","name":"GPT-6.1 Sol","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.1,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.2,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.1-terra":{"id":"gpt-6.1-terra","name":"GPT-6.1 Terra","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1,"output":5,"cacheRead":0.05,"cacheWrite":1.25,"tiers":[{"inputTokensAbove":272000,"input":2,"output":7.5,"cacheRead":0.1,"cacheWrite":2.5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-daybreak-blue-latest":{"id":"gpt-daybreak-blue-latest","name":"Daybreak Blue","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":4,"output":20,"cacheRead":0.4,"cacheWrite":5,"tiers":[{"inputTokensAbove":272000,"input":8,"output":30,"cacheRead":0.8,"cacheWrite":10}]},"contextWindow":1050000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-daybreak-red-latest":{"id":"gpt-daybreak-red-latest","name":"Daybreak Red","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":12.5,"output":75,"cacheRead":1.25,"cacheWrite":15.625},"contextWindow":400000,"maxTokens":128000,"thinkingLevelMap":{"off":"none","minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsExplicitPromptCacheMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o1":{"id":"o1","name":"o1","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":15,"output":60,"cacheRead":7.5,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o1-pro":{"id":"o1-pro","name":"o1-pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":150,"output":600,"cacheRead":0,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o3":{"id":"o3","name":"o3","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":8,"cacheRead":0.5,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o3-mini":{"id":"o3-mini","name":"o3-mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text"],"cost":{"input":1.1,"output":4.4,"cacheRead":0.55,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"type":"chat"},"chat:o3-pro":{"id":"o3-pro","name":"o3-pro","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":20,"output":80,"cacheRead":0,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:o4-mini":{"id":"o4-mini","name":"o4-mini","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":1.1,"output":4.4,"cacheRead":0.275,"cacheWrite":0},"contextWindow":200000,"maxTokens":100000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":null,"max":null},"compat":{"supportsStrictMode":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.2-sol":{"id":"gpt-6.2-sol","name":"GPT-6.2 Sol","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":2,"output":10,"cacheRead":0.1,"cacheWrite":2.5,"tiers":[{"inputTokensAbove":272000,"input":4,"output":15,"cacheRead":0.2,"cacheWrite":5}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"},"chat:gpt-6.2-astra":{"id":"gpt-6.2-astra","name":"GPT-6.2 Astra","api":"openai-responses","provider":"openai","baseUrl":"https://api.openai.com/v1","reasoning":true,"input":["text","image"],"cost":{"input":8,"output":40,"cacheRead":0.4,"cacheWrite":10,"tiers":[{"inputTokensAbove":272000,"input":16,"output":60,"cacheRead":0.8,"cacheWrite":20}]},"contextWindow":272000,"maxTokens":128000,"thinkingLevelMap":{"off":null,"minimal":null,"low":"low","medium":"medium","high":"high","xhigh":"xhigh","max":"max"},"compat":{"supportsStrictMode":true,"supportsOpenAIGrammarTools":true,"supportsAdditionalTools":true,"supportsToolSearch":true,"supportsMidConvoSystemMessages":true,"supportsExplicitPromptCacheMode":true,"supportsMidConvoEffort":true},"inputLimits":{"maxRequestBytes":536870912,"images":{"maxPerRequest":1500,"resize":{"maxWidth":2000,"maxHeight":2000,"maxBytes":4718592,"jpegQuality":80}}},"type":"chat"}}}
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -44,12 +44,19 @@
+     status: number;
+     headers: Record<string, string>;
+ }
++/** Keyless authenticated HTTP owned by a trusted embedding host. Only audited adapters accept this mode. */
++export interface HostTransportAuthentication {
++    mode: "host-transport";
++    fetch: FetchFunction;
++}
+ /** Authentication, HTTP transport, and lifecycle callbacks shared by provider requests. */
+ export interface ProviderRequestOptions<TModel = Model<Api>> {
+     signal?: AbortSignal;
+     /** Explicit parent span for telemetry produced by this logical request. */
+     telemetry?: TelemetrySpan;
+     apiKey?: string;
++    /** Mutually exclusive with apiKey/fetch/env/headers/client overrides. Never supplies a surrogate key. */
++    authentication?: HostTransportAuthentication;
+     /**
+      * Optional fetch implementation for provider HTTP requests.
+      * Defaults to `globalThis.fetch`. Provider adapters that cannot inject a custom implementation may reject it.
+@@ -105,6 +112,12 @@
+     maxRetryDelayMs?: number;
+ }
+ export interface StreamOptions extends ProviderRequestOptions<Model<Api>> {
++    /** SDK-owned web operation; private hosts must snapshot before admission. */
++    nativeWeb?: {
++        mode: "web_search" | "url_context";
++        query: string;
++        urls?: string[];
++    };
+     /**
+      * Optional callback invoked after an HTTP response is received and before
+      * its body stream is consumed.

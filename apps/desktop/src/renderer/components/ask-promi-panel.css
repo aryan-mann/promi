@@ -1,0 +1,115 @@
+/* Ask Promi beside the page. Scope reads left to right: navigation · page (with its own canvas) · Promi. */
+.ask-promi-panel-inner {
+  display: flex;
+  flex-direction: column;
+  width: var(--ask-promi-panel-width, 400px);
+  height: 100%;
+  min-height: 0;
+}
+.ask-promi-panel-head {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--navigation-header-height, 52px);
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--border-soft);
+  background: var(--bg);
+}
+.ask-promi-panel-mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.ask-promi-panel-mark svg { width: 15px; height: 15px; }
+.ask-promi-panel-title { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: 8px; }
+.ask-promi-panel-title strong { font-size: 14px; font-weight: 600; }
+.ask-promi-panel-status { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+.ask-promi-panel-status[data-status="waiting"] { color: var(--warning-text, var(--warning)); }
+.ask-promi-panel-chat { flex: 1; --conversation-width: 100%; }
+.ask-promi-canvas { height: 100%; min-height: 0; }
+.ask-promi-canvas .ask-promi-panel-inner { width: 100%; }
+.ask-promi-canvas .ask-promi-panel-chat .transcript-content { padding-inline: 16px; }
+.ask-promi-canvas .ask-promi-panel-chat .composer-overlay { padding-inline: 6px; padding-bottom: 6px; }
+
+/* Mobile: a sheet over the page, dragged down by its header to dismiss. */
+.ask-promi-sheet-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgb(0 0 0 / 0.28);
+}
+.ask-promi-panel[data-placement="sheet"] {
+  position: fixed;
+  inset: calc(env(safe-area-inset-top) + 44px) 0 0;
+  z-index: 61;
+  display: flex;
+  overflow: hidden;
+  padding-bottom: env(safe-area-inset-bottom);
+  border-radius: 22px 22px 0 0;
+  background: var(--bg);
+  box-shadow: 0 -16px 48px rgb(0 0 0 / 0.2);
+}
+.ask-promi-panel[data-placement="sheet"] .ask-promi-panel-inner { width: 100%; }
+.ask-promi-panel[data-placement="sheet"] .ask-promi-panel-head { padding-top: 16px; touch-action: none; cursor: grab; }
+.ask-promi-panel-grip {
+  position: absolute;
+  top: 6px;
+  left: 50%;
+  width: 36px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border);
+  translate: -50% 0;
+}
+.ask-promi-panel[data-placement="sheet"] .ask-promi-panel-chat .composer-overlay { padding-bottom: 6px; }
+
+/* Unsent text from the retired mobile Ask Promi field (panel and full-screen Ask Promi). */
+.recovered-draft { align-items: center; flex-wrap: wrap; }
+.ask-promi-panel .recovered-draft { margin: 10px 12px 0; }
+.pending-conversation-work > .recovered-draft { margin: 0 0 8px; }
+.recovered-draft-copy { display: grid; gap: 2px; min-width: 0; flex: 1 1 180px; }
+.recovered-draft-copy strong { color: var(--text); font-weight: 600; }
+.recovered-draft-preview { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.recovered-draft-actions { display: flex; gap: 6px; margin-left: auto; }
+
+/* Desktop: a floating panel like every peek, right of the canvas island. Unpinned it floats; pinned, a
+   spacer in the row (`.ask-promi-spacer`) makes room and the page slides over. */
+.ask-promi-spacer { flex: none; align-self: stretch; }
+.ask-promi-panel[data-placement="float"] {
+  position: absolute;
+  top: 4px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 35;
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--border-soft);
+  border-radius: 22px;
+  background: var(--bg-raised, var(--bg));
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.06), 0 24px 60px -22px rgb(0 0 0 / 0.45);
+  transform-origin: top right;
+}
+.ask-promi-panel[data-placement="float"][data-pinned="true"] { box-shadow: 0 1px 2px rgb(0 0 0 / 0.04), 0 10px 28px -14px rgb(0 0 0 / 0.3); }
+/* Floating Ask Promi takes the far right edge; the canvas island slides left to sit beside it. */
+.canvas-island-host .peek-island[data-side="right"] {
+  translate: calc(-1 * var(--ask-promi-offset, 0px)) -50%;
+  transition: translate 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) { .canvas-island-host .peek-island[data-side="right"] { transition: none; } }
+.ask-promi-panel[data-placement="float"] .ask-promi-panel-inner { width: 100%; }
+.ask-promi-panel[data-placement="float"] .ask-promi-panel-head {
+  min-height: 48px;
+  padding: 8px 8px 6px 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--border-soft) 70%, transparent);
+  background: transparent;
+}
+.ask-promi-panel[data-placement="float"] .ask-promi-panel-head button[aria-pressed="true"] { color: var(--accent); }
+.ask-promi-panel[data-placement="float"] .ask-promi-panel-chat .transcript-content { padding-inline: 16px; }
+.ask-promi-panel[data-placement="float"] .ask-promi-panel-chat .composer-overlay { padding-inline: 6px; padding-bottom: 6px; }
+

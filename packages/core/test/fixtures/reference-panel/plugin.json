@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "reference-example",
+  "description": "Synthetic person reference for the chat panel fixture.",
+  "extensions": {
+    "com.promi": {
+      "contributions": [
+        {
+          "kind": "threadPanel",
+          "id": "directory",
+          "title": "Directory",
+          "entry": "./com.promi/directory.html",
+          "file": "directory.json",
+          "permissions": { "capabilities": [], "reason": "Show a static example directory." },
+          "references": {
+            "scheme": "person",
+            "items": [
+              { "id": "will", "label": "Person Name", "description": "Design review contact" }
+            ]
+          }
+        }
+      ]
+    }
+  }
+}

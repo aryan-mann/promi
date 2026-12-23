@@ -1,0 +1,80 @@
+{
+  "name": "@promi/runtime",
+  "version": "1.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "development": "./src/index.ts",
+      "import": "./dist/index.mjs"
+    },
+    "./history": {
+      "types": "./src/history.ts",
+      "development": "./src/history.ts",
+      "import": "./dist/history.mjs"
+    },
+    "./plugins": {
+      "types": "./src/plugins.ts",
+      "development": "./src/plugins.ts",
+      "import": "./dist/plugins.mjs"
+    },
+    "./pi-coding-agent": {
+      "types": "./src/pi-coding-agent.ts",
+      "development": "./src/pi-coding-agent.ts",
+      "import": "./dist/pi-coding-agent.mjs"
+    },
+    "./node": {
+      "types": "./src/node.ts",
+      "development": "./src/node.ts",
+      "import": "./dist/node.mjs"
+    },
+    "./native": {
+      "types": "./src/native.ts",
+      "development": "./src/native.ts",
+      "import": "./dist/native.mjs"
+    },
+    "./models": {
+      "types": "./src/models.ts",
+      "development": "./src/models.ts",
+      "import": "./dist/models.mjs"
+    },
+    "./profile-lock": {
+      "types": "./src/profile-lock.ts",
+      "development": "./src/profile-lock.ts",
+      "import": "./dist/profile-lock.mjs"
+    },
+    "./testing": {
+      "types": "./src/testing.ts",
+      "development": "./src/testing.ts",
+      "import": "./dist/testing.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "vite build",
+    "test:native-contracts": "node scripts/native-contracts.mjs"
+  },
+  "dependencies": {
+    "@earendil-works/chord": "1.5.2",
+    "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-durable": "1.5.2",
+    "@earendil-works/pi-schema": "1.5.2",
+    "@earendil-works/pi-codemode": "1.5.2",
+    "@modelcontextprotocol/client": "2.3.1",
+    "@modelcontextprotocol/core": "2.3.1",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "zod": "4.6.7"
+  },
+  "main": "./dist/index.mjs",
+  "types": "./src/index.ts",
+  "files": [
+    "dist"
+  ],
+  "devDependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "@types/cross-spawn": "6.0.6",
+    "vite": "^8.3.5"
+  }
+}

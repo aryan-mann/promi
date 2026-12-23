@@ -1,0 +1,132 @@
+.project-overview { height: 100%; min-width: 0; overflow: auto; background: var(--bg); color: var(--text); }
+.project-canvas-message { padding: 24px; color: var(--text-dim); }
+.project-home-heading { padding: 18px 16px 12px; }
+.project-home-heading h1 { margin: 0; font-size: 20px; line-height: 26px; letter-spacing: -.015em; }
+.project-home-heading h1 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer; }
+.project-home-heading h1 button:hover { text-decoration: underline; text-underline-offset: 4px; }
+.project-home-heading h1 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 3px; }
+.project-tabs { gap: 0; }
+/* Edge-to-edge tab bar that stays visible while a long plan scrolls. */
+.project-tab-list { position: sticky; top: 0; z-index: 1; width: 100%; gap: 0; padding: 0; border-bottom: 1px solid var(--border-soft); border-radius: 0; background: var(--bg); }
+.project-tab-list[data-variant] { height: 38px; }
+.project-tab-list [data-slot="tabs-trigger"] { flex: 1; height: 100%; padding: 0 10px; border: 0; border-radius: 8px 8px 0 0; background: transparent; box-shadow: none; color: var(--text-dim); font-size: 13px; font-weight: 500; transition: background-color .14s ease, color .14s ease; }
+.project-tab-list [data-slot="tabs-trigger"]:hover { background: var(--bg-raised); color: var(--text); }
+/* Active tab uses the app's warm accent, matching the canvas tab strip, instead of the stock black underline. */
+.project-tab-list [data-slot="tabs-trigger"][data-active] { background: var(--accent-soft); color: var(--text); }
+.project-tab-list [data-slot="tabs-trigger"]::after { bottom: -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+.project-tab-list [data-slot="tabs-trigger"]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; box-shadow: none; }
+.project-tab-count { margin-left: 2px; color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+.project-tab-panel { display: grid; gap: 12px; padding: 16px 16px 28px; min-width: 0; }
+.project-tab-panel > p, .project-instructions-form > p { margin: 0; color: var(--text-dim); font-size: 13px; line-height: 20px; }
+.project-plan { font-size: 13px; line-height: 21px; min-width: 0; }
+.project-plan > :first-child { margin-top: 0; }
+.project-plan > :last-child { margin-bottom: 0; }
+.project-instructions-form { display: grid; gap: 9px; }
+.project-field-label { font-size: 13px; font-weight: 600; line-height: 18px; }
+.project-instructions-form textarea, .project-create-dialog textarea { width: 100%; min-height: 104px; resize: vertical; border: 1px solid var(--border); border-radius: 8px; background: var(--bg-raised); color: var(--text); padding: 10px 12px; font: inherit; font-size: 13px; line-height: 20px; }
+.project-instructions-form textarea:focus-visible, .project-create-dialog textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.project-home-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+.project-home-threads { list-style: none; padding: 0; margin: 0 -8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; min-width: 0; }
+.project-home-threads li { min-width: 0; }
+/* Titles truncate inside the canvas instead of widening it; the activity time stays pinned right. */
+.project-home-threads button { display: flex; width: 100%; min-width: 0; min-height: 34px; padding: 0 8px; text-align: left; justify-content: space-between; gap: 12px; }
+.project-home-threads strong { min-width: 0; flex: 1; overflow: hidden; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.project-home-threads span { flex: none; color: var(--text-faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+.sidebar-head > button { margin-left: auto; flex: none; }
+/* Main Chat entry: the one card-shaped item in the sidebar, tinted with the app accent. */
+.sidebar-section-label { margin: 12px 8px -3px; color: var(--text-faint); font-size: 10px; font-weight: 600; line-height: 14px; letter-spacing: .08em; text-transform: uppercase; }
+.sidebar-section-label:first-child { margin-top: 4px; }
+/* Full-width label with the chevron centred under the project collapse chevrons (6px inset + 28px button). */
+.sidebar-section-label > button { display: flex; width: calc(100% + 3px); align-items: center; justify-content: space-between; gap: 3px; padding: 1px 6px 1px 3px; margin-left: -3px; border: 0; border-radius: 4px; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-transform: inherit; text-align: left; cursor: pointer; }
+.sidebar-section-label > button:hover { color: var(--text-dim); }
+.sidebar-section-label > button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sidebar-section-label svg { width: 11px; height: 11px; stroke-width: 2.25; transition: rotate .15s ease; }
+.sidebar-section-label > button[data-collapsed] svg { rotate: -90deg; }
+@media (prefers-reduced-motion: reduce) { .sidebar-section-label svg { transition: none; } }
+.project-sidebar-head { display: flex; align-items: center; justify-content: space-between; padding: 20px 15px 8px; }
+.project-sidebar-head h3 { margin: 0; color: var(--text-dim); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; }
+.project-sidebar-group, .project-chat-item { --project-color: var(--project-color-1); }
+.project-sidebar-group[data-project-color="1"], .project-chat-item[data-project-color="1"] { --project-color: var(--project-color-2); }
+.project-sidebar-group[data-project-color="2"], .project-chat-item[data-project-color="2"] { --project-color: var(--project-color-3); }
+.project-sidebar-group[data-project-color="3"], .project-chat-item[data-project-color="3"] { --project-color: var(--project-color-4); }
+.project-sidebar-group[data-project-color="4"], .project-chat-item[data-project-color="4"] { --project-color: var(--project-color-5); }
+.project-sidebar-group[data-project-color="5"], .project-chat-item[data-project-color="5"] { --project-color: var(--project-color-6); }
+.project-sidebar-group { position: relative; margin-top: 5px; }
+.project-sidebar-group:has(> .project-collapse-toggle) > .project-sidebar-row { padding-right: 38px; }
+.project-collapse-toggle { position: absolute; top: 50%; right: 6px; translate: 0 -50%; color: var(--text-dim); }
+.project-collapse-toggle:hover { background: color-mix(in oklch, var(--project-color), transparent 80%); color: var(--text); }
+.project-collapse-toggle svg { transition: rotate .15s ease; }
+.project-sidebar-group[data-collapsed] .project-collapse-toggle svg { rotate: -90deg; }
+@media (prefers-reduced-motion: reduce) { .project-collapse-toggle svg { transition: none; } }
+@media (max-width: 760px) {
+  .project-sidebar-group > .project-sidebar-row { min-height: 40px; padding-right: 48px; }
+  .project-sidebar-group:has(> .project-collapse-toggle) > .project-sidebar-row { padding-right: 88px; }
+  .project-sidebar-group > .mobile-chat-actions-trigger { position: absolute; top: 50%; right: 4px; translate: 0 -50%; }
+  .project-sidebar-group:has(> .project-collapse-toggle) > .mobile-chat-actions-trigger { right: 44px; }
+  .project-collapse-toggle { width: 40px; height: 40px; right: 4px; }
+  .sidebar-section-label > button { min-height: 40px; }
+}
+.project-sidebar-row { display: flex; align-items: center; width: 100%; min-height: 34px; padding: 5px 8px; gap: 8px; border: 0; border-radius: 8px; background: transparent; text-align: left; color: var(--text); overflow: hidden; }
+.project-sidebar-group:hover > .project-sidebar-row { background: color-mix(in oklch, var(--project-color), transparent 90%); }
+.project-sidebar-row.active { background: color-mix(in oklch, var(--project-color), transparent 82%); }
+.project-sidebar-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.project-thread-ring { position: relative; display: inline-grid; width: 22px; height: 22px; flex: none; place-items: center; }
+.project-thread-ring > svg { position: absolute; inset: 0; width: 22px; height: 22px; }
+.project-thread-ring circle:not(.project-thread-ring-track) { fill: none; stroke-width: 2.2; stroke-linecap: round; stroke: var(--thread-idle); }
+.project-thread-ring circle[data-state="working"] { stroke: var(--thread-running); }
+.project-thread-ring circle[data-state="attention"] { stroke: var(--thread-attention); }
+.project-thread-ring circle[data-state="hidden"] { stroke: var(--border); }
+.project-thread-ring-track { fill: none; stroke-width: 2.2; stroke: var(--border); }
+.project-thread-ring-orchestrator {
+  fill: var(--thread-idle);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.project-thread-ring-orchestrator[data-state="working"] {
+  fill: var(--thread-running);
+  animation: project-kite-working 1.15s ease-in-out infinite;
+}
+.project-thread-ring-orchestrator[data-state="attention"] {
+  fill: var(--thread-attention);
+  animation: project-kite-attention 220ms ease-out;
+}
+@keyframes project-kite-working {
+  0%, 100% { transform: translateY(.6px) rotate(-12deg); }
+  50% { transform: translateY(-1.2px) rotate(14deg); }
+}
+@keyframes project-kite-attention {
+  0%, 100% { transform: rotate(0); }
+  45% { transform: rotate(-15deg) scale(1.12); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .project-thread-ring .project-thread-ring-orchestrator[data-state] { animation: none; }
+}
+.project-sidebar-label { min-width: 0; flex: 1; display: grid; gap: 1px; }
+.project-sidebar-label strong, .project-sidebar-label small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-sidebar-label strong { font-size: 13px; line-height: 18px; font-weight: 650; }
+.project-sidebar-label small { font-size: 10px; line-height: 13px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .04em; }
+.chat-list-item.project-chat-item { margin-left: 18px; padding-left: 6px; border-left: 2px solid color-mix(in oklch, var(--project-color), transparent 65%); }
+.project-chat-item .chat-row { min-height: 32px; }
+.project-chat-item .chat-row:hover { background: color-mix(in oklch, var(--project-color), transparent 91%); }
+.project-chat-item .chat-row.active { background: color-mix(in oklch, var(--project-color), transparent 84%); }
+/* Sub-threads and forks nest like project threads, with a neutral rule and no project ring. */
+.project-chat-item.subthread-chat-item { --project-color: var(--text-dim); }
+.subthread-collapse-toggle { flex: none; gap: 1px; padding: 0 3px 0 5px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.subthread-collapse-toggle:hover { color: var(--text); }
+.subthread-collapse-toggle svg { transition: rotate .15s ease; }
+.subthread-collapse-toggle[aria-expanded="false"] svg { rotate: -90deg; }
+.subthread-count { min-width: 9px; font-size: 11px; line-height: 15px; text-align: center; }
+/* Hidden sub-threads that are working or need attention still show on their collapsed parent. */
+.subthread-collapse-toggle[data-status] .subthread-count { padding: 0 4px; border-radius: 999px; color: var(--bg); font-weight: 600; }
+.subthread-collapse-toggle[data-status="working"] .subthread-count { background: var(--status-working); }
+.subthread-collapse-toggle[data-status="attention"] .subthread-count { background: var(--status-attention); }
+@media (prefers-reduced-motion: reduce) { .subthread-collapse-toggle svg { transition: none; } }
+@media (max-width: 760px) {
+  .subthread-collapse-toggle { min-width: 40px; height: 40px; justify-content: center; }
+}
+.archived-projects { margin-bottom: 28px; }
+.project-create-dialog form, .project-rename-form { display: grid; gap: 14px; }
+.project-rename-form button { justify-self: end; }
+.project-create-dialog label { font-size: 13px; font-weight: 600; }
+.project-create-dialog .project-fields { display: grid; gap: 8px; }
+.project-create-dialog .project-actions { display: flex; justify-content: flex-end; gap: 8px; }

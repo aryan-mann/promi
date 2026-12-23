@@ -1,0 +1,10 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "time-awareness",
+  "version": "1.0.0",
+  "description": "Give Promi local message times and elapsed time without changing the visible conversation.",
+  "extensions": { "com.promi": {
+    "displayName": "Time Awareness", "category": "Core", "defaultEnabled": true,
+    "native": { "contract": 1, "entry": "./com.promi/tools/main.mjs" }
+  } }
+}

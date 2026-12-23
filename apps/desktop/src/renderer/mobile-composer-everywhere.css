@@ -1,0 +1,43 @@
+/* Mobile: the composer is the persistent bottom. Off a conversation it becomes the Ask Promi launcher. */
+@layer promi-layout {
+  .ask-promi-launcher {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 16px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-composer, 24px);
+    background: var(--bg-raised);
+    color: var(--text-faint);
+    font-size: 15px;
+    text-align: left;
+    cursor: text;
+    box-shadow: var(--shadow-sm);
+    transition: border-color 0.12s ease, transform 0.12s ease;
+  }
+  .ask-promi-launcher svg { width: 18px; height: 18px; color: var(--accent); flex: none; }
+  .ask-promi-launcher:active { transform: scale(0.99); }
+  .ask-promi-launcher:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  @media (max-width: 760px) {
+    [data-testid="workspace-shell"][data-mobile="true"] {
+      --mobile-navigation-height: 0px;
+      --mobile-navigation-inset: var(--mobile-composer-inset, 96px);
+    }
+    .mobile-composer-host {
+      position: relative;
+      z-index: 43;
+      width: 100%;
+      flex: none;
+      padding-bottom: env(safe-area-inset-bottom);
+      background: var(--bg);
+    }
+    .mobile-composer-host > .ask-promi-launcher { width: auto; margin: 6px 12px 8px; }
+    .mobile-composer-host .composer-overlay { position: relative; inset: auto; width: 100%; }
+    .mobile-composer-host .composer-overlay [data-testid="message-composer"] { padding-bottom: 8px; }
+    .mobile-composer-host [data-testid="pending-conversation-work"]:empty { display: none; }
+    [data-mobile="true"] .canvas-overlay { bottom: var(--mobile-composer-inset, 96px); }
+  }
+  @media (prefers-reduced-motion: reduce) { .ask-promi-launcher { transition: none; } }
+}

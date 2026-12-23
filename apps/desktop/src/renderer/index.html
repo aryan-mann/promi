@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      The renderer must never load remote code. This policy blocks it outright, which keeps a
+      prompt-injected link or a compromised dependency from pulling a script into the window that
+      would then have the preload bridge available to it.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; worker-src 'self'; manifest-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; frame-src 'self' http://127.0.0.1:*; object-src blob:; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:*"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0e1116" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Promi" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="/assets/logo.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png" />
+    <title>Promi</title>
+    <script src="./theme-boot.js"></script>
+    <style>
+      :root { --boot-bg: #0e1116; --boot-sidebar: #11151b; --boot-border: #252a33; --boot-line: #242a34; }
+      :root[data-theme="light"] { --boot-bg: #f7f6f2; --boot-sidebar: #efede7; --boot-border: #dedbd3; --boot-line: #dedbd3; }
+      html, body, #root { width: 100%; height: 100%; margin: 0; background: var(--boot-bg); }
+      /* One quiet Promi orb, breathing, until the app is ready. Shared by the React boot cover. */
+      .initial-boot { display: grid; place-items: center; width: 100%; height: 100%; background: var(--boot-bg); }
+      .initial-boot-orb { position: relative; width: 44px; height: 44px; animation: initial-breathe 2.4s ease-in-out infinite; }
+      .initial-boot-orb::before { content: ""; position: absolute; inset: -22px; border-radius: 50%;
+        background: radial-gradient(circle, rgb(255 140 110 / 0.32), rgb(155 123 255 / 0.12) 45%, transparent 70%);
+        animation: initial-glow 2.4s ease-in-out infinite; }
+      .initial-boot-orb::after { content: ""; position: absolute; inset: 0; border-radius: 50%; filter: blur(1.5px) saturate(1.15);
+        background: radial-gradient(circle at 35% 30%, rgb(255 255 255 / 0.8), rgb(255 255 255 / 0) 50%),
+          conic-gradient(from 200deg, #ff9a62, #ff5f8f, #9b7bff, #5ec8ff, #ff9a62); }
+      @keyframes initial-breathe { 0%, 100% { transform: scale(0.92); } 50% { transform: scale(1.04); } }
+      @keyframes initial-glow { 0%, 100% { opacity: 0.45; transform: scale(0.9); } 50% { opacity: 1; transform: scale(1.12); } }
+      @media (prefers-reduced-motion: reduce) { .initial-boot-orb, .initial-boot-orb::before { animation: none; } }
+    </style>
+  </head>
+  <body>
+    <div id="root"><div class="initial-boot" aria-hidden="true"><div class="initial-boot-orb"></div></div></div>
+    <script type="module" src="./main.tsx"></script>
+  </body>
+</html>

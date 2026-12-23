@@ -1,0 +1,197 @@
+/* Simple render mode: the conversation reads like text messages. */
+
+.transcript[data-render-mode="simple"] .message.user .message-body {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--border-soft));
+  border-radius: 18px 18px 5px 18px;
+  background: var(--accent-soft);
+  font-weight: 450;
+  text-align: left;
+}
+
+.simple-turn {
+  display: flex;
+  max-width: 760px;
+  margin: 0 auto 22px;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.simple-turn > .message {
+  margin: 0;
+}
+
+/* Bubbles size to their words; the message column would otherwise stretch them full width. */
+.message.assistant.simple-bubble [data-slot="bubble"] {
+  width: fit-content;
+  max-width: min(85%, 640px);
+}
+
+.message.assistant.simple-bubble .message-body {
+  width: fit-content;
+  max-width: 100%;
+  padding: 9px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 18px 18px 18px 5px;
+  background: var(--bg-raised);
+  line-height: 1.5;
+}
+
+.simple-turn > .simple-bubble + .simple-bubble .message-body {
+  border-top-left-radius: 8px;
+}
+
+.simple-issue .message-body {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.simple-attachment {
+  min-width: 0;
+}
+
+.message.assistant.simple-typing [data-slot="bubble"] {
+  max-width: 150px;
+}
+
+.message.assistant.simple-typing .message-body {
+  display: inline-flex;
+  height: 36px;
+  align-items: center;
+  gap: 5px;
+  padding: 0 14px;
+  border-radius: 999px;
+}
+
+.typing-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--text-faint);
+  animation: typing-dot 1.2s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes typing-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.4;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+
+/* Only content that arrives while the chat is open animates; opened history stays still. */
+.transcript[data-render-mode="simple"] .arriving {
+  animation: bubble-arrive 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  transform-origin: bottom left;
+}
+
+.transcript[data-render-mode="simple"] .arriving:has(.message.user) {
+  transform-origin: bottom right;
+}
+
+@keyframes bubble-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+.canvas-workspace.overlay-placement {
+  height: 100%;
+  transition: padding-right 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* With room for both, the conversation re-centers beside an open canvas instead of under it. */
+@media (min-width: 1300px) {
+  .canvas-workspace.overlay-placement[data-canvas-open="true"] {
+    padding-right: calc(min(720px, 100vw - 24px) + 12px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-workspace.overlay-placement {
+    transition: none;
+  }
+}
+
+.promi-mascot {
+  display: block;
+  user-select: none;
+}
+
+.canvas-overlay {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  bottom: 12px;
+  z-index: 20;
+  display: flex;
+  width: min(720px, calc(100vw - 24px));
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-sidebar);
+  box-shadow: var(--shadow-modal);
+  animation: canvas-overlay-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+:root[data-electron-titlebar="true"] .canvas-overlay:not([data-fullscreen]) {
+  top: calc(var(--electron-titlebar-height) + 12px);
+}
+
+.canvas-overlay[data-fullscreen] {
+  inset: var(--panel-fullscreen-top, 0px) 0 0;
+  width: auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  border: 0;
+  border-radius: 0;
+  animation: none;
+  z-index: 49;
+}
+
+.canvas-overlay-head {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px 6px 14px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.canvas-overlay-title {
+  flex: 1;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes canvas-overlay-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .typing-dot,
+  .transcript[data-render-mode="simple"] .arriving,
+  .canvas-overlay {
+    animation: none;
+  }
+}
+

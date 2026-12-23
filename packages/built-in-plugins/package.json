@@ -1,0 +1,14 @@
+{
+  "name": "@promi/built-in-plugins",
+  "version": "1.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@promi/runtime": "workspace:*",
+    "typebox": "1.4.3"
+  }
+}

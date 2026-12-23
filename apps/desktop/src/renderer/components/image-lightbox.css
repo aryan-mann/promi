@@ -1,0 +1,166 @@
+/* Chat images: centered, click to open the full-window viewer (ImageLightbox.tsx). Unlayered so it
+   can override `.markdown img` spacing. */
+.lightbox-trigger {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 0.8em auto;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  line-height: 0;
+  cursor: zoom-in;
+}
+
+.lightbox-trigger img,
+.markdown .lightbox-trigger img {
+  margin: 0;
+  transition: filter 150ms ease;
+}
+
+.lightbox-trigger:hover img {
+  filter: brightness(0.96);
+}
+
+.lightbox-trigger:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.message-ui .message-ui-image .lightbox-trigger {
+  width: 100%;
+  margin: 0;
+}
+
+/* The host may live inside a dialog's grid (images in Ask Promi within Settings): take no cell. */
+.image-lightbox-host { display: contents; }
+
+.image-lightbox {
+  position: fixed;
+  z-index: 1000;
+  inset: 0;
+  display: grid;
+}
+
+.image-lightbox-backdrop {
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, #0b0d10 55%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+  backdrop-filter: blur(14px) saturate(120%);
+}
+
+.image-lightbox-stage {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  padding: 56px 72px 40px;
+  place-items: center;
+  cursor: zoom-out;
+}
+
+.image-lightbox-figure {
+  display: grid;
+  max-width: 100%;
+  max-height: 100%;
+  margin: 0;
+  justify-items: center;
+  gap: 12px;
+  cursor: default;
+}
+
+.image-lightbox-figure img {
+  display: block;
+  width: min(
+    var(--lightbox-max-width, 100%),
+    calc(100vw - 144px),
+    calc((100vh - 150px) * var(--lightbox-ratio, 1))
+  );
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 150px);
+  max-height: calc(100dvh - 150px);
+  object-fit: contain;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(0 0 0 / 35%);
+  transform-origin: center;
+  user-select: none;
+}
+
+.image-lightbox-figure figcaption {
+  display: flex;
+  max-width: 70ch;
+  align-items: baseline;
+  justify-content: center;
+  gap: 12px;
+  color: #f4f4f2;
+  font-size: 0.9rem;
+  text-align: center;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 40%);
+}
+
+.image-lightbox-count {
+  flex: none;
+  color: rgb(244 244 242 / 70%);
+  font-variant-numeric: tabular-nums;
+}
+
+.image-lightbox-toolbar {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  gap: 8px;
+}
+
+.image-lightbox-button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 14%);
+  color: #fff;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.image-lightbox-button:hover {
+  background: rgb(255 255 255 / 26%);
+}
+
+.image-lightbox-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.image-lightbox-button svg {
+  width: 20px;
+  height: 20px;
+}
+
+.image-lightbox-nav {
+  position: absolute;
+  top: 50%;
+  width: 48px;
+  height: 48px;
+  transform: translateY(-50%);
+}
+
+.image-lightbox-nav.previous { left: 14px; }
+.image-lightbox-nav.next { right: 14px; }
+
+.image-lightbox.closing {
+  pointer-events: none;
+}
+
+@media (max-width: 640px) {
+  .image-lightbox-stage { padding: 56px 12px 72px; }
+  .image-lightbox-figure img { width: min(var(--lightbox-max-width, 100%), calc(100vw - 24px), calc((100vh - 180px) * var(--lightbox-ratio, 1))); }
+  .image-lightbox-nav { top: auto; bottom: 14px; transform: none; }
+}

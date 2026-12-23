@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CSV table</title>
+<style>
+  :root { color-scheme: light dark; font: 13px/1.4 system-ui, sans-serif; }
+  body { margin: 0; padding: 8px; }
+  header { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+  #status { flex: 1; opacity: 0.8; }
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid color-mix(in srgb, currentColor 25%, transparent); padding: 2px 6px; min-width: 3em; }
+  th { font-weight: 600; }
+  td:focus { outline: 2px solid Highlight; }
+  .conflict { color: #c33; }
+</style>
+</head>
+<body>
+<header>
+  <span id="status">Loading…</span>
+  <button id="save" type="button" disabled>Save</button>
+  <button id="reload" type="button">Reload</button>
+</header>
+<table id="table"></table>
+<script>
+// Promi file viewer bridge v1: the host sends promi:file; the viewer asks to save or reload.
+// This page has no network access and never sees Promi's credentials; the host does the I/O.
+const table = document.getElementById("table");
+const status = document.getElementById("status");
+const save = document.getElementById("save");
+let file;
+let dirty = false;
+let nextRequest = 1;
+
+function parse(text) {
+  const rows = [];
+  let row = [], cell = "", quoted = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i += 1; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"') quoted = true;
+    else if (c === ",") { row.push(cell); cell = ""; }
+    else if (c === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; }
+    else cell += c;
+  }
+  if (cell !== "" || row.length > 0) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+function serialize(rows) {
+  const quote = (value) => /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+  return rows.map((row) => row.map(quote).join(",")).join("\n") + "\n";
+}
+
+function render(rows) {
+  table.replaceChildren(...rows.map((row, index) => {
+    const tr = document.createElement("tr");
+    for (const value of row) {
+      const cell = document.createElement(index === 0 ? "th" : "td");
+      cell.textContent = value;
+      cell.contentEditable = "plaintext-only";
+      cell.addEventListener("input", () => { dirty = true; save.disabled = false; status.textContent = `${file.name} — edited`; });
+      tr.append(cell);
+    }
+    return tr;
+  }));
+}
+
+function current() {
+  return [...table.rows].map((tr) => [...tr.cells].map((cell) => cell.textContent ?? ""));
+}
+
+function send(message) {
+  window.parent.postMessage({ ...message, requestId: nextRequest++ }, "*");
+}
+
+window.addEventListener("message", (event) => {
+  if (event.source !== window.parent) return;
+  const message = event.data;
+  if (message?.type === "promi:file") {
+    if (dirty && file && message.file.revision !== file.revision) {
+      // Someone else changed the file. Keep the edits on screen; saving now would be refused.
+      status.className = "conflict";
+      status.textContent = `${file.name} changed elsewhere. Reload to see it (your edits are discarded).`;
+      file = { ...file, staleRevision: message.file.revision };
+      return;
+    }
+    file = message.file;
+    dirty = false;
+    save.disabled = true;
+    status.className = "";
+    status.textContent = message.file.writable ? file.name : `${file.name} (read only here)`;
+    render(parse(file.content));
+  } else if (message?.type === "promi:saved") {
+    file = message.file;
+    dirty = false;
+    save.disabled = true;
+    status.className = "";
+    status.textContent = `${file.name} — saved`;
+  } else if (message?.type === "promi:error") {
+    status.className = "conflict";
+    status.textContent = message.code === "conflict"
+      ? `${file.name} changed elsewhere, so it was not saved. Reload to see it (your edits are discarded).`
+      : `Not saved: ${message.message}`;
+  }
+});
+
+save.addEventListener("click", () => {
+  if (!file || !file.writable) return;
+  send({ type: "promi:save", content: serialize(current()), revision: file.revision });
+});
+document.getElementById("reload").addEventListener("click", () => { dirty = false; send({ type: "promi:reload" }); });
+send({ type: "promi:ready" });
+</script>
+</body>
+</html>

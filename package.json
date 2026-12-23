@@ -1,0 +1,41 @@
+{
+  "name": "promi-desktop",
+  "version": "1.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Aryan Mann",
+  "type": "module",
+  "packageManager": "pnpm@12.17.0",
+  "engines": {
+    "node": ">=22.19.0"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @promi/desktop dev",
+    "dev:tailscale": "pnpm --filter @promi/desktop dev:tailscale",
+    "dev:electron": "pnpm --filter @promi/desktop dev:electron",
+    "start": "pnpm --filter @promi/desktop start",
+    "start:tailscale": "pnpm --filter @promi/desktop start:tailscale",
+    "start:fresh": "pnpm --filter @promi/desktop start:fresh",
+    "start:tailscale:fresh": "pnpm --filter @promi/desktop start:tailscale:fresh",
+    "start:electron": "pnpm --filter @promi/desktop start:electron",
+    "package": "pnpm --filter @promi/core build && pnpm --filter @promi/desktop build:browser && node scripts/package-cli.mjs",
+    "package:test": "node scripts/test-package.mjs",
+    "release": "node scripts/release.mjs",
+    "dev:reset": "pnpm --filter @promi/desktop dev:reset",
+    "build": "pnpm --filter @promi/core build && pnpm --filter @promi/desktop build:electron",
+    "check:pi": "node scripts/pi-version-policy.mjs",
+    "typecheck": "pnpm check:pi && pnpm -r typecheck",
+    "test": "node scripts/test-cycle.mjs",
+    "test:full": "pnpm test:unit && vitest --run --config vitest.e2e.config.ts",
+    "test:unit": "pnpm check:pi && pnpm --filter @promi/core build && vitest --run",
+    "test:e2e:core": "pnpm --filter @promi/core build && vitest --run --config vitest.e2e.config.ts",
+    "test:watch": "vitest",
+    "package:mac": "pnpm --filter @promi/desktop package:mac"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "typescript": "7.0.2",
+    "vitest": "5.0.5",
+    "happy-dom": "21.0.4"
+  }
+}

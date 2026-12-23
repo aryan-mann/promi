@@ -1,0 +1,24 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "csv-table",
+  "version": "1.0.0",
+  "description": "Opens .csv files as an editable table in the canvas.",
+  "license": "MIT",
+  "extensions": {
+    "com.promi": {
+      "displayName": "CSV table",
+      "category": "Work",
+      "contributions": [
+        {
+          "id": "csv-table-viewer",
+          "kind": "fileViewer",
+          "title": "Table",
+          "fileSuffixes": [
+            ".csv"
+          ],
+          "entry": "./com.promi/ui/table.html"
+        }
+      ]
+    }
+  }
+}

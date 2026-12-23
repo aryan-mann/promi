@@ -1,0 +1,28 @@
+diff --git a/dist/cjs/data-editor/data-editor.js b/dist/cjs/data-editor/data-editor.js
+index 081f3b38d82107204ac3f3620d6724ffad01b43f..5a6a21b4faef074433f592c0d2ee39b3b801cf0c 100644
+--- a/dist/cjs/data-editor/data-editor.js
++++ b/dist/cjs/data-editor/data-editor.js
+@@ -55,7 +55,8 @@ const color_parser_js_1 = require("../internal/data-grid/color-parser.js");
+ const math_js_1 = require("../common/math.js");
+ const event_args_js_1 = require("../internal/data-grid/event-args.js");
+ const data_editor_keybindings_js_1 = require("./data-editor-keybindings.js");
+-const DataGridOverlayEditor = React.lazy(async () => await import("../internal/data-grid-overlay-editor/data-grid-overlay-editor.js"));
++// Promi: load the overlay editor eagerly so the keystroke that opens it is not lost.
++const DataGridOverlayEditor = require("../internal/data-grid-overlay-editor/data-grid-overlay-editor.js").default;
+ // There must be a better way
+ let idCounter = 0;
+ function getSpanStops(cells) {
+diff --git a/dist/esm/data-editor/data-editor.js b/dist/esm/data-editor/data-editor.js
+index ec05aa9866c70032fc5509ff557cb8c542e384ed..0e852f7d1643a251f9c007c79b9e5196d3bc0771 100644
+--- a/dist/esm/data-editor/data-editor.js
++++ b/dist/esm/data-editor/data-editor.js
+@@ -26,7 +26,8 @@ import { withAlpha } from "../internal/data-grid/color-parser.js";
+ import { combineRects, getClosestRect, pointInRect } from "../common/math.js";
+ import { groupHeaderKind, outOfBoundsKind, headerKind, mouseEventArgsAreEqual, } from "../internal/data-grid/event-args.js";
+ import { useKeybindingsWithDefaults } from "./data-editor-keybindings.js";
+-const DataGridOverlayEditor = React.lazy(async () => await import("../internal/data-grid-overlay-editor/data-grid-overlay-editor.js"));
++// Promi: load the overlay editor eagerly so the keystroke that opens it is not lost.
++import DataGridOverlayEditor from "../internal/data-grid-overlay-editor/data-grid-overlay-editor.js";
+ // There must be a better way
+ let idCounter = 0;
+ function getSpanStops(cells) {

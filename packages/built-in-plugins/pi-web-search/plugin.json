@@ -1,0 +1,76 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "pi-web-search",
+  "description": "Lets chats search the web (web_search), read public pages as Markdown (read_url) and, on Gemini or Ollama Cloud models, ask about specific pages (url_context). Searches are an extra model request; page reading goes through a free service you choose.",
+  "extensions": {
+    "com.promi": {
+      "displayName": "Web search",
+      "category": "Optional features",
+      "defaultEnabled": false,
+      "native": {
+        "contract": 1,
+        "entry": "./com.promi/tools/main.mjs"
+      },
+      "tools": {
+        "pinned": [
+          "web_search",
+          "url_context",
+          "read_url"
+        ]
+      },
+      "configuration": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "model": {
+              "type": "string",
+              "title": "Dedicated search model",
+              "description": "Optional provider/model to run searches with. Empty uses each chat's own model. url_context always uses the chat's model.",
+              "format": "model-ref",
+              "default": ""
+            },
+            "readUrl": {
+              "type": "string",
+              "title": "Page reading",
+              "description": "Which service read_url sends a page's address to, to get it back as Markdown. Jina Reader opens pages in a browser, so it handles pages built by JavaScript; Defuddle and markdown.new are lighter. Off removes the tool. Reload applies a change.",
+              "enum": [
+                "jina",
+                "defuddle",
+                "markdown-new",
+                "off"
+              ],
+              "enumOptions": {
+                "jina": {
+                  "label": "Jina Reader"
+                },
+                "defuddle": {
+                  "label": "Defuddle"
+                },
+                "markdown-new": {
+                  "label": "markdown.new"
+                },
+                "off": {
+                  "label": "Off"
+                }
+              },
+              "default": "jina"
+            },
+            "apiKey": {
+              "type": "string",
+              "title": "Jina API key",
+              "description": "Optional. A free key from jina.ai, saved in the Vault, lets Jina Reader read sites it blocks for keyless use and raises its rate limit. Only Jina Reader uses it. Reload applies a change.",
+              "format": "secret-ref",
+              "credentialEndpoint": "https://r.jina.ai/",
+              "keyHints": [
+                "jina.api_key",
+                "JINA_API_KEY"
+              ],
+              "default": ""
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

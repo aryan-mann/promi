@@ -1,0 +1,81 @@
+:root {
+  --ask-promi-entry-height: 56px;
+  --ask-promi-entry-radius: 12px;
+  --ask-promi-entry-idle: var(--border-strong);
+  --ask-promi-entry-working: var(--thread-running);
+  --ask-promi-entry-attention: var(--danger-text);
+  --ask-promi-unread-text: var(--bg);
+}
+:root[data-theme="light"] {
+  --ask-promi-entry-idle: var(--border-soft);
+  --ask-promi-entry-attention: var(--accent);
+  --ask-promi-unread-text: var(--accent-contrast);
+}
+.ask-promi {
+  display: flex;
+  width: 100%;
+  min-height: var(--ask-promi-entry-height);
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding: 1px 8px 1px 16px;
+  border: 1px solid var(--ask-promi-entry-idle);
+  border-radius: var(--ask-promi-entry-radius);
+  background: var(--bg-raised);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.ask-promi:hover:not(:disabled) { background: var(--surface-hover); }
+.ask-promi[aria-current="page"] { background: var(--surface-selected); }
+.ask-promi[data-status="working"] { border-color: var(--ask-promi-entry-working); }
+.ask-promi[data-status="attention"] { border-color: var(--ask-promi-entry-attention); }
+.ask-promi:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ask-promi:disabled { opacity: 0.45; cursor: default; }
+.ask-promi-label {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ask-promi .promi-mascot { width: 48px; height: 52px; flex: none; object-fit: contain; }
+.promi-picture { display: contents; }
+/* Unread replies: a count beside the label, or a dot for an unread mark. */
+.ask-promi-unread {
+  display: inline-flex;
+  min-width: 20px;
+  height: 20px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--ask-promi-entry-attention);
+  color: var(--ask-promi-unread-text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.ask-promi-unread[data-kind="dot"] { min-width: 8px; width: 8px; height: 8px; padding: 0; }
+/* The way back to waiting Ask Promi replies from any other chat. */
+.ask-promi-unread-pill-count {
+  display: inline-flex;
+  flex: none;
+  min-width: 14px;
+  height: 14px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--ask-promi-entry-attention);
+  color: var(--ask-promi-unread-text);
+  font-size: 10px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}

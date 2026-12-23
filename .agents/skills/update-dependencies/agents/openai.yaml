@@ -1,0 +1,4 @@
+interface:
+  display_name: "Update Dependencies"
+  short_description: "Check upstream features before bumping dependencies"
+  default_prompt: "Use $update-dependencies to check the proposed dependency updates against Promi’s pre-update checklist."

@@ -1,0 +1,443 @@
+diff --git a/README.md b/README.md
+index 7728ba6..e964ae4 100644
+--- a/README.md
++++ b/README.md
+@@ -372,6 +372,12 @@ Static built-in providers are no-ops for `refresh()`. Radius is both static and
+ 
+ Every provider owns its auth: how API keys resolve (stored credentials, environment variables, ambient sources like AWS profiles or gcloud ADC) and, where supported, OAuth login/refresh flows.
+ 
++### Maintained host-transport adapter branch
++
++`ProviderRequestOptions.authentication` can carry `{ mode: "host-transport", fetch }` for the audited raw-HTTP Mistral chat and TypeSafe System One implementations, and for the maintained native HTTP/SSE OpenAI, Anthropic and OpenRouter adapter slice. The common-vendor branches require the matching maintained OpenAI/Anthropic SDK patches; they retain native request/response parsers without supplying a fake API key. Selected branches bypass legacy credential preparation, reject conflicting authentication/transport overrides, and preserve the selection through simple options. This is **not** blanket support for every provider, API, subclass or transport: unaudited modes, including WebSockets, fail closed.
++
++This is a low-level adapter seam, **not** a general `createModels()` authentication policy or a native-registration identity assertion. Embeddings should use the maintained coding-agent `hostModelPolicy` boundary for provenance, legacy-auth bypass, operation/retry fencing, metadata-only auth reads and child inheritance. That boundary consumes supported `auto`/`sse` preferences before audited native HTTP/SSE dispatch; it does not authorize a WebSocket fallback. The host fetch must own exact-URL authorization, credential injection, cancellation/body lifetime and response/error sanitation. Ordinary unselected provider credentials and OAuth remain unchanged.
++
+ ### How Auth Resolves
+ 
+ When you call `models.stream()`, the collection resolves auth through the owning provider and merges it into the request. Explicit per-request values always win:
+diff --git a/dist/api/anthropic-messages.js b/dist/api/anthropic-messages.js
+index 841da89..0b60e55 100644
+--- a/dist/api/anthropic-messages.js
++++ b/dist/api/anthropic-messages.js
+@@ -396,6 +396,7 @@ export const stream = (model, context, options) => {
+             timestamp: Date.now(),
+         };
+         try {
++            const hostFetch = commonHostFetch(model, options);
+             let client;
+             let isOAuth;
+             let usageModel = model;
+@@ -406,8 +407,8 @@ export const stream = (model, context, options) => {
+             }
+             else {
+                 const apiKey = options?.apiKey;
+-                const federation = getAnthropicFederation(model, apiKey, options?.headers, options?.env);
+-                if (!federation)
++                const federation = hostFetch ? undefined : getAnthropicFederation(model, apiKey, options?.headers, options?.env);
++                if (!hostFetch && !federation)
+                     assertRequestAuth(model.provider, apiKey, options?.headers);
+                 let copilotDynamicHeaders;
+                 if (model.provider === "github-copilot") {
+@@ -419,7 +420,7 @@ export const stream = (model, context, options) => {
+                 }
+                 const cacheRetention = resolveCacheRetention(options?.cacheRetention, options?.env);
+                 const cacheSessionId = cacheRetention === "none" ? undefined : options?.sessionId;
+-                const created = createClient(model, apiKey, options?.headers, options?.fetch, copilotDynamicHeaders, cacheSessionId, federation, options?.identity);
++                const created = createClient(model, apiKey, options?.headers, options?.fetch, copilotDynamicHeaders, cacheSessionId, federation, options?.identity, hostFetch);
+                 client = created.client;
+                 isOAuth = created.isOAuthToken;
+             }
+@@ -743,7 +744,7 @@ function mapThinkingLevelToEffort(model, level) {
+     }
+ }
+ export const streamSimple = (model, context, options) => {
+-    if (!getAnthropicFederation(model, options?.apiKey, options?.headers, options?.env)) {
++    if (!commonHostFetch(model, options) && !getAnthropicFederation(model, options?.apiKey, options?.headers, options?.env)) {
+         assertRequestAuth(model.provider, options?.apiKey, options?.headers);
+     }
+     const base = {
+@@ -780,7 +781,18 @@ export const streamSimple = (model, context, options) => {
+ function isOAuthToken(apiKey) {
+     return apiKey.includes("sk-ant-oat");
+ }
+-function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sessionId, federation, identity) {
++function commonHostFetch(model, options) {
++    if (options?.authentication === undefined) return undefined;
++    const auth = options.authentication;
++    if (auth?.mode !== "host-transport" || typeof auth.fetch !== "function" ||
++        !["anthropic", "openrouter"].includes(model.provider) || model.api !== "anthropic-messages") throw new Error("Unsupported host transport authentication");
++    for (const key of ["apiKey", "fetch", "env", "client", "transport", "baseUrl", "authToken", "dispatcher", "httpAgent"]) {
++        if (options[key] !== undefined) throw new Error("Conflicting host transport options");
++    }
++    if (Object.keys(model.headers ?? {}).length || Object.keys(options.headers ?? {}).length) throw new Error("Conflicting host transport headers");
++    return auth.fetch;
++}
++function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sessionId, federation, identity, hostFetch) {
+     // Copilot: Bearer auth.
+     if (model.provider === "github-copilot") {
+         const client = new PiAnthropic({
+@@ -840,11 +852,9 @@ function createClient(model, apiKey, optionsHeaders, fetch, dynamicHeaders, sess
+         return { client: federationClient.client.withOptions({ defaultHeaders }), isOAuthToken: false };
+     }
+     const client = new PiAnthropic({
+-        apiKey: apiKey ?? null,
+-        authToken: null,
++        ...(hostFetch ? { authentication: { mode: "host-transport", fetch: hostFetch } } : { apiKey: apiKey ?? null, authToken: null, fetch }),
+         baseURL: model.baseUrl,
+         dangerouslyAllowBrowser: true,
+-        fetch,
+         defaultHeaders,
+     });
+     return { client, isOAuthToken: false };
+diff --git a/dist/api/classifier-shared.js b/dist/api/classifier-shared.js
+index 1d7915a..3078a1e 100644
+--- a/dist/api/classifier-shared.js
++++ b/dist/api/classifier-shared.js
+@@ -2,6 +2,7 @@ import { calculateCost } from "../models.js";
+ import { headersToRecord, providerHeadersToRecord } from "../utils/headers.js";
+ import { getIdentityHeaders } from "../utils/identity.js";
+ import { retryProviderRequest } from "../utils/provider-retry.js";
++import { hostTransportFetch } from "./host-transport.js";
+ function httpError(label, response, body) {
+     const error = new Error(`${label} returned ${response.status}`);
+     error.status = response.status;
+@@ -27,7 +28,7 @@ export function requiredNumber(label, value, field) {
+     return value;
+ }
+ function requestHeaders(model, apiKey, optionsHeaders, identity) {
+-    return (providerHeadersToRecord(getIdentityHeaders(model, identity), { authorization: `Bearer ${apiKey}`, "content-type": "application/json" }, model.headers, optionsHeaders) ?? {});
++    return (providerHeadersToRecord(getIdentityHeaders(model, identity), { ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}), "content-type": "application/json" }, model.headers, optionsHeaders) ?? {});
+ }
+ /**
+  * Posts one JSON classifier request with bearer auth, `onPayload`/`onResponse` hooks, a fresh
+@@ -35,14 +36,15 @@ function requestHeaders(model, apiKey, optionsHeaders, identity) {
+  * `noRetryStatuses` lists HTTP statuses that fail at once although they are normally retried.
+  */
+ export async function postClassifierRequest(label, url, model, body, options, noRetryStatuses) {
+-    if (!options?.apiKey)
++    const hostFetch = hostTransportFetch(model, options);
++    if (!options?.apiKey && !hostFetch)
+         throw new Error(`No API key for provider: ${model.provider}`);
+-    const apiKey = options.apiKey;
++    const apiKey = options?.apiKey;
+     let payload = body;
+     const transformed = await options.onPayload?.(payload, model);
+     if (transformed !== undefined)
+         payload = transformed;
+-    const requestFetch = options.fetch ?? globalThis.fetch;
++    const requestFetch = hostFetch ?? options.fetch ?? globalThis.fetch;
+     const { response, json } = await retryProviderRequest(async () => {
+         const timeoutSignal = options.timeoutMs !== undefined ? AbortSignal.timeout(options.timeoutMs) : undefined;
+         const signal = options.signal && timeoutSignal
+diff --git a/stage/dist/api/host-transport.d.ts b/dist/api/host-transport.d.ts
+new file mode 100644
+index 0000000..d47cf04
+--- /dev/null
++++ b/dist/api/host-transport.d.ts
+@@ -0,0 +1,3 @@
++import type { AnyModel, FetchFunction, ProviderRequestOptions } from "../types.ts";
++/** Internal raw-HTTP adapter validation. Not a registration-provenance assertion. */
++export declare function hostTransportFetch<TModel extends AnyModel>(model: TModel, options?: ProviderRequestOptions<TModel>): FetchFunction | undefined;
+diff --git a/stage/dist/api/host-transport.js b/dist/api/host-transport.js
+new file mode 100644
+index 0000000..014f4c3
+--- /dev/null
++++ b/dist/api/host-transport.js
+@@ -0,0 +1,19 @@
++/** Validate the genuine keyless branch before any adapter auth/header preparation. */
++export function hostTransportFetch(model, options) {
++    if (options?.authentication === undefined) return undefined;
++    const auth = options.authentication;
++    const mistral = model.provider === "mistral" && model.api === "mistral-conversations";
++    const typesafe = model.provider === "typesafe" && model.api === "typesafe-system-one";
++    if (auth?.mode !== "host-transport" || typeof auth.fetch !== "function" || (!mistral && !typesafe)) {
++        throw new Error("Unsupported host transport authentication");
++    }
++    for (const key of ["apiKey", "fetch", "env", "client", "transport", "baseUrl", "authToken", "dispatcher", "httpAgent"]) {
++        if (options[key] !== undefined) throw new Error("Conflicting host transport options");
++    }
++    if (model.headers && Object.keys(model.headers).length) throw new Error("Conflicting host transport model headers");
++    // System One adds only this non-auth opt-in after the runtime has checked caller headers.
++    for (const name of Object.keys(options.headers ?? {})) {
++        if (!typesafe || name.toLowerCase() !== "typesafe-danger-zone-images") throw new Error("Conflicting host transport headers");
++    }
++    return auth.fetch;
++}
+diff --git a/dist/api/mistral-conversations.js b/dist/api/mistral-conversations.js
+index 193e8e4..61a66dd 100644
+--- a/dist/api/mistral-conversations.js
++++ b/dist/api/mistral-conversations.js
+@@ -10,6 +10,7 @@ import { getSystemMessageText, renderSystemMessageUpdate } from "../utils/text.j
+ import { getCurrentTools, resolveTranscript } from "../utils/transcript.js";
+ import { getJsonSchemaToolParameters, resolveJsonSchemaStrictSampling } from "./constrained-sampling.js";
+ import { buildBaseOptions } from "./simple-options.js";
++import { hostTransportFetch } from "./host-transport.js";
+ import { transformMessages } from "./transform-messages.js";
+ const MISTRAL_TOOL_CALL_ID_LENGTH = 9;
+ const MAX_MISTRAL_ERROR_BODY_CHARS = 4000;
+@@ -22,8 +23,9 @@ export const stream = (model, context, options) => {
+     (async () => {
+         const output = createOutput(model);
+         try {
++            const hostFetch = hostTransportFetch(model, options);
+             const apiKey = options?.apiKey;
+-            if (!apiKey) {
++            if (!apiKey && !hostFetch) {
+                 throw new Error(`No API key for provider: ${model.provider}`);
+             }
+             const normalizeMistralToolCallId = createMistralToolCallIdNormalizer();
+@@ -65,8 +67,9 @@ export const stream = (model, context, options) => {
+  * Maps provider-agnostic `SimpleStreamOptions` to Mistral options.
+  */
+ export const streamSimple = (model, context, options) => {
++    const hostFetch = hostTransportFetch(model, options);
+     const apiKey = options?.apiKey;
+-    if (!apiKey) {
++    if (!apiKey && !hostFetch) {
+         throw new Error(`No API key for provider: ${model.provider}`);
+     }
+     const base = {
+@@ -177,7 +180,7 @@ async function requestMistralStream(model, payload, apiKey, options) {
+     const combinedSignal = combineAbortSignals([options?.signal, headerTimeoutSignal]);
+     let response;
+     try {
+-        response = await (options?.fetch ?? globalThis.fetch)(url, {
++        response = await (hostTransportFetch(model, options) ?? options?.fetch ?? globalThis.fetch)(url, {
+             method: "POST",
+             headers,
+             body: JSON.stringify(toMistralWirePayload(payload)),
+@@ -217,7 +220,7 @@ function buildMistralHeaders(model, apiKey, options) {
+     const headers = new Headers({
+         ...getIdentityHeaders(model, options?.identity),
+         accept: "text/event-stream",
+-        authorization: `Bearer ${apiKey}`,
++        ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+         "content-type": "application/json",
+     });
+     applyMistralHeaderOverrides(headers, model.headers);
+diff --git a/dist/api/openai-completions.js b/dist/api/openai-completions.js
+index 793ed0a..c3baedb 100644
+--- a/dist/api/openai-completions.js
++++ b/dist/api/openai-completions.js
+@@ -178,12 +178,13 @@ export const stream = (model, context, options) => {
+             }
+         };
+         try {
+-            const apiKey = getClientApiKey(model.provider, options?.apiKey, options?.headers);
++            const hostFetch = commonHostFetch(model, options);
++            const apiKey = hostFetch ? undefined : getClientApiKey(model.provider, options?.apiKey, options?.headers);
+             const compat = getCompat(model);
+             const grammarToolInputProperties = createGrammarToolInputProperties(getDeclaredTools(normalizedContext.messages), compat.supportsOpenAIGrammarTools);
+             const cacheRetention = resolveCacheRetention(options?.cacheRetention, options?.env);
+             const cacheSessionId = cacheRetention === "none" ? undefined : options?.sessionId;
+-            const client = createClient(model, normalizedContext, apiKey, options?.headers, options?.identity, options?.fetch, cacheSessionId, compat);
++            const client = createClient(model, normalizedContext, apiKey, options?.headers, options?.identity, options?.fetch, cacheSessionId, compat, hostFetch);
+             let params = buildParams(model, normalizedContext, options, compat, cacheRetention, grammarToolInputProperties);
+             const nextParams = await options?.onPayload?.(params, model);
+             if (nextParams !== undefined) {
+@@ -518,7 +519,7 @@ export const stream = (model, context, options) => {
+     return stream;
+ };
+ export const streamSimple = (model, context, options) => {
+-    getClientApiKey(model.provider, options?.apiKey, options?.headers);
++    if (!commonHostFetch(model, options)) getClientApiKey(model.provider, options?.apiKey, options?.headers);
+     const base = {
+         ...buildBaseOptions(model, context, options, options?.apiKey),
+         toolChoice: options?.toolChoice,
+@@ -531,7 +532,18 @@ export const streamSimple = (model, context, options) => {
+         thinkingBudgets: options?.thinkingBudgets,
+     });
+ };
+-function createClient(model, context, apiKey, optionsHeaders, identity, fetch, sessionId, compat = getCompat(model)) {
++function commonHostFetch(model, options) {
++    if (options?.authentication === undefined) return undefined;
++    const auth = options.authentication;
++    if (auth?.mode !== "host-transport" || typeof auth.fetch !== "function" ||
++        !["openai", "openrouter"].includes(model.provider) || model.api !== "openai-completions") throw new Error("Unsupported host transport authentication");
++    for (const key of ["apiKey", "fetch", "env", "client", "transport", "baseUrl", "authToken", "dispatcher", "httpAgent"]) {
++        if (options[key] !== undefined) throw new Error("Conflicting host transport options");
++    }
++    if (Object.keys(model.headers ?? {}).length || Object.keys(options.headers ?? {}).length) throw new Error("Conflicting host transport headers");
++    return auth.fetch;
++}
++function createClient(model, context, apiKey, optionsHeaders, identity, fetch, sessionId, compat = getCompat(model), hostFetch) {
+     const headers = { ...getIdentityHeaders(model, identity), ...model.headers };
+     if (model.provider === "github-copilot") {
+         const hasImages = hasCopilotVisionInput(context.messages);
+@@ -558,10 +570,9 @@ function createClient(model, context, apiKey, optionsHeaders, identity, fetch, s
+         Object.assign(headers, optionsHeaders);
+     }
+     return new OpenAI({
+-        apiKey,
++        ...(hostFetch ? { authentication: { mode: "host-transport", fetch: hostFetch } } : { apiKey, fetch }),
+         baseURL: model.baseUrl,
+         dangerouslyAllowBrowser: true,
+-        fetch,
+         defaultHeaders: headers,
+     });
+ }
+diff --git a/dist/api/openai-responses.js b/dist/api/openai-responses.js
+index b418bfb..9e84abb 100644
+--- a/dist/api/openai-responses.js
++++ b/dist/api/openai-responses.js
+@@ -131,11 +131,12 @@ export const stream = (model, context, options) => {
+         };
+         try {
+             // Create OpenAI client
+-            const apiKey = getClientApiKey(model.provider, options?.apiKey, options?.headers);
++            const hostFetch = commonHostFetch(model, options);
++            const apiKey = hostFetch ? undefined : getClientApiKey(model.provider, options?.apiKey, options?.headers);
+             const cacheRetention = resolveCacheRetention(options?.cacheRetention, options?.env);
+             const cacheSessionId = cacheRetention === "none" ? undefined : options?.sessionId;
+             const grammarToolInputProperties = createGrammarToolInputProperties(getDeclaredTools(normalizedContext.messages), compat.supportsOpenAIGrammarTools);
+-            const client = createClient(model, normalizedContext, apiKey, options?.headers, options?.identity, options?.fetch, cacheSessionId);
++            const client = createClient(model, normalizedContext, apiKey, options?.headers, options?.identity, options?.fetch, cacheSessionId, hostFetch);
+             let params = buildParams(model, normalizedContext, options, compat, grammarToolInputProperties, configurationUpdateEffort);
+             const nextParams = await options?.onPayload?.(params, model);
+             if (nextParams !== undefined) {
+@@ -198,7 +199,7 @@ export const stream = (model, context, options) => {
+     return stream;
+ };
+ export const streamSimple = (model, context, options) => {
+-    getClientApiKey(model.provider, options?.apiKey, options?.headers);
++    if (!commonHostFetch(model, options)) getClientApiKey(model.provider, options?.apiKey, options?.headers);
+     const base = {
+         ...buildBaseOptions(model, context, options, options?.apiKey),
+         toolChoice: options?.toolChoice,
+@@ -210,7 +211,17 @@ export const streamSimple = (model, context, options) => {
+         reasoningEffort,
+     });
+ };
+-function createClient(model, context, apiKey, optionsHeaders, identity, fetch, sessionId) {
++function commonHostFetch(model, options) {
++    if (options?.authentication === undefined) return undefined;
++    const auth = options.authentication;
++    if (auth?.mode !== "host-transport" || typeof auth.fetch !== "function" || model.provider !== "openai" || model.api !== "openai-responses") throw new Error("Unsupported host transport authentication");
++    for (const key of ["apiKey", "fetch", "env", "client", "transport", "baseUrl", "authToken", "dispatcher", "httpAgent"]) {
++        if (options[key] !== undefined) throw new Error("Conflicting host transport options");
++    }
++    if (Object.keys(model.headers ?? {}).length || Object.keys(options.headers ?? {}).length) throw new Error("Conflicting host transport headers");
++    return auth.fetch;
++}
++function createClient(model, context, apiKey, optionsHeaders, identity, fetch, sessionId, hostFetch) {
+     const compat = getCompat(model);
+     const headers = { ...getIdentityHeaders(model, identity), ...model.headers };
+     if (model.provider === "github-copilot") {
+@@ -237,10 +248,9 @@ function createClient(model, context, apiKey, optionsHeaders, identity, fetch, s
+         Object.assign(headers, optionsHeaders);
+     }
+     return new OpenAI({
+-        apiKey,
++        ...(hostFetch ? { authentication: { mode: "host-transport", fetch: hostFetch } } : { apiKey, fetch }),
+         baseURL: model.baseUrl,
+         dangerouslyAllowBrowser: true,
+-        fetch,
+         defaultHeaders: headers,
+     });
+ }
+diff --git a/dist/api/simple-options.js b/dist/api/simple-options.js
+index ed753df..96de8e1 100644
+--- a/dist/api/simple-options.js
++++ b/dist/api/simple-options.js
+@@ -24,6 +24,7 @@ export function buildBaseOptions(model, context, options, apiKey) {
+         signal: options?.signal,
+         telemetry: options?.telemetry,
+         apiKey: apiKey || options?.apiKey,
++        authentication: options?.authentication,
+         fetch: options?.fetch,
+         transport: options?.transport,
+         cacheRetention: options?.cacheRetention,
+diff --git a/dist/auth/oauth/anthropic.js b/dist/auth/oauth/anthropic.js
+index 0823512..107337a 100644
+--- a/dist/auth/oauth/anthropic.js
++++ b/dist/auth/oauth/anthropic.js
+@@ -50,21 +50,11 @@ function parseAuthorizationInput(input) {
+ }
+ function formatErrorDetails(error) {
+     if (error instanceof Error) {
+-        const details = [`${error.name}: ${error.message}`];
+-        const errorWithCode = error;
+-        if (errorWithCode.code)
+-            details.push(`code=${errorWithCode.code}`);
+-        if (typeof errorWithCode.errno !== "undefined")
+-            details.push(`errno=${String(errorWithCode.errno)}`);
+-        if (typeof error.cause !== "undefined") {
+-            details.push(`cause=${formatErrorDetails(error.cause)}`);
+-        }
+-        if (error.stack) {
+-            details.push(`stack=${error.stack}`);
+-        }
+-        return details.join("; ");
++        // OAuth failures may embed callback codes or token responses in message,
++        // cause and stack. Never forward those through model-visible failures.
++        return "OAuth request failed";
+     }
+-    return String(error);
++    return "OAuth request failed";
+ }
+ async function postJson(url, body, signal) {
+     const response = await fetch(url, {
+@@ -78,7 +68,7 @@ async function postJson(url, body, signal) {
+     });
+     const responseBody = await response.text();
+     if (!response.ok) {
+-        throw new Error(`HTTP request failed. status=${response.status}; url=${url}; body=${responseBody}`);
++        throw new Error(`OAuth HTTP request failed. status=${response.status}`);
+     }
+     return responseBody;
+ }
+@@ -102,7 +92,7 @@ async function exchangeAuthorizationCode(code, state, verifier, redirectUri, sig
+         tokenData = JSON.parse(responseBody);
+     }
+     catch (error) {
+-        throw new Error(`Token exchange returned invalid JSON. url=${TOKEN_URL}; body=${responseBody}; details=${formatErrorDetails(error)}`);
++        throw new Error("Anthropic token exchange returned invalid JSON");
+     }
+     return {
+         type: "oauth",
+@@ -220,7 +210,7 @@ async function refreshAnthropicToken(refreshToken, signal) {
+         data = JSON.parse(responseBody);
+     }
+     catch (error) {
+-        throw new Error(`Anthropic token refresh returned invalid JSON. url=${TOKEN_URL}; body=${responseBody}; details=${formatErrorDetails(error)}`);
++        throw new Error("Anthropic token refresh returned invalid JSON");
+     }
+     return {
+         type: "oauth",
+diff --git a/dist/auth/types.d.ts b/dist/auth/types.d.ts
+index 35dd81a..b445826 100644
+--- a/dist/auth/types.d.ts
++++ b/dist/auth/types.d.ts
+@@ -4,6 +4,8 @@ import type { ProviderEnv, ProviderHeaders } from "../types.ts";
+  * `apiKey`, `headers`, or `baseUrl`, it is provider config, not auth.
+  */
+ export interface ModelAuth {
++    /** Metadata only. The host transport is deliberately not exported through auth getters. */
++    mode?: "host-transport";
+     apiKey?: string;
+     headers?: ProviderHeaders;
+     baseUrl?: string;
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+index e92eefd..0244dab 100644
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -44,12 +44,19 @@ export interface ProviderResponse {
+     status: number;
+     headers: Record<string, string>;
+ }
++/** Keyless authenticated HTTP owned by a trusted embedding host. Only audited adapters accept this mode. */
++export interface HostTransportAuthentication {
++    mode: "host-transport";
++    fetch: FetchFunction;
++}
+ /** Authentication, HTTP transport, and lifecycle callbacks shared by provider requests. */
+ export interface ProviderRequestOptions<TModel = Model<Api>> {
+     signal?: AbortSignal;
+     /** Explicit parent span for telemetry produced by this logical request. */
+     telemetry?: TelemetrySpan;
+     apiKey?: string;
++    /** Mutually exclusive with apiKey/fetch/env/headers/client overrides. Never supplies a surrogate key. */
++    authentication?: HostTransportAuthentication;
+     /**
+      * Optional fetch implementation for provider HTTP requests.
+      * Defaults to `globalThis.fetch`. Provider adapters that cannot inject a custom implementation may reject it.

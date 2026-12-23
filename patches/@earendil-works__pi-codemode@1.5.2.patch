@@ -1,0 +1,125 @@
+diff --git a/dist/runtime/execution.d.ts b/dist/runtime/execution.d.ts
+--- a/dist/runtime/execution.d.ts
++++ b/dist/runtime/execution.d.ts
+@@ -29,6 +29,8 @@
+  * sandbox only holds the tool table and defaults. `close()` aborts in-flight executions.
+  */
+ export declare class CodemodeSandboxBase {
++    /** True only when the native launcher supplies actual exit receipts. */
++    readonly joinable?: boolean;
+     private readonly toolsByName;
+     private readonly globalsByName;
+     private readonly timeoutMs;
+@@ -63,4 +65,3 @@
+     /** Aborts in-flight executions (they resolve with `kind: "aborted"`) and rejects new ones. */
+     close(): Promise<void>;
+ }
+-//# sourceMappingURL=execution.d.ts.map
+\ No newline at end of file
+diff --git a/dist/runtime/execution.js b/dist/runtime/execution.js
+--- a/dist/runtime/execution.js
++++ b/dist/runtime/execution.js
+@@ -118,6 +118,7 @@
+ class Execution {
+     promise;
+     resolveResult;
++    joined = Promise.resolve();
+     channel;
+     /** Replies produced before the launcher returned the channel. */
+     unsent = [];
+@@ -170,7 +171,13 @@
+             message: (message) => this.receive(message),
+             failure: (error) => this.finish(error),
+         };
+-        new Promise((resolve) => resolve(options.launch(data, events))).then((channel) => {
++        const launched = new Promise((resolve) => resolve(options.launch(data, events)));
++        // Include launch itself: cancellation can settle result while wasm is still loading.
++        this.joined = launched.then(async (channel) => {
++            await this.promise;
++            await channel.closed;
++        }, () => undefined);
++        launched.then((channel) => {
+             if (this.finished) {
+                 void channel.stop().catch(() => undefined);
+                 return;
+@@ -479,6 +486,7 @@
+         const result = execution.promise.finally(() => this.running.delete(execution));
+         return {
+             result,
++            joined: execution.joined,
+             deliver: (seq, now, id, outcome) => execution.deliver(seq, now, id, outcome),
+             get finished() {
+                 return execution.finished;
+@@ -491,4 +499,3 @@
+         await Promise.all([...this.running].map((execution) => execution.abort("Sandbox closed")));
+     }
+ }
+-//# sourceMappingURL=execution.js.map
+\ No newline at end of file
+diff --git a/dist/runtime/host.d.ts b/dist/runtime/host.d.ts
+--- a/dist/runtime/host.d.ts
++++ b/dist/runtime/host.d.ts
+@@ -8,6 +8,6 @@
+  * for other runtimes.
+  */
+ export declare class CodemodeSandbox extends CodemodeSandboxBase {
++    readonly joinable: true;
+     constructor(options?: CodemodeSandboxOptions);
+ }
+-//# sourceMappingURL=host.d.ts.map
+\ No newline at end of file
+diff --git a/dist/runtime/host.js b/dist/runtime/host.js
+--- a/dist/runtime/host.js
++++ b/dist/runtime/host.js
+@@ -61,14 +61,16 @@
+             // terminate() refs the worker internally; unref it after requesting termination.
+             worker.unref();
+         };
++        const closed = new Promise((resolve) => worker.once("exit", () => resolve()));
+         try {
+-            options.onWorkerStarted?.(new Promise((resolve) => worker.once("exit", () => resolve())));
++            options.onWorkerStarted?.(closed);
+         }
+         catch (error) {
+-            void stop();
++            await stop();
++            await closed;
+             throw error;
+         }
+-        return { post: (message) => worker.postMessage(message), stop };
++        return { post: (message) => worker.postMessage(message), stop, closed };
+     };
+ }
+ /**
+@@ -79,8 +81,8 @@
+  * for other runtimes.
+  */
+ export class CodemodeSandbox extends CodemodeSandboxBase {
++    joinable = true;
+     constructor(options = {}) {
+         super(options, workerLauncher(options));
+     }
+ }
+-//# sourceMappingURL=host.js.map
+\ No newline at end of file
+diff --git a/dist/types.d.ts b/dist/types.d.ts
+--- a/dist/types.d.ts
++++ b/dist/types.d.ts
+@@ -219,6 +219,8 @@
+ }
+ /** A running {@link CodemodeSandboxBase.start} execution. */
+ export interface CodemodeRun {
++    /** Waits for native launch AND actual worker exit on a joinable sandbox. Not a result receipt. */
++    readonly joined: Promise<void>;
+     readonly result: Promise<CodemodeResult>;
+     /**
+      * Whether the run has its outcome: the script ended, timed out, or failed, or the run was aborted. Set when that is
+@@ -242,5 +244,4 @@
+      * `store()` calls come back as `result.storeWrites`; persisting them is up to the caller.
+      */
+     store?: Readonly<Record<string, unknown>>;
+-}
+-//# sourceMappingURL=types.d.ts.map
+\ No newline at end of file
++}
+\ No newline at end of file

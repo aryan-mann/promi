@@ -1,0 +1,17 @@
+# Exact historical findings reviewed as synthetic redaction fixtures or noncredential UI identifiers.
+# No whole-file/rule exclusions. Never add a finding without contextual review; see CONTRIBUTING.md.
+015366fae3aa514fc5eaab8b465e1b9761397e56:apps/desktop/src/renderer/notification-collapse.ts:generic-api-key:2
+17428332d66c86f0a17c3d1f044d7a286a636acc:packages/core/test/bash-vibe-check.test.ts:aws-access-token:248
+17428332d66c86f0a17c3d1f044d7a286a636acc:packages/core/test/bash-vibe-check.test.ts:aws-access-token:254
+17428332d66c86f0a17c3d1f044d7a286a636acc:packages/core/test/bash-vibe-check.test.ts:curl-auth-header:244
+17428332d66c86f0a17c3d1f044d7a286a636acc:packages/core/test/bash-vibe-check.test.ts:curl-auth-header:245
+17428332d66c86f0a17c3d1f044d7a286a636acc:packages/core/test/bash-vibe-check.test.ts:generic-api-key:246
+9407a9ddd11ba59562cba24ff764c56eec911bca:apps/desktop/src/renderer/canvas/CanvasTabs.tsx:generic-api-key:186
+d15ca6c66723f1cae4c22907cccec3d184cb84ba:packages/core/test/security.test.ts:aws-access-token:247
+d15ca6c66723f1cae4c22907cccec3d184cb84ba:packages/core/test/security.test.ts:aws-access-token:254
+d15ca6c66723f1cae4c22907cccec3d184cb84ba:packages/core/test/security.test.ts:curl-auth-header:243
+d15ca6c66723f1cae4c22907cccec3d184cb84ba:packages/core/test/security.test.ts:curl-auth-header:244
+d15ca6c66723f1cae4c22907cccec3d184cb84ba:packages/core/test/security.test.ts:generic-api-key:245
+fb91823c854da9c35ec5fa24521f031daa875085:apps/desktop/src/renderer/notification-collapse.ts:generic-api-key:1
+# Reviewed fixed Groq model identifier adjacent to a synthetic fixture key, not a credential.
+d30427d807ca0aad9cfe57f266e286cdb1ff439f:packages/core/test/fixtures/dictation-fetch.mjs:generic-api-key:7

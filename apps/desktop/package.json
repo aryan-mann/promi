@@ -1,0 +1,156 @@
+{
+  "name": "@promi/desktop",
+  "productName": "Promi",
+  "version": "1.0.1",
+  "private": true,
+  "license": "Apache-2.0",
+  "author": "Aryan Mann",
+  "description": "Promi desktop chat app built on the Pi agent harness",
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "node scripts/dev-browser.mjs --open",
+    "dev:tailscale": "node scripts/dev-browser.mjs --tailscale",
+    "dev:electron": "node scripts/dev.mjs --hmr",
+    "start": "node scripts/dev-browser.mjs --production",
+    "start:tailscale": "node scripts/dev-browser.mjs --tailscale --production",
+    "start:fresh": "node scripts/dev-browser.mjs --production --rebuild",
+    "start:tailscale:fresh": "node scripts/dev-browser.mjs --tailscale --production --rebuild",
+    "start:electron": "pnpm --filter @promi/core build && pnpm run build:electron && node scripts/dev.mjs --production",
+    "dev:reset": "node scripts/reset-development-profile.mjs",
+    "build": "pnpm --filter @promi/core build && electron-vite build",
+    "build:browser": "node scripts/build-browser.mjs",
+    "build:electron": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "package:mac": "node scripts/package-mac.mjs"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.1",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-markdown": "^6.5.2",
+    "@codemirror/language": "^6.13.1",
+    "@codemirror/lint": "^6.9.7",
+    "@codemirror/search": "^6.7.2",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.15",
+    "@earendil-works/chord": "1.4.0",
+    "@glideapps/glide-data-grid": "6.0.3",
+    "@lezer/common": "^1.5.5",
+    "@lezer/highlight": "^1.2.5",
+    "@lezer/markdown": "^1.8.1",
+    "@modelcontextprotocol/client": "2.3.1",
+    "@modelcontextprotocol/core": "2.3.1",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@promi/client": "workspace:*",
+    "@promi/config": "workspace:*",
+    "@promi/protocol": "workspace:*",
+    "@shadcn/react": "^0.3.1",
+    "@tanstack/react-query": "^5.105.1",
+    "@tanstack/react-router": "1.170.46",
+    "age-encryption": "0.3.1",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "cmdk": "^1.1.1",
+    "cronstrue": "^3.38.0",
+    "fflate": "0.8.3",
+    "highlight.js": "11.12.0",
+    "katex": "0.19.1",
+    "lucide-react": "^1.66.0",
+    "minimatch": "^11.0.3",
+    "motion": "^14.13.0",
+    "papaparse": "5.7.0",
+    "pdfjs-dist": "6.5.438",
+    "react-diff-view": "^3.3.3",
+    "react-markdown": "10.1.0",
+    "react-resizable-panels": "^4.16.1",
+    "remark-gfm": "4.0.1",
+    "remark-math": "6.0.0",
+    "tailwind-merge": "^3.7.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@electron/asar": "3.4.1",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/papaparse": "5.5.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "electron": "45.2.1",
+    "electron-builder": "^26.18.1",
+    "electron-vite": "^6.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "shadcn": "^4.23.0",
+    "tailwindcss": "^4.3.3",
+    "vite": "^8.3.5"
+  },
+  "build": {
+    "beforePack": "./scripts/package-legal.mjs",
+    "afterPack": "./scripts/package-legal.mjs",
+    "appId": "com.aryanmann.promi",
+    "artifactName": "${productName}-${version}-${arch}.${ext}",
+    "directories": {
+      "buildResources": "build"
+    },
+    "mac": {
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "extendInfo": {
+        "NSCameraUsageDescription": "Promi uses the camera to take a photo when you choose Camera in a message.",
+        "NSMicrophoneUsageDescription": "Promi uses the microphone only when you tap the microphone to dictate a message."
+      }
+    },
+    "win": {
+      "icon": "build/icon.png"
+    },
+    "linux": {
+      "icon": "build/icon.png"
+    },
+    "extraResources": [
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE"
+      },
+      {
+        "from": "../../NOTICE",
+        "to": "NOTICE"
+      },
+      {
+        "from": "../../THIRD_PARTY_NOTICES",
+        "to": "THIRD_PARTY_NOTICES"
+      },
+      {
+        "from": "node_modules/electron/dist",
+        "to": "third-party-electron",
+        "filter": [
+          "LICENSE",
+          "LICENSES.chromium.html"
+        ]
+      },
+      {
+        "from": "build/icon.png",
+        "to": "icon.png"
+      },
+      {
+        "from": "core-deploy",
+        "to": "core",
+        "filter": [
+          "**/*",
+          "!node_modules{,/**/*}"
+        ]
+      },
+      {
+        "from": "core-deploy/node_modules",
+        "to": "core/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ]
+  }
+}

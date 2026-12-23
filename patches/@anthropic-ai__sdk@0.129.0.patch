@@ -1,0 +1,347 @@
+diff --git a/stage/HOST_TRANSPORT.md b/HOST_TRANSPORT.md
+new file mode 100644
+index 0000000..4045d16
+--- /dev/null
++++ b/HOST_TRANSPORT.md
+@@ -0,0 +1,18 @@
++# Maintained host transport branch (Anthropic 0.129.0)
++
++```ts
++new Anthropic({
++  authentication: { mode: 'host-transport', fetch: coreOwnedFetch },
++  baseURL: 'https://api.anthropic.com',
++});
++```
++
++This explicit branch supplies no API key/token to the client. It skips API key/auth token, base URL, webhook and custom-header environment defaults and never enters the default credential chain, profile/config resolution or token cache. Authentication headers are not generated. Supplied Authorization/x-api-key/api-key headers (including null omission markers) are conflicts, rejected before dispatch. Ordinary unselected SDK behavior is unchanged.
++
++The mandatory transport belongs to the caller. It must enforce the final exact URL, HTTP method/query/header policy, redirects, request/body cancellation, revocation and sanitized response/error release, inject credentials privately, and perform actual network I/O. This client branch is not a provenance check, Vault implementation, endpoint grant or sandbox.
++
++Explicit apiKey/authToken, credentials, config, profile, fetch, fetchOptions, middleware and internal inherited __auth options conflict. Host clients cannot be cloned with withOptions; construct a new host-scoped client. Bedrock/Vertex/provider subclasses and credential helper traffic are not covered by this maintained integration.
++
++Pi's actual messages path uses beta.messages.create, which posts `/v1/messages?beta=true`, not the non-beta messages endpoint. Core must approve exactly the fixed beta query; never grant an origin to accommodate it. Dynamic beta feature names are in the anthropic-beta header, not credential-bearing query parameters.
++
++Implementation inputs: src/client.ts; client.js and client.mjs; client.d.ts and client.d.mts. Upstream map files remain unchanged reference assets. The modified runtime/declaration entry points no longer advertise those stale mappings; regenerate accurate maps before enabling mapped debugging for this branch. Native request and response parsers are retained.
+diff --git a/client.d.mts b/client.d.mts
+index 2e6110d..a3fd8f7 100644
+--- a/client.d.mts
++++ b/client.d.mts
+@@ -27,6 +27,8 @@ export declare const HUMAN_PROMPT = "\\n\\nHuman:";
+ export declare const AI_PROMPT = "\\n\\nAssistant:";
+ export type ApiKeySetter = () => Promise<string>;
+ export interface ClientOptions {
++    /** Caller-owned transport performs authentication without SDK credential discovery. */
++    authentication?: { mode: 'host-transport'; fetch: Fetch } | undefined;
+     /**
+      * API key used for authentication.
+      *
+@@ -398,4 +400,4 @@ export declare namespace Anthropic {
+     export type PermissionError = API.PermissionError;
+     export type RateLimitError = API.RateLimitError;
+ }
+-//# sourceMappingURL=client.d.mts.map
+\ No newline at end of file
++// Original upstream map retained as reference, not advertised for this Promi-modified file.
+\ No newline at end of file
+diff --git a/client.d.ts b/client.d.ts
+index 08ff740..44cbab5 100644
+--- a/client.d.ts
++++ b/client.d.ts
+@@ -27,6 +27,8 @@ export declare const HUMAN_PROMPT = "\\n\\nHuman:";
+ export declare const AI_PROMPT = "\\n\\nAssistant:";
+ export type ApiKeySetter = () => Promise<string>;
+ export interface ClientOptions {
++    /** Caller-owned transport performs authentication without SDK credential discovery. */
++    authentication?: { mode: 'host-transport'; fetch: Fetch } | undefined;
+     /**
+      * API key used for authentication.
+      *
+@@ -398,4 +400,4 @@ export declare namespace Anthropic {
+     export type PermissionError = API.PermissionError;
+     export type RateLimitError = API.RateLimitError;
+ }
+-//# sourceMappingURL=client.d.ts.map
+\ No newline at end of file
++// Original upstream map retained as reference, not advertised for this Promi-modified file.
+\ No newline at end of file
+diff --git a/client.js b/client.js
+index 90ac0eb..7501bdc 100644
+--- a/client.js
++++ b/client.js
+@@ -67,22 +67,31 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
+          * @param {Record<string, string | undefined>} opts.defaultQuery - Default query parameters to include with every request to the API.
+          * @param {boolean} [opts.dangerouslyAllowBrowser=false] - By default, client-side use of this library is not allowed, as it risks exposing your secret API credentials to attackers.
+          */
+-        constructor({ baseURL = (0, env_1.readEnv)('ANTHROPIC_BASE_URL'), apiKey, authToken, webhookKey = (0, env_1.readEnv)('ANTHROPIC_WEBHOOK_SIGNING_KEY') ?? null, ...opts } = {}) {
++        constructor({ authentication, baseURL = authentication ? undefined : (0, env_1.readEnv)('ANTHROPIC_BASE_URL'), apiKey, authToken, webhookKey = authentication ? null : (0, env_1.readEnv)('ANTHROPIC_WEBHOOK_SIGNING_KEY') ?? null, ...opts } = {}) {
+             _BaseAnthropic_instances.add(this);
+             this._requestAuthFlags = new WeakMap();
+             _BaseAnthropic_encoder.set(this, void 0);
++            if (authentication !== undefined) {
++                if (authentication.mode !== 'host-transport' || typeof authentication.fetch !== 'function') throw new TypeError('Invalid host transport authentication');
++                if (apiKey !== undefined || authToken !== undefined) throw new TypeError('Conflicting host transport credentials');
++                for (const key of ['credentials', 'config', 'profile', 'fetch', 'fetchOptions', 'middleware', '__auth']) {
++                    if (key in opts) throw new TypeError('Conflicting host transport option: ' + key);
++                }
++                opts.fetch = authentication.fetch;
++            }
+             // An explicit `profile` is a constructor-level credential choice; when set,
+             // do not let env ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN shadow it.
+             if (apiKey === undefined) {
+-                apiKey = opts.profile != null ? null : (0, env_1.readEnv)('ANTHROPIC_API_KEY') ?? null;
++                apiKey = authentication || opts.profile != null ? null : (0, env_1.readEnv)('ANTHROPIC_API_KEY') ?? null;
+             }
+             if (authToken === undefined) {
+-                authToken = opts.profile != null ? null : (0, env_1.readEnv)('ANTHROPIC_AUTH_TOKEN') ?? null;
++                authToken = authentication || opts.profile != null ? null : (0, env_1.readEnv)('ANTHROPIC_AUTH_TOKEN') ?? null;
+             }
+             if (opts.profile != null && (opts.credentials != null || opts.config != null)) {
+                 throw new TypeError('Pass at most one of `profile`, `credentials`, or `config`.');
+             }
+             const options = {
++                authentication,
+                 apiKey,
+                 authToken,
+                 webhookKey,
+@@ -113,7 +122,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
+             this.fetch = options.fetch ?? Shims.getDefaultFetch();
+             tslib_1.__classPrivateFieldSet(this, _BaseAnthropic_encoder, Opts.FallbackEncoder, "f");
+             this.middleware = [...(options.middleware ?? [])];
+-            const customHeadersEnv = (0, env_1.readEnv)('ANTHROPIC_CUSTOM_HEADERS');
++            const customHeadersEnv = authentication ? undefined : (0, env_1.readEnv)('ANTHROPIC_CUSTOM_HEADERS');
+             if (customHeadersEnv) {
+                 const parsed = {};
+                 for (const line of customHeadersEnv.split('\n')) {
+@@ -144,7 +153,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
+                 this._authState = { provider: null, tokenCache: null, resolution: null, error: null, extraHeaders: {} };
+                 // apiKey/authToken win over credentials/config/profile; don't build a
+                 // token cache or resolve a config that the request path will then ignore.
+-                if (this.apiKey == null && this.authToken == null) {
++                if (!authentication && this.apiKey == null && this.authToken == null) {
+                     const credentials = options.credentials ?? null;
+                     if (credentials) {
+                         this._authState.provider = credentials;
+@@ -237,6 +246,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
+          * current client with optional overriding.
+          */
+         withOptions(options) {
++            if (this._options.authentication) throw new TypeError('Host transport clients cannot be cloned');
+             // Share the auth state object unless the caller passes any auth-related
+             // key. The `in` check is intentional: even `apiKey: undefined` opts the
+             // clone out of sharing (it gets its own _auth and TokenCache, though it
+@@ -313,6 +323,10 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
+             return this._options.defaultQuery;
+         }
+         validateHeaders({ values, nulls }) {
++            if (this._options.authentication) {
++                if (values.has('authorization') || values.has('x-api-key') || values.has('api-key') || nulls.has('authorization') || nulls.has('x-api-key') || nulls.has('api-key')) throw new TypeError('Conflicting host transport auth header');
++                return;
++            }
+             if (values.get('x-api-key') || values.get('authorization')) {
+                 return;
+             }
+@@ -345,6 +359,7 @@ var BaseAnthropic = /* @__PURE__ */ (() => {
+             return flags;
+         }
+         async authHeaders(opts) {
++            if (this._options.authentication) return undefined;
+             // Wait for lazy credential resolution if it's in progress. If it failed,
+             // return no auth headers — validateHeaders surfaces the stored error
+             // after the explicit-header escape hatch has had a chance to apply.
+@@ -952,4 +967,4 @@ var Anthropic = /* @__PURE__ */ (() => {
+     return Anthropic;
+ })();
+ exports.Anthropic = Anthropic;
+-//# sourceMappingURL=client.js.map
+\ No newline at end of file
++// Original upstream map retained as reference, not advertised for this Promi-modified file.
+\ No newline at end of file
+diff --git a/client.mjs b/client.mjs
+index 2558242..14f838a 100644
+--- a/client.mjs
++++ b/client.mjs
+@@ -67,22 +67,31 @@ export var BaseAnthropic = /* @__PURE__ */ (() => {
+          * @param {Record<string, string | undefined>} opts.defaultQuery - Default query parameters to include with every request to the API.
+          * @param {boolean} [opts.dangerouslyAllowBrowser=false] - By default, client-side use of this library is not allowed, as it risks exposing your secret API credentials to attackers.
+          */
+-        constructor({ baseURL = readEnv('ANTHROPIC_BASE_URL'), apiKey, authToken, webhookKey = readEnv('ANTHROPIC_WEBHOOK_SIGNING_KEY') ?? null, ...opts } = {}) {
++        constructor({ authentication, baseURL = authentication ? undefined : readEnv('ANTHROPIC_BASE_URL'), apiKey, authToken, webhookKey = authentication ? null : readEnv('ANTHROPIC_WEBHOOK_SIGNING_KEY') ?? null, ...opts } = {}) {
+             _BaseAnthropic_instances.add(this);
+             this._requestAuthFlags = new WeakMap();
+             _BaseAnthropic_encoder.set(this, void 0);
++            if (authentication !== undefined) {
++                if (authentication.mode !== 'host-transport' || typeof authentication.fetch !== 'function') throw new TypeError('Invalid host transport authentication');
++                if (apiKey !== undefined || authToken !== undefined) throw new TypeError('Conflicting host transport credentials');
++                for (const key of ['credentials', 'config', 'profile', 'fetch', 'fetchOptions', 'middleware', '__auth']) {
++                    if (key in opts) throw new TypeError('Conflicting host transport option: ' + key);
++                }
++                opts.fetch = authentication.fetch;
++            }
+             // An explicit `profile` is a constructor-level credential choice; when set,
+             // do not let env ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN shadow it.
+             if (apiKey === undefined) {
+-                apiKey = opts.profile != null ? null : readEnv('ANTHROPIC_API_KEY') ?? null;
++                apiKey = authentication || opts.profile != null ? null : readEnv('ANTHROPIC_API_KEY') ?? null;
+             }
+             if (authToken === undefined) {
+-                authToken = opts.profile != null ? null : readEnv('ANTHROPIC_AUTH_TOKEN') ?? null;
++                authToken = authentication || opts.profile != null ? null : readEnv('ANTHROPIC_AUTH_TOKEN') ?? null;
+             }
+             if (opts.profile != null && (opts.credentials != null || opts.config != null)) {
+                 throw new TypeError('Pass at most one of `profile`, `credentials`, or `config`.');
+             }
+             const options = {
++                authentication,
+                 apiKey,
+                 authToken,
+                 webhookKey,
+@@ -113,7 +122,7 @@ export var BaseAnthropic = /* @__PURE__ */ (() => {
+             this.fetch = options.fetch ?? Shims.getDefaultFetch();
+             __classPrivateFieldSet(this, _BaseAnthropic_encoder, Opts.FallbackEncoder, "f");
+             this.middleware = [...(options.middleware ?? [])];
+-            const customHeadersEnv = readEnv('ANTHROPIC_CUSTOM_HEADERS');
++            const customHeadersEnv = authentication ? undefined : readEnv('ANTHROPIC_CUSTOM_HEADERS');
+             if (customHeadersEnv) {
+                 const parsed = {};
+                 for (const line of customHeadersEnv.split('\n')) {
+@@ -144,7 +153,7 @@ export var BaseAnthropic = /* @__PURE__ */ (() => {
+                 this._authState = { provider: null, tokenCache: null, resolution: null, error: null, extraHeaders: {} };
+                 // apiKey/authToken win over credentials/config/profile; don't build a
+                 // token cache or resolve a config that the request path will then ignore.
+-                if (this.apiKey == null && this.authToken == null) {
++                if (!authentication && this.apiKey == null && this.authToken == null) {
+                     const credentials = options.credentials ?? null;
+                     if (credentials) {
+                         this._authState.provider = credentials;
+@@ -237,6 +246,7 @@ export var BaseAnthropic = /* @__PURE__ */ (() => {
+          * current client with optional overriding.
+          */
+         withOptions(options) {
++            if (this._options.authentication) throw new TypeError('Host transport clients cannot be cloned');
+             // Share the auth state object unless the caller passes any auth-related
+             // key. The `in` check is intentional: even `apiKey: undefined` opts the
+             // clone out of sharing (it gets its own _auth and TokenCache, though it
+@@ -313,6 +323,10 @@ export var BaseAnthropic = /* @__PURE__ */ (() => {
+             return this._options.defaultQuery;
+         }
+         validateHeaders({ values, nulls }) {
++            if (this._options.authentication) {
++                if (values.has('authorization') || values.has('x-api-key') || values.has('api-key') || nulls.has('authorization') || nulls.has('x-api-key') || nulls.has('api-key')) throw new TypeError('Conflicting host transport auth header');
++                return;
++            }
+             if (values.get('x-api-key') || values.get('authorization')) {
+                 return;
+             }
+@@ -345,6 +359,7 @@ export var BaseAnthropic = /* @__PURE__ */ (() => {
+             return flags;
+         }
+         async authHeaders(opts) {
++            if (this._options.authentication) return undefined;
+             // Wait for lazy credential resolution if it's in progress. If it failed,
+             // return no auth headers — validateHeaders surfaces the stored error
+             // after the explicit-header escape hatch has had a chance to apply.
+@@ -953,4 +968,4 @@ export var Anthropic = /* @__PURE__ */ (() => {
+     Anthropic.Beta = Beta;
+     return Anthropic;
+ })();
+-//# sourceMappingURL=client.mjs.map
+\ No newline at end of file
++// Original upstream map retained as reference, not advertised for this Promi-modified file.
+\ No newline at end of file
+diff --git a/src/client.ts b/src/client.ts
+index 1ca74b9..2b00bee 100644
+--- a/src/client.ts
++++ b/src/client.ts
+@@ -420,6 +420,8 @@ type InternalClientOptions = ClientOptions & {
+ export type ApiKeySetter = () => Promise<string>;
+ 
+ export interface ClientOptions {
++  /** Caller-owned transport performs authentication without SDK credential discovery. */
++  authentication?: { mode: 'host-transport'; fetch: Fetch } | undefined;
+   /**
+    * API key used for authentication.
+    *
+@@ -624,24 +626,34 @@ export class BaseAnthropic {
+    * @param {boolean} [opts.dangerouslyAllowBrowser=false] - By default, client-side use of this library is not allowed, as it risks exposing your secret API credentials to attackers.
+    */
+   constructor({
+-    baseURL = readEnv('ANTHROPIC_BASE_URL'),
++    authentication,
++    baseURL = authentication ? undefined : readEnv('ANTHROPIC_BASE_URL'),
+     apiKey,
+     authToken,
+-    webhookKey = readEnv('ANTHROPIC_WEBHOOK_SIGNING_KEY') ?? null,
++    webhookKey = authentication ? null : readEnv('ANTHROPIC_WEBHOOK_SIGNING_KEY') ?? null,
+     ...opts
+   }: ClientOptions = {}) {
++    if (authentication !== undefined) {
++      if (authentication.mode !== 'host-transport' || typeof authentication.fetch !== 'function') throw new TypeError('Invalid host transport authentication');
++      if (apiKey !== undefined || authToken !== undefined) throw new TypeError('Conflicting host transport credentials');
++      for (const key of ['credentials', 'config', 'profile', 'fetch', 'fetchOptions', 'middleware', '__auth']) {
++        if (key in opts) throw new TypeError('Conflicting host transport option: ' + key);
++      }
++      opts.fetch = authentication.fetch;
++    }
+     // An explicit `profile` is a constructor-level credential choice; when set,
+     // do not let env ANTHROPIC_API_KEY / ANTHROPIC_AUTH_TOKEN shadow it.
+     if (apiKey === undefined) {
+-      apiKey = opts.profile != null ? null : readEnv('ANTHROPIC_API_KEY') ?? null;
++      apiKey = authentication || opts.profile != null ? null : readEnv('ANTHROPIC_API_KEY') ?? null;
+     }
+     if (authToken === undefined) {
+-      authToken = opts.profile != null ? null : readEnv('ANTHROPIC_AUTH_TOKEN') ?? null;
++      authToken = authentication || opts.profile != null ? null : readEnv('ANTHROPIC_AUTH_TOKEN') ?? null;
+     }
+     if (opts.profile != null && (opts.credentials != null || opts.config != null)) {
+       throw new TypeError('Pass at most one of `profile`, `credentials`, or `config`.');
+     }
+     const options: ClientOptions = {
++      authentication,
+       apiKey,
+       authToken,
+       webhookKey,
+@@ -678,7 +690,7 @@ export class BaseAnthropic {
+ 
+     this.middleware = [...(options.middleware ?? [])];
+ 
+-    const customHeadersEnv = readEnv('ANTHROPIC_CUSTOM_HEADERS');
++    const customHeadersEnv = authentication ? undefined : readEnv('ANTHROPIC_CUSTOM_HEADERS');
+     if (customHeadersEnv) {
+       const parsed: Record<string, string> = {};
+       for (const line of customHeadersEnv.split('\n')) {
+@@ -712,7 +724,7 @@ export class BaseAnthropic {
+ 
+       // apiKey/authToken win over credentials/config/profile; don't build a
+       // token cache or resolve a config that the request path will then ignore.
+-      if (this.apiKey == null && this.authToken == null) {
++      if (!authentication && this.apiKey == null && this.authToken == null) {
+         const credentials = options.credentials ?? null;
+         if (credentials) {
+           this._authState.provider = credentials;
+@@ -807,6 +819,7 @@ export class BaseAnthropic {
+    * current client with optional overriding.
+    */
+   withOptions(options: Partial<ClientOptions>): this {
++    if (this._options.authentication) throw new TypeError('Host transport clients cannot be cloned');
+     // Share the auth state object unless the caller passes any auth-related
+     // key. The `in` check is intentional: even `apiKey: undefined` opts the
+     // clone out of sharing (it gets its own _auth and TokenCache, though it
+@@ -899,6 +912,10 @@ export class BaseAnthropic {
+   }
+ 
+   protected validateHeaders({ values, nulls }: NullableHeaders) {
++    if (this._options.authentication) {
++      if (values.has('authorization') || values.has('x-api-key') || values.has('api-key') || nulls.has('authorization') || nulls.has('x-api-key') || nulls.has('api-key')) throw new TypeError('Conflicting host transport auth header');
++      return;
++    }
+     if (values.get('x-api-key') || values.get('authorization')) {
+       return;
+     }
+@@ -938,6 +955,7 @@ export class BaseAnthropic {
+   }
+ 
+   protected async authHeaders(opts: FinalRequestOptions): Promise<NullableHeaders | undefined> {
++    if (this._options.authentication) return undefined;
+     // Wait for lazy credential resolution if it's in progress. If it failed,
+     // return no auth headers — validateHeaders surfaces the stored error
+     // after the explicit-header escape hatch has had a chance to apply.

@@ -1,0 +1,54 @@
+packages:
+  - apps/*
+  - packages/*
+
+allowBuilds:
+  '@google/genai': true
+  electron: true
+  electron-winstaller: true
+  esbuild: true
+  protobufjs: true
+
+# Do not resolve packages released within the last seven days, including transitives.
+# Fail rather than silently exempting an immature release or missing publication date.
+minimumReleaseAge: 10080
+minimumReleaseAgeStrict: true
+minimumReleaseAgeIgnoreMissingTime: false
+
+overrides:
+  # Pi pins these versions exactly. Preserve the security fixes while refreshing its cohort.
+  # Range-wide advisory overrides are gone: they incorrectly narrowed current peer ranges.
+  # These upstream ranges have no advisory-free release on their old major lines.
+  'minimatch@10.2.6': '11.0.3'
+  'minimatch@9.0.9': '11.0.3'
+  'micromark-extension-math>katex': '0.19.1'
+  # Keep standard provider proxy support without the unreviewed optional Negotiate helper.
+  '@earendil-works/pi-ai>http-proxy-agent': '7.0.2'
+  '@earendil-works/pi-ai>https-proxy-agent': '7.0.6'
+  # Scoped notice-supported versions; see THIRD_PARTY_NOTICES/README.md for provenance.
+  'react-responsive-carousel>react-easy-swipe': '0.0.23'
+  'react-remove-scroll>react-remove-scroll-bar': '2.3.7'
+
+# Glide Data Grid 6.0.3 predates React 19 in its peer range but works with it; the table editor's
+# tests and canvas checks run on React 19. Remove once a stable Glide release declares React 19.
+peerDependencyRules:
+  allowedVersions:
+    '@glideapps/glide-data-grid>react': '19'
+    '@glideapps/glide-data-grid>react-dom': '19'
+
+patchedDependencies:
+  '@anthropic-ai/sdk@0.129.0': patches/@anthropic-ai__sdk@0.129.0.patch
+  'openai@7.19.0': patches/openai@7.19.0.patch
+  '@earendil-works/pi-ai@1.4.0': patches/@earendil-works__pi-ai@1.4.0.patch
+  '@earendil-works/chord@1.4.0': patches/@earendil-works__chord@1.4.0.patch
+  '@glideapps/glide-data-grid@6.0.3': patches/@glideapps__glide-data-grid@6.0.3.patch
+  'typebox@1.3.27': patches/typebox@1.3.27.patch
+  'typebox@1.4.3': patches/typebox@1.4.3.patch
+  '@earendil-works/pi-ai@1.5.2': patches/@earendil-works__pi-ai@1.5.2.patch
+  '@earendil-works/pi-durable@1.5.2': patches/@earendil-works__pi-durable@1.5.2.patch
+  '@earendil-works/pi-codemode@1.5.2': patches/@earendil-works__pi-codemode@1.5.2.patch
+
+verifyDepsBeforeRun: false
+permissions:
+  '@tanstack/react-router':
+    skills: true

@@ -1,0 +1,15 @@
+#!/bin/sh
+
+set -eu
+
+command_path="$0"
+while [ -L "$command_path" ]; do
+  command_directory="$(CDPATH= cd -- "$(dirname -- "$command_path")" && pwd)"
+  command_path="$(readlink "$command_path")"
+  case "$command_path" in
+    /*) ;;
+    *) command_path="$command_directory/$command_path" ;;
+  esac
+done
+bundle_directory="$(CDPATH= cd -- "$(dirname -- "$command_path")" && pwd)"
+exec node "$bundle_directory/packages/cli-runtime/cli.mjs" "$@"

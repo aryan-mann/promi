@@ -1,0 +1,350 @@
+import * as React from "react"
+import { Toast as ToastPrimitive } from "@base-ui/react/toast"
+
+import { cn } from "@/lib/utils"
+import { Button } from "@/components/ui/button"
+import { CheckIcon, CopyIcon, XIcon, CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+
+const DEFAULT_TOAST_TIMEOUT_MS = 5_000
+const toast = ToastPrimitive.createToastManager()
+
+function ToastProvider({ timeout = DEFAULT_TOAST_TIMEOUT_MS, ...props }: ToastPrimitive.Provider.Props) {
+  return <ToastPrimitive.Provider timeout={timeout} {...props} />
+}
+
+function ToastPortal({ ...props }: ToastPrimitive.Portal.Props) {
+  return <ToastPrimitive.Portal data-slot="toast-portal" {...props} />
+}
+
+function ToastViewport({ className, ...props }: ToastPrimitive.Viewport.Props) {
+  return (
+    <ToastPrimitive.Viewport
+      data-slot="toast-viewport"
+      className={cn(
+        "pointer-events-none fixed right-4 bottom-4 z-50 w-[min(24rem,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] outline-none",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
+  return (
+    <ToastPrimitive.Root
+      data-slot="toast"
+      className={cn(
+        "group/toast pointer-events-auto absolute right-0 bottom-0 z-[calc(1000-var(--toast-index))] w-full origin-bottom rounded-xl border bg-popover text-popover-foreground shadow-lg will-change-transform outline-none select-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50",
+        "[--gap:0.75rem] [--height:var(--toast-frontmost-height,var(--toast-height))] [--offset-y:calc(var(--toast-offset-y)*-1+calc(var(--toast-index)*var(--gap)*-1)+var(--toast-swipe-movement-y))] [--peek:0.75rem] [--scale:calc(max(0,1-(var(--toast-index)*0.1)))] [--shrink:calc(1-var(--scale))]",
+        "h-(--height) [transform:translateX(var(--toast-swipe-movement-x))_translateY(calc(var(--toast-swipe-movement-y)-(var(--toast-index)*var(--peek))-(var(--shrink)*var(--height))))_scale(var(--scale))] [transition:transform_500ms_cubic-bezier(0.22,1,0.36,1),opacity_500ms,height_150ms]",
+        "after:absolute after:top-full after:left-0 after:h-[calc(var(--gap)+1px)] after:w-full after:content-['']",
+        "data-expanded:h-(--toast-height) data-expanded:[transform:translateX(var(--toast-swipe-movement-x))_translateY(var(--offset-y))]",
+        "data-limited:opacity-0 data-starting-style:[transform:translateY(150%)]",
+        "[&[data-ending-style]:not([data-limited]):not([data-swipe-direction])]:[transform:translateY(150%)]",
+        "data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
+        "data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
+        "data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
+        "data-ending-style:data-[swipe-direction=up]:[transform:translateY(calc(var(--toast-swipe-movement-y)-150%))]",
+        "data-expanded:data-ending-style:data-[swipe-direction=down]:[transform:translateY(calc(var(--toast-swipe-movement-y)+150%))]",
+        "data-expanded:data-ending-style:data-[swipe-direction=left]:[transform:translateX(calc(var(--toast-swipe-movement-x)-150%))_translateY(var(--offset-y))]",
+        "data-expanded:data-ending-style:data-[swipe-direction=right]:[transform:translateX(calc(var(--toast-swipe-movement-x)+150%))_translateY(var(--offset-y))]",
+        "data-expanded:data-ending-style:data-[swipe-direction=up]:[transform:translateY(calc(var(--toast-swipe-movement-y)-150%))]",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
+  return (
+    <ToastPrimitive.Content
+      data-slot="toast-content"
+      className={cn(
+        "flex h-full items-start gap-2 overflow-hidden p-3 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
+        className
+      )}
+      {...props}
+    />
+  )
+}
+
+function ToastTitle({ className, ...props }: ToastPrimitive.Title.Props) {
+  return (
+    <ToastPrimitive.Title
+      data-slot="toast-title"
+      className={cn("text-xs font-medium leading-4", className)}
+      {...props}
+    />
+  )
+}
+
+function ToastDescription({
+  className,
+  ...props
+}: ToastPrimitive.Description.Props) {
+  return (
+    <ToastPrimitive.Description
+      data-slot="toast-description"
+      className={cn("text-xs leading-4 text-muted-foreground", className)}
+      {...props}
+    />
+  )
+}
+
+function ToastAction({
+  className,
+  render = <Button variant="outline" size="xs" />,
+  ...props
+}: ToastPrimitive.Action.Props) {
+  return (
+    <ToastPrimitive.Action
+      data-slot="toast-action"
+      render={render}
+      className={cn("shrink-0", className)}
+      {...props}
+    />
+  )
+}
+
+function ToastClose({
+  className,
+  children,
+  render = <Button variant="ghost" size="icon-xs" />,
+  ...props
+}: ToastPrimitive.Close.Props) {
+  return (
+    <ToastPrimitive.Close
+      data-slot="toast-close"
+      aria-label="Close toast"
+      render={render}
+      className={cn(
+        "relative shrink-0 text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:text-foreground",
+        className
+      )}
+      {...props}
+    >
+      {children ?? (
+        <XIcon aria-hidden="true" />
+      )}
+    </ToastPrimitive.Close>
+  )
+}
+
+function ToastIcon({ type }: { type: string | undefined }) {
+  let icon: React.ReactNode = null
+
+  if (type === "success") {
+    icon = (
+      <CircleCheckIcon aria-hidden="true" />
+    )
+  }
+
+  if (type === "info") {
+    icon = (
+      <InfoIcon aria-hidden="true" />
+    )
+  }
+
+  if (type === "warning") {
+    icon = (
+      <TriangleAlertIcon aria-hidden="true" />
+    )
+  }
+
+  if (type === "error") {
+    icon = (
+      <OctagonXIcon className="text-destructive" aria-hidden="true" />
+    )
+  }
+
+  if (type === "loading") {
+    icon = (
+      <Loader2Icon className="animate-spin" aria-hidden="true" />
+    )
+  }
+
+  if (!icon) {
+    return null
+  }
+
+  return (
+    <span
+      data-slot="toast-icon"
+      className="shrink-0 [&_svg]:pointer-events-none [&_svg:not([class*='size-'])]:size-3.5"
+    >
+      {icon}
+    </span>
+  )
+}
+
+type ToastItemData = ReturnType<typeof ToastPrimitive.useToastManager>["toasts"][number]
+
+function ToastListItem({
+  toastItem,
+  showDismissAll,
+}: {
+  toastItem: ToastItemData
+  showDismissAll: boolean
+}) {
+  const [contentExpanded, setContentExpanded] = React.useState(false)
+  const [clipped, setClipped] = React.useState(false)
+  const [copied, setCopied] = React.useState(false)
+  const descriptionRef = React.useRef<HTMLParagraphElement>(null)
+  const expandable = clipped || contentExpanded
+
+  React.useLayoutEffect(() => {
+    const element = descriptionRef.current
+    if (!element || contentExpanded) return
+    const measure = () => setClipped(element.scrollHeight > element.clientHeight + 1)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [contentExpanded, toastItem.description])
+
+  const toggle = () => {
+    if (!expandable) return
+    // Someone reading a long notification should not have it disappear underneath them.
+    if (!contentExpanded) toast.update(toastItem.id, { timeout: 0 })
+    setContentExpanded((current) => !current)
+  }
+
+  const copy = () => {
+    const text = descriptionRef.current?.innerText ?? ""
+    void navigator.clipboard?.writeText(text).then(() => {
+      setCopied(true)
+      window.setTimeout(() => setCopied(false), 1_500)
+    })
+  }
+
+  return (
+    <Toast
+      toast={toastItem}
+      aria-expanded={expandable ? contentExpanded : undefined}
+      data-content-expanded={contentExpanded ? "" : undefined}
+      className={cn(
+        contentExpanded ? "max-h-[min(60vh,34rem)]" : "max-h-32",
+        expandable && "cursor-pointer",
+      )}
+      onClick={(event) => {
+        if (event.target instanceof Element && event.target.closest("button, a")) return
+        if (window.getSelection()?.toString()) return
+        toggle()
+      }}
+    >
+      <ToastContent className={contentExpanded ? "max-h-[min(60vh,34rem)]" : "max-h-32"}>
+        <ToastIcon type={toastItem.type} />
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-0.5">
+          <ToastTitle className="shrink-0" />
+          <ToastDescription
+            ref={descriptionRef}
+            className={contentExpanded
+              ? "max-h-[min(50vh,30rem)] overflow-y-auto whitespace-pre-wrap [overflow-wrap:anywhere] select-text"
+              : cn(
+                "max-h-12 overflow-hidden whitespace-pre-wrap [overflow-wrap:anywhere] select-text",
+                clipped && "[mask-image:linear-gradient(to_bottom,black_55%,transparent)]",
+              )}
+          />
+          {expandable ? (
+            <div className="mt-1 flex shrink-0 items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="-ml-2 text-muted-foreground"
+                aria-expanded={contentExpanded}
+                onClick={toggle}
+              >
+                {contentExpanded ? "Show less" : "Show more"}
+              </Button>
+              {contentExpanded ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  className="text-muted-foreground"
+                  onClick={copy}
+                >
+                  {copied ? <CheckIcon aria-hidden="true" /> : <CopyIcon aria-hidden="true" />}
+                  {copied ? "Copied" : "Copy"}
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+        <ToastAction />
+        {showDismissAll ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="shrink-0 text-muted-foreground"
+            onClick={() => toast.close()}
+          >
+            Dismiss all
+          </Button>
+        ) : null}
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-xs"
+          className="relative shrink-0 text-muted-foreground after:absolute after:-inset-2 after:content-[''] hover:text-foreground"
+          aria-label="Dismiss notification"
+          onClick={() => toast.close(toastItem.id)}
+        >
+          <XIcon aria-hidden="true" />
+        </Button>
+      </ToastContent>
+    </Toast>
+  )
+}
+
+function ToastList() {
+  const { toasts } = ToastPrimitive.useToastManager()
+
+  return toasts.map((toastItem, index) => (
+    <ToastListItem
+      key={toastItem.id}
+      toastItem={toastItem}
+      showDismissAll={index === 0 && toasts.length > 1}
+    />
+  ))
+}
+
+function Toaster({
+  children,
+  toastManager = toast,
+  ...props
+}: ToastPrimitive.Provider.Props) {
+  return (
+    <ToastProvider toastManager={toastManager} {...props}>
+      {children}
+      <ToastPortal>
+        <ToastViewport>
+          <ToastList />
+        </ToastViewport>
+      </ToastPortal>
+    </ToastProvider>
+  )
+}
+
+const createToastManager = ToastPrimitive.createToastManager
+const useToastManager = ToastPrimitive.useToastManager
+
+export {
+  Toaster,
+  Toast,
+  ToastAction,
+  ToastClose,
+  ToastContent,
+  ToastDescription,
+  ToastPortal,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+  createToastManager,
+  DEFAULT_TOAST_TIMEOUT_MS,
+  toast,
+  useToastManager,
+}

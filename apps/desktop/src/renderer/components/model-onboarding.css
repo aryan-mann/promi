@@ -1,0 +1,86 @@
+.model-onboarding-page { flex: 1; min-height: 0; overflow-y: auto; }
+.chat[data-onboarding="true"]::before { display: none; }
+/* Scoped to the model-connection view; shared authentication consent stays intact. */
+.model-onboarding {
+  width: 100%;
+  min-width: 0;
+  min-height: 100%;
+  overflow: auto;
+  padding: clamp(20px, 5vw, 64px) 16px;
+  color: var(--text);
+  background: var(--bg);
+}
+.model-onboarding-card {
+  width: 100%;
+  max-width: 620px;
+  margin: auto;
+  display: grid;
+  gap: 24px;
+}
+.model-onboarding header { text-align: center; }
+.model-onboarding-mascot { display: flex; justify-content: center; margin-bottom: 12px; }
+.model-onboarding-mascot .promi-picture { display: block; }
+.model-onboarding-mascot .promi-mascot { display: block; margin: 0; }
+.model-onboarding h1 { font-size: clamp(24px, 5vw, 32px); margin: 0 0 8px; }
+.model-onboarding h2 { font-size: 20px; margin: 16px 0; }
+.model-onboarding h3 { font-size: 18px; margin: 16px 0 8px; }
+.model-onboarding p { color: var(--text-dim); line-height: 1.5; margin: 12px 0; }
+.model-onboarding-content { border: 0; padding: 0; margin: 0; min-width: 0; }
+.model-onboarding-steps {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  color: var(--text-dim);
+}
+.model-onboarding-steps [aria-current="step"] { color: var(--text); font-weight: 600; }
+.model-onboarding-providers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.model-onboarding .model-onboarding-provider {
+  justify-content: flex-start;
+  align-items: flex-start;
+  height: auto;
+  min-height: 92px;
+  padding: 16px;
+  text-align: left;
+  white-space: normal;
+  background: var(--bg-raised);
+}
+.model-onboarding-provider > svg { margin-top: 2px; flex-shrink: 0; }
+.model-onboarding strong, .model-onboarding small { display: block; }
+.model-onboarding small { color: var(--text-dim); font-weight: 400; margin-top: 4px; }
+.model-onboarding span, .model-onboarding code { overflow-wrap: anywhere; min-width: 0; }
+.model-onboarding button, .model-onboarding a[data-slot="button"], .model-onboarding input {
+  min-height: 44px;
+}
+.model-onboarding button { min-width: 44px; white-space: normal; height: auto; }
+.model-onboarding-actions, .model-onboarding footer, .model-onboarding-pagination {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.model-onboarding footer { border-top: 1px solid var(--border-soft); padding-top: 16px; }
+.model-onboarding-auth { margin-top: 16px; padding: 16px; background: var(--bg-raised); border: 1px solid var(--border); border-radius: 12px; }
+.model-onboarding .model-oauth-row, .model-onboarding .model-oauth-code-form, .model-onboarding .model-api-key-form { flex-wrap: wrap; }
+.model-onboarding .model-oauth-row > span { flex: 1 1 220px; }
+.model-onboarding .model-oauth-code-form input, .model-onboarding .model-api-key-form input { flex: 1 1 200px; min-width: 0; }
+.model-onboarding-models { display: grid; gap: 8px; margin-top: 16px; }
+.model-onboarding-model {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.model-onboarding-model:has([data-state="checked"]) { background: var(--accent-soft); }
+.model-onboarding-model [role="radio"] { min-width: 24px; min-height: 24px; flex-shrink: 0; }
+.model-onboarding-model:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.model-onboarding-pagination { justify-content: flex-end; margin: 12px 0; }
+@media (max-width: 480px) {
+  .model-onboarding-providers { grid-template-columns: minmax(0, 1fr); }
+  .model-onboarding-auth { padding: 12px; }
+}

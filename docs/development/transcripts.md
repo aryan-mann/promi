@@ -1,0 +1,14 @@
+# Transcripts and storage
+
+Pi Durable owns conversation history and pending work in `conversations.v1.sqlite`.
+`SessionStore` owns product metadata such as chats, titles and links in `promi.sqlite`.
+A chat's identity is its product row ID. See [Application runtime](promi://dev/application-runtime.md) for
+storage ownership, compatibility and recovery.
+
+The renderer reads the live transcript from the attached ChatSession. For direct chat navigation
+it can request a bounded trajectory before attaching. Older transcript items and compaction
+summaries are fetched on demand. The core owns all transcript projection and visibility rules.
+
+New deferred waits require a short presentation title at the tool boundary, separately from their full reminder. Stored titles remain optional for backward compatibility. Database v27 adds a nullable `deferred_waits.title` column; old reminders/repeats are preserved and remain untitled. Delivery escapes the title into the XML envelope, and scheduling/listing exposes it through the wait tool. No live database repair or retrospective model call is needed.
+
+Database v29 adds `chat_resources` (one row per chat link, ordered by `position`, unique per `chat_id` and `uri`, deleted with its chat). `SessionStore.patch(id, { resources })` replaces the list atomically; rows that no longer validate are skipped on load without hiding the chat. Product metadata includes `resources` only when the list is non-empty, so older clients ignore it. The upgrade only creates the table, and Promi keeps the usual `promi-v28-before-v29-*.sqlite` copy under `backups/database/`. Rolling back to a build before v29 needs that copy (for example with `database-restore`), because older builds refuse a newer database version; doing so loses links set since the upgrade.

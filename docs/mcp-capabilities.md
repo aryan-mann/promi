@@ -1,0 +1,13 @@
+# MCP connections
+
+Promi uses the published `pi-mcp-adapter@7.0.0` package. The public config module loads server definitions. The plain-Node connection manager and its authentication helpers ship beside that module as `dist/server-manager.js` and `dist/mcp-auth.js`. Upstream exposes its ordinary extension factory for Pi Coding Agent, so the Durable integration resolves the packaged manager relative to the public config entry. The repository’s [dependency update checklist](../.agents/skills/update-dependencies/SKILL.md) tracks these imports and the private interactive OAuth entry point.
+
+Enabling **Connections** and selecting **Reload** asks for approval before starting each configured server. The adapter owns stdio and HTTP transports and MCP discovery. Promi registers the discovered tools with Pi Durable, applies the chat's permissions, and honors server tool filters and approvals. Prompts and resources are exposed as data. Changing a configuration revokes the old tools. Reload admits the replacement.
+
+For an approved HTTP service that needs OAuth, open **Settings → Connected services → Sign in**. Open the authorization page on your device. A local browser can return directly to the adapter’s callback listener. On another device, paste the full redirect URL into the same Settings form. A successful sign-in reconnects that service. The adapter handles PKCE, token exchange, and credential storage.
+
+An interactive tool call can ask the user to choose from a list or answer yes/no. Promi shows the form in the calling chat. The adapter collects the choices and lets the user review, submit, decline, or cancel. Streamable HTTP supports callbacks on the tool’s own response stream. MCP 2026-07-28 also supports forms returned as an `input_required` result, including over stdio. Promi cancels standalone requests and legacy stdio push requests because they carry no link to a tool call. Set `settings.elicitation` to `false` in the MCP configuration to disable forms. Free-text and URL elicitation remain unavailable.
+
+A tool can declare a self-contained MCP App with a `ui://` HTML resource. On a successful call, Promi asks the person in that chat whether to open the page and share the tool input and result. The page opens in a sandboxed canvas tab. It can update its own UI locally. Promi closes the tab’s live view when its connection is retired. Set `openUi: false` on a server to disable its Apps.
+
+App-initiated server calls, external assets, server requests for model sampling, and tools that require an MCP task session are deferred. A server with a saved Promi Vault selector (`hostCredential`) is blocked before the connection opens. The user's settings and Vault entries remain available for a future integration.

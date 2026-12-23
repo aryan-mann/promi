@@ -1,0 +1,298 @@
+diff --git a/dist/connection.js b/dist/connection.js
+index d773d81..4274183 100644
+--- a/dist/connection.js
++++ b/dist/connection.js
+@@ -1,7 +1,7 @@
+ import { contractFromDescription, LOCAL_VARIANT, resolveHost } from "./contract.js";
+ import { encoder } from "./delta/index.js";
+ import { ChordError, invalid } from "./errors.js";
+-import { Packed, unpack } from "./link.js";
++import { FrameEncodingError, Packed, unpack } from "./link.js";
+ import { RefImpl, variantOf } from "./object.js";
+ import { assertValid } from "./schema.js";
+ import { fromWireError, isFrame, PROTOCOL_VERSION, toWireError } from "./wire.js";
+@@ -334,8 +334,39 @@ export class Connection {
+         return this.role === "upstream" ? this.#parentName : this.peer.name;
+     }
+     send(frame) {
++        if (!this.open)
++            return;
++        try {
++            this.#sendFrame(frame);
++        }
++        catch (error) {
++            // onError is application code; never let it reject a result continuation
++            // or escape a state-delivery callback. Report the original incident once.
++            try { this.host.report(error); } catch { /* diagnostics cannot break recovery */ }
++            if (error instanceof FrameEncodingError) {
++                const failure = toWireError(new ChordError("unavailable", "Unable to encode response", { reason: "unencodable_response" }));
++                try {
++                    if (frame.t === "result") {
++                        this.#sendFrame({ t: "result", id: frame.id, error: failure });
++                        return;
++                    }
++                    if (frame.t === "state" || frame.t === "shape") {
++                        const hold = frame.t === "state" ? frame.hold : frame.id;
++                        this.#dropServed(hold, true);
++                        this.#sendFrame({ t: "gone", id: hold, error: failure });
++                        return;
++                    }
++                }
++                catch { /* fallback/cleanup failed: fence this peer, not the host */ }
++            }
++            // A transport send may already have written bytes: never retry it as a
++            // successful request. All peer-owned holds and pending calls retire.
++            this.link.close("outgoing frame failed");
++        }
++    }
++    #sendFrame(frame) {
+         const size = this.link.send(frame) ?? 0;
+-        if (this.#peerAcks === false)
++        if (this.#peerAcks === false || !this.open)
+             return;
+         this.#sent++;
+         this.#unacked.push(size);
+@@ -488,6 +519,8 @@ export class Connection {
+             }
+             if (slot.base !== undefined)
+                 this.send(slot.base);
++            if (!this.served.has(slot.hold))
++                continue;
+             if (slot.ops.length > 0)
+                 this.send({ t: "state", hold: slot.hold, m: slot.m, as: "ops", ops: slot.ops });
+         }
+@@ -858,12 +891,20 @@ export class Connection {
+         const listed = members.filter((name) => !served.feeds.has(name));
+         const snaps = [];
+         const attached = [];
+-        for (const name of listed) {
+-            const attachment = this.#attach(served, name);
+-            if (attachment === undefined)
+-                continue;
+-            snaps.push(attachment.frame);
+-            attached.push([name, attachment.feed]);
++        try {
++            for (const name of listed) {
++                const attachment = this.#attach(served, name);
++                if (attachment === undefined)
++                    continue;
++                snaps.push(attachment.frame);
++                attached.push([name, attachment.feed]);
++            }
++        }
++        catch (error) {
++            // No part of this unit has been published. Retire its owner, including
++            // earlier attachments and queued state, rather than leaving get pending.
++            this.#stateFailed(served, error);
++            return;
+         }
+         this.send({
+             t: "shape",
+@@ -873,11 +914,22 @@ export class Connection {
+             contract: shape.contract,
+             state: snaps.map((frame) => frame.m),
+         });
+-        for (const frame of snaps)
++        for (const frame of snaps) {
++            if (this.served.get(served.id) !== served)
++                return;
+             this.send(frame);
++        }
+         for (const [name, feed] of attached)
+             this.#replay(served, name, feed);
+     }
++    /** A local state preparation failure belongs to this hold, not the connection. */
++    #stateFailed(served, error) {
++        try { this.host.report(error); } catch { /* diagnostics cannot break recovery */ }
++        if (this.served.get(served.id) !== served)
++            return;
++        this.#dropServed(served.id, true);
++        this.send({ t: "gone", id: served.id, error: toWireError(new ChordError("unavailable", "Unable to prepare state")) });
++    }
+     /**
+      * Subscribes member `name` for the consumer: its snapshot (as a frame of type `as`), and a feed whose later events
+      * wait in its buffer until the snapshot is sent (`#replay`). Undefined if the member is not readable state.
+@@ -901,6 +953,8 @@ export class Connection {
+     }
+     /** Sends the events that arrived while the snapshot was built, now that it is sent. */
+     #replay(served, name, feed) {
++        if (this.served.get(served.id) !== served || served.feeds.get(name) !== feed)
++            return;
+         const buffered = feed.buffer ?? [];
+         feed.buffer = undefined;
+         for (const event of buffered)
+@@ -935,7 +989,14 @@ export class Connection {
+             return;
+         feed.unsubscribe();
+         served.feeds.delete(name);
+-        const attachment = this.#attach(served, name, "reset");
++        let attachment;
++        try {
++            attachment = this.#attach(served, name, "reset");
++        }
++        catch (error) {
++            this.#stateFailed(served, error);
++            return;
++        }
+         if (attachment === undefined)
+             return;
+         this.send(attachment.frame);
+diff --git a/dist/link.d.ts b/dist/link.d.ts
+index 3bc2fd4..23e345c 100644
+--- a/dist/link.d.ts
++++ b/dist/link.d.ts
+@@ -1,9 +1,13 @@
+ import type { Frame } from "./wire.ts";
++/** Encoding failed before any bytes were handed to the transport. */
++export declare class FrameEncodingError extends Error {
++    constructor(cause: unknown);
++}
+ /** An ordered (FIFO), bidirectional frame channel between two hosts. */
+ export interface Link {
+     readonly closed: boolean;
+     /**
+-     * Returns the size of the encoded frame as sent (JSON text length, or bytes of a packed message) when the transport
++     * Returns the byte size of the encoded frame as sent (UTF-8 text, or a packed message) when the transport
+      * knows it. The connection's flow control counts these sizes; frames without one count as zero, so a link that never
+      * reports sizes is not windowed.
+      */
+@@ -83,7 +87,8 @@ export declare const ipcLink: (channel: IpcChannel) => IpcLink;
+ /** The WHATWG WebSocket surface: the browser `WebSocket`, Node's global `WebSocket`, and `ws` sockets. */
+ export interface WebSocketLike {
+     readonly readyState: number;
+-    send(data: string | Uint8Array): void;
++    /** packMessage allocates an ArrayBuffer-backed message, including when relaying packed bytes. */
++    send(data: string | Uint8Array<ArrayBuffer>): void;
+     close(code?: number, reason?: string): void;
+     addEventListener(type: "message", listener: (event: {
+         readonly data: unknown;
+@@ -95,6 +100,8 @@ export interface WebSocketLinkOptions {
+     readonly compress?: boolean;
+     /** Accept packed (binary) frames from the peer (default true; false for a server's untrusted clients). */
+     readonly acceptPacked?: boolean;
++    /** Maximum encoded outgoing frame bytes, after packing (default unbounded). Exceeding it throws FrameEncodingError before transport submission. */
++    readonly maxOutgoingFrameBytes?: number;
+ }
+ export declare class WebSocketLink extends BaseLink {
+     #private;
+diff --git a/dist/link.js b/dist/link.js
+index 14ba6ff..a5495c4 100644
+--- a/dist/link.js
++++ b/dist/link.js
+@@ -1,3 +1,10 @@
++/** A frame could not be encoded; no bytes from it were handed to the transport. */
++export class FrameEncodingError extends Error {
++    constructor(cause) {
++        super("Unable to encode Chord frame", { cause });
++        this.name = "FrameEncodingError";
++    }
++}
+ /** Shared plumbing: receive queue, close handlers, `bye`. Transports implement `transmit` and `shutdown`. */
+ class BaseLink {
+     #handler;
+@@ -20,8 +27,9 @@ class BaseLink {
+             handler(frame);
+     }
+     onClose(handler) {
+-        if (this.#closed)
+-            handler("closed");
++        if (this.#closed) {
++            try { handler("closed"); } catch { /* same isolation as terminal delivery */ }
++        }
+         else
+             this.#closeHandlers.add(handler);
+     }
+@@ -72,13 +80,13 @@ class BaseLink {
+             return;
+         this.#closed = true;
+         this.#queue = [];
+-        try {
+-            this.shutdown();
+-        }
+-        finally {
+-            for (const handler of this.#closeHandlers)
+-                handler(reason);
+-            this.#closeHandlers.clear();
++        // Closure is terminal. A failed transport shutdown or consumer callback must
++        // not prevent other owners (including Connection) from releasing their holds.
++        const handlers = [...this.#closeHandlers];
++        this.#closeHandlers.clear();
++        try { this.shutdown(); } catch { /* the transport is already unusable */ }
++        for (const handler of handlers) {
++            try { handler(reason); } catch { /* one consumer cannot skip another's cleanup */ }
+         }
+     }
+ }
+@@ -162,6 +170,8 @@ function packMessage(frame, compress) {
+         return JSON.stringify(frame);
+     const value = frame[field];
+     const json = value instanceof Packed ? undefined : JSON.stringify(value);
++    if (!(value instanceof Packed) && json === undefined)
++        throw new TypeError("Frame payload is not JSON");
+     const bytes = packedBytes(value, compress, json);
+     const envelope = envelopeOf(frame, field);
+     if (bytes === undefined) {
+@@ -205,8 +215,13 @@ async function inflate(bytes) {
+     return JSON.parse(await new Response(stream).text());
+ }
+ /** Parses a JSON frame; anything else is a protocol error. */
+-function parseFrame(data) {
+-    const frame = unpackObject(JSON.parse(data));
++function parseFrame(data, acceptPacked = true) {
++    const parsed = JSON.parse(data);
++    // Enforce the same policy for text/IPC-style packing and binary WebSocket packing.
++    // Reject before allocating or inflating a payload from an untrusted peer.
++    if (!acceptPacked && parsed !== null && typeof parsed === "object" && "z" in parsed)
++        throw new TypeError("packed frames are not accepted");
++    const frame = unpackObject(parsed);
+     if (frame === null || typeof frame !== "object" || typeof frame.t !== "string")
+         throw new TypeError("not a frame");
+     return frame;
+@@ -296,11 +311,13 @@ const OPEN = 1;
+ export class WebSocketLink extends BaseLink {
+     #socket;
+     #compress;
++    #maxOutgoingFrameBytes;
+     #outbox = [];
+     constructor(socket, options = {}) {
+         super();
+         this.#socket = socket;
+         this.#compress = options.compress ?? false;
++        this.#maxOutgoingFrameBytes = options.maxOutgoingFrameBytes ?? Infinity;
+         const acceptPacked = options.acceptPacked ?? true;
+         // Binary messages as ArrayBuffer (browsers and Node's WebSocket default to Blob).
+         if ("binaryType" in socket)
+@@ -313,7 +330,7 @@ export class WebSocketLink extends BaseLink {
+             try {
+                 const data = event.data;
+                 if (typeof data === "string") {
+-                    this.deliver(parseFrame(data));
++                    this.deliver(parseFrame(data, acceptPacked));
+                     return;
+                 }
+                 if (!acceptPacked)
+@@ -338,12 +355,22 @@ export class WebSocketLink extends BaseLink {
+         socket.addEventListener("close", () => this.ended("socket closed"));
+     }
+     transmit(frame) {
+-        const data = packMessage(frame, this.#compress);
++        let data;
++        let bytes;
++        try {
++            data = packMessage(frame, this.#compress);
++            bytes = typeof data === "string"
++                ? (typeof Buffer !== "undefined" ? Buffer.byteLength(data, "utf8") : encoder.encode(data).byteLength)
++                : data.byteLength;
++            if (bytes > this.#maxOutgoingFrameBytes)
++                throw new RangeError("Outgoing Chord frame exceeds byte limit");
++        }
++        catch (error) { throw new FrameEncodingError(error); }
+         if (this.#socket.readyState === OPEN)
+             this.#socket.send(data);
+         else
+             this.#outbox.push(data);
+-        return typeof data === "string" ? data.length : data.byteLength;
++        return bytes;
+     }
+     shutdown() {
+         this.#outbox = [];

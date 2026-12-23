@@ -1,0 +1,48 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "todo-board",
+  "version": "0.8.0",
+  "description": "A shared ranked todo list saved in Promi's state/todo.sqlite: one list ordered by priority with an Unranked inbox, a not started / in progress / done checkbox, optional sections (Backlog = none) as chips that show or hide groups, card connections, linked chats and @todo#id references, with tools for chats and a canvas page.",
+  "extensions": {
+    "com.promi": {
+      "displayName": "Todo board",
+      "category": "Optional features",
+      "defaultEnabled": false,
+      "native": {
+        "contract": 1,
+        "entry": "./com.promi/tools/main.mjs"
+      },
+      "tools": {
+        "pinned": [
+          "todo_board"
+        ]
+      },
+      "dataVersion": 5,
+      "contributions": [
+        {
+          "id": "panel",
+          "kind": "threadPanel",
+          "title": "Todo board",
+          "file": "todo-board.page",
+          "entry": "./com.promi/ui/board.html",
+          "tools": [
+            "todo_board"
+          ],
+          "permissions": {
+            "capabilities": [
+              "scripts",
+              "tools.call"
+            ],
+            "tools": [
+              "todo_board",
+              "present",
+              "threads",
+              "notify"
+            ],
+            "reason": "Show the todo board and change it with the todo_board tool, which saves to todo.sqlite; open a card's files in the canvas (present); show the titles of chats linked to cards (threads) and start a new chat about a card (notify, without starting work)."
+          }
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,261 @@
+@layer promi-layout {
+  :where(:root) {
+    --mobile-chat-surface: var(--bg);
+    --mobile-chat-field: var(--bg-raised);
+    --mobile-chat-border: var(--border);
+    --mobile-chat-text: var(--text);
+    --mobile-chat-muted: var(--text-dim);
+    --mobile-chat-radius: calc(var(--radius) + 14px);
+    --mobile-chat-card-radius: var(--radius-surface);
+    --mobile-chat-hit-target: var(--workspace-touch-size);
+  }
+
+  :where(.mobile-chat-settings-backdrop) {
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    background: color-mix(in srgb, var(--text) 28%, transparent);
+    transition: opacity 0.22s ease;
+  }
+  :where(.mobile-chat-settings-backdrop[data-starting-style], .mobile-chat-settings-backdrop[data-ending-style]) { opacity: 0; }
+  /* A drawer from the left edge, the same shape as the chats sidebar. */
+  :where(.mobile-chat-settings) {
+    position: fixed;
+    z-index: 45;
+    inset: 0 auto 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    width: min(340px, 88vw);
+    padding: max(12px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+    border-right: 1px solid var(--mobile-chat-border);
+    border-radius: 0 var(--mobile-chat-radius) var(--mobile-chat-radius) 0;
+    background: var(--bg-sidebar, var(--mobile-chat-surface));
+    color: var(--mobile-chat-text);
+    box-shadow: 0 0 40px rgb(0 0 0 / 0.12);
+    overflow: hidden;
+    outline: none;
+    transition: transform 0.24s cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  :where(.mobile-chat-settings[data-starting-style], .mobile-chat-settings[data-ending-style]) { transform: translateX(-100%); }
+  @media (prefers-reduced-motion: reduce) {
+    :where(.mobile-chat-settings, .mobile-chat-settings-backdrop) { transition: none; }
+  }
+  :where(.mobile-chat-settings-heading) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 68px;
+    flex-shrink: 0;
+  }
+  :where(.mobile-chat-settings-heading h2) {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    line-height: 26px;
+    letter-spacing: -0.02em;
+  }
+  :where(.mobile-chat-settings-body) {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  :where(.mobile-chat-settings-close,
+    .mobile-composer-add .circle.attach, .mobile-composer-send, .mobile-composer-stop,
+    .mobile-composer-image-remove, .mobile-composer-document-remove) {
+    display: grid;
+    place-items: center;
+    flex: 0 0 var(--mobile-chat-hit-target);
+    width: var(--mobile-chat-hit-target);
+    height: var(--mobile-chat-hit-target);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: var(--mobile-chat-muted);
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+  :where(.mobile-chat-settings-close) { background: var(--bg-sidebar); }
+  :where(.mobile-chat-settings-close svg) {
+    width: 20px;
+    height: 20px;
+  }
+  :where(.mobile-chat-settings button:focus-visible,
+    .mobile-composer-row button:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  :where(.mobile-chat-model-fields) { display: grid; gap: 12px; }
+  :where(.mobile-chat-model-field) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+    min-height: 78px;
+    padding: 14px 16px;
+    border: 1px solid var(--mobile-chat-border);
+    border-radius: var(--mobile-chat-card-radius);
+    background: var(--mobile-chat-field);
+    color: var(--mobile-chat-muted);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  :where(.mobile-chat-model-select) {
+    width: 100%;
+    min-height: var(--mobile-chat-hit-target);
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    background: transparent;
+    color: var(--mobile-chat-text);
+    font-size: 16px;
+    line-height: 22px;
+  }
+  :where(.mobile-chat-usage) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    padding: 8px 4px;
+    margin-block: 12px;
+  }
+  :where(.mobile-chat-usage-label) {
+    display: block;
+    color: var(--mobile-chat-muted);
+    font-size: 12px;
+    line-height: 16px;
+  }
+  :where(.mobile-chat-usage-value) {
+    display: flex;
+    align-items: center;
+    min-height: var(--mobile-chat-hit-target);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--mobile-chat-text);
+    font-size: 18px;
+    font-weight: 500;
+    line-height: 24px;
+    text-align: left;
+  }
+  :where(.mobile-chat-action) {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    min-height: var(--mobile-chat-hit-target);
+    padding: 8px 4px;
+    border: 0;
+    border-top: 1px solid var(--mobile-chat-border);
+    border-radius: 0;
+    background: transparent;
+    color: var(--mobile-chat-text);
+    font: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+  }
+  :where(.mobile-chat-action svg) { width: 18px; height: 18px; flex-shrink: 0; }
+  :where(.mobile-chat-action:hover, .mobile-chat-settings-close:hover) {
+    background: var(--accent-soft);
+  }
+  :where(.mobile-composer-image-remove) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    background: var(--mobile-chat-field);
+  }
+  :where(.mobile-composer-image-remove svg, .mobile-composer-document-remove svg) { width: 16px; height: 16px; }
+  @media (max-width: 760px) {
+    :where([data-testid="message-composer"]) { padding: 0 12px 12px; }
+  }
+  /* Phones: the field (+ … text … send) at full width, then [nav] [attach · voice · sketch] [canvas]. */
+  :where(.composer-line) { display: contents; }
+  :where(.mobile-composer-line) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  :where(.composer-nav-button) {
+    display: grid;
+    place-items: center;
+    flex: 0 0 52px;
+    width: 52px;
+    height: 52px;
+    padding: 0;
+    border: 1px solid var(--mobile-chat-border);
+    border-radius: 50%;
+    background: var(--mobile-chat-field);
+    color: var(--mobile-chat-text);
+    cursor: pointer;
+    transition: transform 0.12s ease;
+  }
+  :where(.composer-nav-button svg) { width: 20px; height: 20px; }
+  :where(.composer-nav-button:active) { transform: scale(0.94); }
+  :where(.composer-nav-button[aria-expanded="true"]) { border-color: var(--accent); }
+  :where(.composer-nav-button:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) {
+    :where(.composer-nav-button) { transition: none; }
+  }
+  :where(.mobile-composer-row) {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    align-items: flex-end;
+    gap: 6px;
+    min-height: 52px;
+    padding: 3px 3px 3px 16px;
+    border: 1px solid var(--mobile-chat-border);
+    border-radius: var(--radius-composer);
+    background: var(--mobile-chat-field);
+  }
+  :where(.mobile-composer-row:focus-within, .dragging-image .mobile-composer-row) {
+    border-color: var(--accent);
+  }
+  :where(.mobile-composer-field) { flex: 1; min-width: 0; }
+  :where(.mobile-composer-input-row) { display: flex; gap: 6px; align-items: flex-end; }
+  /* Match Send’s 3px inset without changing the 16px inset for chips or dictation. */
+  :where(.mobile-composer-add) { display: flex; flex: none; margin-left: -13px; }
+  :where(.mobile-composer-add .circle.attach) { box-shadow: inset 0 0 0 1px var(--border-soft); }
+  :where(.mobile-composer-add .circle.attach svg) { width: 20px; height: 20px; }
+  :where(.mobile-composer-add .circle.attach[aria-expanded="true"]) {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  @media (max-width: 760px) {
+    :where([data-semantic-id="composer-attachment-menu"] [role="menuitem"]) {
+      min-height: var(--mobile-chat-hit-target);
+    }
+  }
+  :where(.mobile-composer-textarea) {
+    display: block;
+    flex: 1;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 12px 0;
+    margin: 0;
+    resize: none;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: var(--mobile-chat-text);
+    font: inherit;
+    font-size: 16px;
+    line-height: 20px;
+  }
+  :where(.mobile-composer-textarea::placeholder) { color: var(--mobile-chat-muted); }
+  :where(.mobile-composer-controls) { display: flex; align-items: center; gap: 2px; }
+  :where(.mobile-composer-send, .mobile-composer-stop) {
+    background: var(--text);
+    color: var(--bg);
+  }
+  :where(.mobile-composer-send:disabled) { background: var(--border); color: var(--text-dim); }
+  :where(.mobile-composer-row button:disabled, .mobile-composer-textarea:disabled, .mobile-chat-action:disabled) {
+    opacity: 0.5;
+    cursor: default;
+  }
+}

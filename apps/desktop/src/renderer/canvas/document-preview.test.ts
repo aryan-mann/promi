@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  HTML_PREVIEW_SANDBOX,
+  documentPreviewKind,
+  documentViewStorageKey,
+  initialDocumentView,
+} from "./document-preview.js";
+
+describe("document canvas preview", () => {
+  it("recognizes previewable document extensions", () => {
+    expect(documentPreviewKind("/tmp/report.html")).toBe("html");
+    expect(documentPreviewKind("/tmp/report.HTM")).toBe("html");
+    expect(documentPreviewKind("/tmp/README.md")).toBe("markdown");
+    expect(documentPreviewKind("/tmp/notes.markdown")).toBe("markdown");
+    expect(documentPreviewKind("/tmp/diagram.svg")).toBe("svg");
+    expect(documentPreviewKind("/tmp/diagram.SVG")).toBe("svg");
+    expect(documentPreviewKind("/tmp/report.html.txt")).toBeUndefined();
+    expect(documentPreviewKind("/tmp/notes.txt")).toBeUndefined();
+  });
+
+  it("opens editable Markdown for editing, HTML and SVG as a preview, and remembers an explicit view", () => {
+    expect(initialDocumentView("markdown", true)).toBe("edit");
+    expect(initialDocumentView("html", true)).toBe("preview");
+    expect(initialDocumentView("svg", true)).toBe("preview");
+    expect(initialDocumentView("html", true, "edit")).toBe("edit");
+    expect(initialDocumentView("markdown", false)).toBe("preview");
+    expect(initialDocumentView(undefined, true)).toBe("edit");
+    expect(initialDocumentView("markdown", true, "preview")).toBe("preview");
+    expect(initialDocumentView("html", false, "edit")).toBe("edit");
+    expect(documentViewStorageKey("markdown")).toBe("promi-canvas-document-view:markdown");
+  });
+
+  it("allows scripts without granting browser or app capabilities", () => {
+    expect(HTML_PREVIEW_SANDBOX).toBe("allow-scripts");
+    expect(HTML_PREVIEW_SANDBOX).not.toContain("allow-same-origin");
+    expect(HTML_PREVIEW_SANDBOX).not.toContain("allow-forms");
+    expect(HTML_PREVIEW_SANDBOX).not.toContain("allow-popups");
+    expect(HTML_PREVIEW_SANDBOX).not.toContain("allow-top-navigation");
+    expect(HTML_PREVIEW_SANDBOX).not.toContain("allow-downloads");
+  });
+});

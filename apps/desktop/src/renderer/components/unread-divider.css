@@ -1,0 +1,23 @@
+/* Where unread replies start when a chat is opened. */
+.unread-divider {
+  display: flex;
+  width: 100%;
+  max-width: var(--conversation-width);
+  margin: 0 auto 12px;
+  align-items: center;
+  gap: 10px;
+  color: var(--ask-promi-entry-attention);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+}
+.unread-divider::before,
+.unread-divider::after {
+  height: 1px;
+  flex: 1;
+  background: currentColor;
+  content: "";
+  opacity: 0.5;
+}
+.unread-divider::before { flex: 0 0 12px; }
+.unread-divider > span { flex: none; }

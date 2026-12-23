@@ -1,0 +1,32 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "credential-fixture",
+  "version": "0.1.0",
+  "description": "Test fixture: one Vault-referenced key for a fixed endpoint.",
+  "extensions": {
+    "com.promi": {
+      "displayName": "Credential fixture",
+      "defaultEnabled": false,
+      "native": { "contract": 1, "entry": "./com.promi/entry.mjs" },
+      "configuration": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "apiKey": {
+              "type": "string",
+              "title": "Reader API key",
+              "description": "Private Vault reference for the fixed reader endpoint.",
+              "default": "",
+              "format": "secret-ref",
+              "credentialEndpoint": "https://r.jina.ai/",
+              "credentialHosts": ["api.jina.ai"],
+              "keyHints": ["jina.api_key", "JINA_API_KEY"]
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}
