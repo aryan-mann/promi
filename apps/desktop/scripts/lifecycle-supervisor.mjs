@@ -17,7 +17,8 @@ const DRAIN_GRACE_MS = 60_000;
 const FORCED_STOP_GRACE_MS = 15_000;
 export const canCancelLifecycle = (phase) => phase === "installing" || phase === "building" || phase === "draining";
 export const compatibleRollback = (current, standby) => Boolean(current && standby && typeof current.compatibilityFingerprint === "string" && current.compatibilityFingerprint.length > 0 && current.compatibilityFingerprint === standby.compatibilityFingerprint);
-export const generationMatches = (expected, actual) => typeof expected === "string" && expected.length > 0 && expected === actual;
+import { generationMatches } from "./lifecycle-wire.mjs";
+export { generationMatches };
 const lifecycleGenerationMatches = (expected, actual) => expected === null && actual === null || generationMatches(expected, actual);
 
 /** Consume a confirmation only after the host successfully acknowledges its job. */

@@ -52,6 +52,16 @@ CLI `RELEASE.json` records source commit, dirty state, lockfile hash, version, P
 
 DMGs do not carry that identity file; the publisher refuses to certify/repair existing remote DMGs. Do not bypass the refusal or infer native acceptance from a fresh build. Offline installer/publication fixtures, checked-in CI, and package hooks prove neither publication nor effective GitHub security settings. Final publication requires separate owner approval and exact-byte evidence.
 
+### Mac desktop updates
+
+On a native Apple silicon or Intel Mac, an authorized local `pnpm package:mac` build produces an ad-hoc DMG in `apps/desktop/dist/`. Its ZIP and update feed stay under `dist/preview/`. Do not publish preview files. The app uses Electron’s embedded Node runtime, a self-contained preload and a separate production dependency tree for the core. Inspect both archives for local paths and verify the application signature after extraction.
+
+The packager minifies the shell and skips source maps, type declarations, redundant SDK sources and other platforms’ sandbox binaries in the desktop copy. The regex checker uses its JavaScript worker. Run `node apps/desktop/scripts/verify-mac-update.mjs` after packaging to check the ZIP, regex safety checks and a local plugin across two core launches. The DMG uses ULMO compression before signing. The updater reads the ZIP independently.
+
+For a release, set `CSC_NAME` to the Developer ID Application identity selector and `APPLE_KEYCHAIN_PROFILE` to the name of an existing notarytool profile on the trusted build Mac. Never put credentials in source or logs. After authorization, `pnpm --filter @promi/desktop package:mac --signed` signs and submits artifacts to Apple without publishing to GitHub. Check both the installed app and the ZIP against the same version. The release publisher requests this mode on macOS and includes the DMG, ZIP, checksums and architecture-specific Squirrel feed in GitHub Releases. Do not run it as a test. Use a new stable version for each source commit.
+
+The packaged Mac menu checks public GitHub metadata without credentials. Automatic checks are opt-in. Only an intact Developer ID signed installation in Applications can download in place. The feed URL is pinned to the selected version and architecture. Squirrel validates the replacement signature. Check for a partial release, declined download, restart after download, and independent plugin source, data, preferences and approvals across two signed releases with a disposable account. A local preview cannot establish live update acceptance.
+
 ## Public-source CI and dependency review
 
 The source workflow declares macOS 15 and Ubuntu 22.04 jobs on Node 22.19.0 and 24.19.0. It installs Linux sandbox prerequisites without weakening host namespace policy, uses frozen dependencies, runs strict notices/typecheck/tests, and compiles the browser without launching it. Electron downloads are omitted for these browser/core checks. Configuration is not proof of successful hosted execution or platform/browser acceptance.

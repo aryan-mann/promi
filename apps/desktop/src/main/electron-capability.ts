@@ -44,7 +44,10 @@ export class ElectronCapabilityServer {
   private server: Server | undefined;
   private urlValue: string | undefined;
 
-  constructor(private readonly getWindow: () => BrowserWindow | undefined) {}
+  constructor(
+    private readonly getWindow: () => BrowserWindow | undefined,
+    private readonly onNotificationClick?: (chatId?: string) => void,
+  ) {}
 
   get url(): string {
     if (!this.urlValue) throw new Error("Electron capability server has not started");
@@ -96,12 +99,7 @@ export class ElectronCapabilityServer {
           if (!Notification.isSupported()) throw new Error("Notifications are not supported here");
           const notification = new Notification({ title: input.title, body: input.body });
           const chatId = input.chatId;
-          notification.on("click", () => {
-            const window = this.getWindow(); if (!window) return;
-            window.show(); window.focus();
-            // The renderer listens for this window event and navigates; no new preload API.
-            if (chatId) void window.webContents.executeJavaScript(`window.dispatchEvent(new CustomEvent("promi:open-chat", { detail: ${JSON.stringify(chatId)} }))`).catch(() => {});
-          });
+          notification.on("click", () => this.onNotificationClick?.(chatId));
           notification.show();
           this.json(response, 200, { shown: true });
           return;

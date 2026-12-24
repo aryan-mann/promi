@@ -16,6 +16,12 @@ import { saveDraftsBeforeRefresh } from "./refresh-drafts.js";
 type Access = { kind: "checking" } | { kind: "ready" } | { kind: "unlocking" } | { kind: "password"; error?: string } |
   { kind: "unavailable"; error: string };
 
+function coreUnavailable(error: unknown): Access | undefined {
+  if (error instanceof Error && error.message.endsWith("core_unavailable")) {
+    return { kind: "unavailable", error: "Promi is reconnecting to your workspace. It will open automatically when ready." };
+  }
+}
+
 /** Keep the product workspace unmounted until the host releases its connection. */
 export function PasswordGate({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
@@ -47,9 +53,9 @@ export function PasswordGate({ children }: { children: ReactNode }) {
       },
       (error: unknown) => {
         if (cancelled) return;
-        setAccess(isPasswordRequiredError(error)
+        setAccess(coreUnavailable(error) ?? (isPasswordRequiredError(error)
           ? { kind: "password" }
-          : { kind: "unavailable", error: errorMessage(error) });
+          : { kind: "unavailable", error: errorMessage(error) }));
       },
     );
     return () => { cancelled = true; };
@@ -75,7 +81,7 @@ export function PasswordGate({ children }: { children: ReactNode }) {
       queryClient.setQueryData(coreConnectionKey, connection);
       setAccess({ kind: "unlocking" });
     } catch (error) {
-      setAccess({ kind: "password", error: isPasswordRequiredError(error)
+      setAccess(coreUnavailable(error) ?? { kind: "password", error: isPasswordRequiredError(error)
         ? "That password didn't work. Try again."
         : errorMessage(error) });
     } finally {

@@ -4,9 +4,9 @@ Follow the repository's current `AGENTS.md`; it is authoritative when requiremen
 
 ## Approval boundaries
 
-Do not run `pnpm dev`, `pnpm start`, `pnpm start:fresh`, Electron or another application launcher unless the user explicitly invites that launch for the specific step. Do not restart a live instance to verify a change. Human setup instructions in the README are not agent launch permission. `pnpm start` is not a harmless build check: first adoption installs dependencies, builds core/browser, runs scratch boot checks and starts the application.
+For live profiles, do not run `pnpm dev`, `pnpm start`, `pnpm start:fresh`, Electron or another application launcher unless the user explicitly invites that launch for the specific step. Do not restart a live instance to verify a change. Human setup instructions in the README are not agent launch permission. `pnpm start` is not a harmless build check: first adoption installs dependencies, builds core/browser, runs scratch boot checks and starts the application.
 
-Do not run `pnpm --filter @promi/desktop build` without explicit desktop-build approval. Package tests that launch extracted applications also require launch approval. Never use `pnpm release` as a check: it builds and publishes.
+Isolated test builds and launches in a temporary home and disposable profile are allowed under AGENTS.md. Stop only the test processes you start. Other desktop builds and live launches require explicit approval. Never use `pnpm release` as a check: it builds and publishes.
 
 ## Edit loop versus final gate
 

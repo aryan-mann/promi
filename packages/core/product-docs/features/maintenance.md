@@ -22,4 +22,12 @@ If Promi cannot connect or start, open `/__supervisor` at the same browser addre
 
 For a source-checkout production launch, you can also finish active work, save drafts, stop the existing launcher, then run `pnpm start:tailscale:fresh` (or `pnpm start:fresh` locally). This loads the latest supervisor and builds local app source before starting, preserving chats and settings. It installs the required locked packages for the new build and preserves live-process locks and recovery checks. Ordinary `pnpm start:tailscale` reuses the existing compiled app.
 
+## Promi for Mac
+
+In the installed app, choose **Promi → Check for Updates**. **Check Automatically** checks GitHub on startup and daily. You choose whether to download. Finish active work and save edits before restarting. Choosing **Later** after downloading applies the update on the next launch. Use **Show in Menu Bar** and **Open at Login** if wanted. Closing the window leaves Promi running. Quitting stops it.
+
+An update replaces the application. Your plugins, their saved copies, settings and chats live separately. A plugin may still need changes for compatibility. Keep personal changes to Promi itself in a separate source checkout. **Help → Copy Prompt to Port Custom Changes** gives you a request to paste into chat with your checkout or patch. Copying does not start a chat, inspect your files or change code.
+
+## Other launchers
+
 Development, Electron, compiled distributions and older launches may not support these controls. Read the reported capability and reason; do not replace a disabled action with an unapproved process kill or launch. Initial supervisor adoption, supervisor updates and Node/pnpm changes still need a manual launch. Application dependency changes can use Apply.

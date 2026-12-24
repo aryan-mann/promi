@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const generationMatches = (expected, actual) => typeof expected === "string" && expected.length > 0 && expected === actual;
+
 // Plain-Node launcher mirror of protocol/lifecycle.ts; compatibility is tested against it.
 const identifier = z.string().min(1).max(256);
 export const actionSchema = z.enum(["restart", "rebuild", "rollback"]);

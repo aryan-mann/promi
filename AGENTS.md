@@ -25,17 +25,17 @@ not alternate development branches.
 
 When updating dependencies, use the repository's [update-dependencies skill](.agents/skills/update-dependencies/SKILL.md) to check each candidate for upstream replacements for local workarounds.
 
-## Never launch the app yourself
+## Launching Promi for tests
 
-**Do not run the app.** No `pnpm dev`, no `electron .`, no packaged build, not even "just to check
-it starts". Launching it steals window focus, takes over the single-instance lock, and interrupts
-whatever the user is doing. The user runs the app; you read what it left behind.
+**Isolated test launches do not require user approval.** You may build, launch and relaunch a
+scratch copy to verify the feature you are working on. Use a disposable profile, separate shared
+workspace and runtime registry, and independent loopback ports. Give Electron its own temporary
+user-data directory and isolate OS preferences. Keep real accounts, credentials and login items out
+of the test. Stop only the processes you started and clean up the scratch session afterward.
 
-The one exception is an explicit, temporary invitation ("go ahead and run it", "you can launch it
-this once"). That permission covers that moment only. Do not carry it forward to a later step in
-the same session, and do not assume it again in a future session.
-
-If you believe something can only be diagnosed by running the app, say so and ask.
+For a non-isolated launch, ask for an explicit, temporary invitation first. Starting another copy
+can take over the single-instance lock, steal focus or interrupt the user’s work. Permission for a
+live launch covers that moment only. Do not carry it forward to later steps or sessions.
 
 ## Verify without launching
 
@@ -43,7 +43,7 @@ Everything below is fair game and requires no window:
 
 - For each edit, use the [three-minute development check](docs/development/verification.md): `pnpm test <changed files>` in a shared tree or `pnpm test` for all local changes. It includes typechecking for code. Do not run the full gate on each iteration.
 - Before pushing to `main`, require completed, passing `pnpm test:full` and `pnpm typecheck` results for the exact commit being pushed, from a clean checkout or an isolated snapshot of that commit. A failed or incomplete run of either command blocks the push. This also applies when a push is explicitly requested. Never bypass the gate.
-- Do **not** run `pnpm --filter @promi/desktop build` unless the user explicitly asks for a desktop build. Typecheck and focused tests are the default verification path.
+- Do **not** run `pnpm --filter @promi/desktop build` unless the user explicitly asks for a desktop build or the build is needed for an isolated test as described above. Typecheck and focused tests are the default verification path.
 - `apps/desktop/probe-core.mjs` starts the real core under plain Node and connects with `ChatClient`,
   without opening a window. Build the core first, and always use a scratch profile:
 

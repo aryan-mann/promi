@@ -5,7 +5,8 @@ import type { TailscaleServeController } from "./tailscale-serve.mjs";
 export function createBrowserSharing(options: {
   profileRoot: string;
   binary?: string;
-  supervisor: LifecycleSupervisor;
+  supervisor?: LifecycleSupervisor;
+  desktop?: { connection(): import("@promi/protocol").CoreConnection | undefined; generation: string };
   rendererOutput: string;
   passwordGate: {
     readonly enabled: boolean;

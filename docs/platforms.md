@@ -17,6 +17,12 @@ Windows is not supported: the installer, the release script and background mode 
 archive is built on its own platform (`scripts/release.mjs` refuses cross-builds), and
 `scripts/install.sh` refuses an archive whose `RELEASE.json` names another platform or architecture.
 
+### Checking a Mac update
+
+For an authorized preview, build on the target Mac with `pnpm package:mac`. See [release verification](development/release-verification.md#mac-desktop-updates) for the signing and publication steps. From the repository root, `node apps/desktop/scripts/verify-mac-update.mjs` checks the local preview ZIP against its feed, verifies the extracted app and tests a local plugin across two plain Node cores in a disposable profile. It opens no desktop window.
+
+Pass a trusted update ZIP as the first argument and a trusted previous version’s extracted `Promi.app/Contents/Resources/core/dist` directory as the second to test a version change. The default uses the current checkout build as the starting point. This check executes code from both inputs. Only use artifacts you trust.
+
 ## Runtimes
 
 | Component | Version | Notes |

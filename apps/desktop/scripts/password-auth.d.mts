@@ -16,6 +16,7 @@ export function consumePasswordVerifier(env?: NodeJS.ProcessEnv): PasswordVerifi
 export function hasPasswordVerifier(env?: Readonly<NodeJS.ProcessEnv>): boolean;
 export function requirePasswordVerifier(env?: NodeJS.ProcessEnv, options?: { input?: PasswordInput; output?: PasswordOutput }): Promise<PasswordVerifier | undefined>;
 export function replacePasswordVerifier(env?: NodeJS.ProcessEnv, options?: { input?: PasswordInput; output?: PasswordOutput }): Promise<PasswordVerifier>;
+export function remotePasswordGate(password: string): PasswordGate;
 export class PasswordGate {
   constructor(verifier: PasswordVerifier | undefined);
   readonly enabled: boolean;

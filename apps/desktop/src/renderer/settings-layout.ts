@@ -3,7 +3,7 @@ export interface SettingsPage {
   readonly description: string;
   readonly scope: string;
   readonly keywords: string;
-  readonly available?: "web";
+  readonly available?: "web" | "desktop";
 }
 
 /** One leaf is one focused page. Scope explains a setting; it does not organize navigation. */
@@ -29,7 +29,7 @@ export const SETTINGS_PAGES = {
   policies: { label: "Tool policies", description: "Choose when tool calls are allowed, blocked or need confirmation.", scope: "Shared defaults · chats can have overrides", keywords: "security permissions rules ask deny allow json logic test call judge classifier model policy evaluation" },
   "security-judge": { label: "Policy judge", description: "Choose the model that evaluates plain-language security rules.", scope: "Shared across devices", keywords: "judge classifier configuration security model policy evaluation" },
   "app-identity": { label: "This app", description: "Name, icon, installation, notifications and remote access.", scope: "This address", keywords: "pwa identity logo accent hue colour color branding installed name login background wallpaper image url install app home screen standalone iphone safari android notifications alerts background completion tailscale serve remote access sharing owner email private network", available: "web" },
-  "remote-access": { label: "Remote access", description: "Use Tailscale Serve to reach this Promi from your own devices.", scope: "This server · manage from its local address", keywords: "tailscale serve sharing remote access owner email private network login", available: "web" },
+  "remote-access": { label: "Remote access", description: "Use Tailscale Serve to reach this Promi from your own devices.", scope: "This Mac", keywords: "tailscale serve sharing remote access owner port password private network login", available: "desktop" },
   installation: { label: "Install app", description: "Add Promi to this device for a standalone app window.", scope: "This device", keywords: "pwa install home screen standalone iphone safari android", available: "web" },
   notifications: { label: "Notifications", description: "Receive completion notifications while Promi is in the background.", scope: "This device", keywords: "response finished notification permission background completion alerts", available: "web" },
   maintenance: { label: "App & updates", description: "Reload resources, apply local changes or recover this running app.", scope: "This running instance", keywords: "reload resources restart rebuild rollback update logs diagnostics recovery restore version" },
@@ -47,18 +47,19 @@ export const SETTINGS_GROUPS = [
   { id: "extensions", label: "Capabilities", pages: ["plugins", "skills", "connections", "voice"] },
   { id: "security", label: "Access & safety", pages: ["workspace", "security", "vault"] },
   { id: "chats", label: "Chats", pages: ["archived"] },
-  { id: "other", label: "This app", pages: ["chat-import", "maintenance"] },
+  { id: "other", label: "This app", pages: ["remote-access", "chat-import", "maintenance"] },
 ] as const satisfies readonly SettingsGroup[];
 export type SettingsGroupId = (typeof SETTINGS_GROUPS)[number]["id"];
 
 export interface SettingsAvailability {
   readonly web: boolean;
+  readonly desktopSharing?: boolean;
 }
 
 export function availableSettingsGroups(availability: SettingsAvailability): SettingsGroup[] {
   return SETTINGS_GROUPS.map((group) => ({ ...group, pages: group.pages.filter((id) => {
     const page: SettingsPage = SETTINGS_PAGES[id];
-    return !page.available || availability[page.available];
+    return !page.available || (page.available === "desktop" ? !availability.web && availability.desktopSharing === true : availability.web);
   }) })).filter((group) => group.pages.length > 0);
 }
 
@@ -85,7 +86,6 @@ export const MERGED_SETTINGS_PAGES: Partial<Record<SettingsView, SettingsView>> 
   "plugin-styles": "chat-import",
   "app-identity": "chat-import",
   installation: "chat-import",
-  "remote-access": "chat-import",
 };
 
 export function availableSettingsView(requested: SettingsView, groups: readonly SettingsGroup[]): SettingsView {

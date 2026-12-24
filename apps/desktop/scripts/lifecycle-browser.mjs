@@ -6,7 +6,7 @@ import { guardPrivateCredentials } from "./private-credentials-wire.mjs";
 import { guardComputerRequests } from "./computer-wire.mjs";
 import { readFile, realpath, stat } from "node:fs/promises";
 import { extname, isAbsolute, relative, resolve, sep } from "node:path";
-import { generationMatches } from "./lifecycle-supervisor.mjs";
+import { generationMatches } from "./lifecycle-wire.mjs";
 import { prepareSchema, confirmSchema, cancelSchema, interruptSchema, statusSchema, supervisorStatusSchema, supervisorDiagnosticsSchema, prepareResultSchema } from "./lifecycle-wire.mjs";
 
 const PREFIX = "/__promi/lifecycle";
@@ -143,7 +143,7 @@ ${failed ? '<p class="hint"><a class="fix" href="/__supervisor">See what went wr
 }
 
 /** Stable production endpoint. Security policy is injected from the existing browser launcher. */
-export function createProductionBrowser({ supervisor, getConnection, rendererOutput, origin, tls, authorize, passwordMiddleware, passwordAuthorized, guardWebSocket, debugMiddleware = (_request, _response, next) => next(), unsupportedReason, pwaIdentity, hostRequest, trustedProxyOrigin }) {
+export function createProductionBrowser({ supervisor, fixedGeneration, getConnection, rendererOutput, origin, tls, authorize, passwordMiddleware, passwordAuthorized, guardWebSocket, debugMiddleware = (_request, _response, next) => next(), unsupportedReason, pwaIdentity, hostRequest, trustedProxyOrigin }) {
   // Capture the host UI at launch so checkout edits cannot partially update it.
   const recoveryAssets = new Map([
     [SUPERVISOR, readFile(new URL("./supervisor-page.html", import.meta.url)).catch(() => null)],
@@ -161,7 +161,7 @@ export function createProductionBrowser({ supervisor, getConnection, rendererOut
     socket.on("error", () => socket.destroy());
     socket.once("close", () => { sockets.delete(socket); upgraded.delete(socket); });
   };
-  const fallbackGeneration = "unmanaged";
+  const fallbackGeneration = fixedGeneration ?? "unmanaged";
   const generation = () => supervisor?.active()?.id ?? fallbackGeneration;
   const connection = () => supervisor ? supervisor.connection() : getConnection();
   const retained = () => supervisor ? supervisor.retained() : [{ id: fallbackGeneration, rendererOutput }];
@@ -201,14 +201,14 @@ export function createProductionBrowser({ supervisor, getConnection, rendererOut
       const core = connection();
       if (!core) { json(response, 503, { error: "core_unavailable" }); return; }
       const publicOrigin = origin();
-      json(response, 200, { httpOrigin: publicOrigin, webSocketUrl: `${publicOrigin.replace(/^http/, "ws")}/pi`, token: core.token, serverId: core.serverId, ...(supervisor ? { generation: supervisor.active().id } : {}) });
+      json(response, 200, { httpOrigin: publicOrigin, webSocketUrl: `${publicOrigin.replace(/^http/, "ws")}/pi`, token: core.token, serverId: core.serverId, ...(supervisor || fixedGeneration ? { generation: generation() } : {}) });
       return;
     }
     if (/^\/app\/lifecycle(?:\/|$)/.test(path)) { json(response, 403, { error: "host_only" }); return; }
     if (/^\/(?:app|pi|health)(?:\/|$)/.test(path)) {
       const core = connection();
       if (!core) { json(response, 503, { error: "core_unavailable" }); return; }
-      if (supervisor && !["GET", "HEAD"].includes(request.method) && !generationMatches(request.headers["x-promi-generation"], generation())) {
+      if ((supervisor || fixedGeneration) && !["GET", "HEAD"].includes(request.method) && !generationMatches(request.headers["x-promi-generation"], generation())) {
         json(response, 409, { error: "refresh_required", message: "This page belongs to an older build. Save drafts and refresh before making changes." });
         return;
       }
@@ -259,7 +259,15 @@ export function createProductionBrowser({ supervisor, getConnection, rendererOut
       // from its reused slot under the old generation URL.
       if (!retained().some((value) => value.id === descriptor.id)) { json(response, 410, { error: "generation_retired" }); return; }
       if (page) {
-        const html = pageForGeneration(contents.toString("utf8"), descriptor.id);
+        let html = pageForGeneration(contents.toString("utf8"), descriptor.id);
+        if (fixedGeneration && trustedProxyOrigin) {
+          // The file-based desktop build permits loopback for its local client.
+          // The remote page only needs its own HTTPS and WSS origins.
+          const ws = new URL(trustedProxyOrigin);
+          ws.protocol = "wss:";
+          html = html.replace(/connect-src [^";]+/, "connect-src 'self' " + ws.origin)
+            .replace(/frame-src [^";]+/, "frame-src 'self'");
+        }
         contents = Buffer.from(pwaIdentity ? await pwaIdentity.page(html) : html);
       }
       if (extname(file) === ".webmanifest") {
@@ -307,7 +315,7 @@ export function createProductionBrowser({ supervisor, getConnection, rendererOut
       const url = new URL(request.url ?? "/", origin());
       if (!/^\/(?:pi|app\/socket\.io)(?:\/|$)/.test(url.pathname)) { reject("404 Not Found"); return; }
       if (request.headers.origin !== origin()) { reject("403 Forbidden"); return; }
-      if (supervisor && !generationMatches(url.searchParams.get("promiGeneration"), generation())) { reject("409 Conflict"); return; }
+      if ((supervisor || fixedGeneration) && !generationMatches(url.searchParams.get("promiGeneration"), generation())) { reject("409 Conflict"); return; }
       const core = connection();
       if (!core) { reject("503 Service Unavailable"); return; }
       const target = proxyTarget(request.url, core.httpOrigin);

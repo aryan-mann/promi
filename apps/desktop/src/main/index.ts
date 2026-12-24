@@ -1,5 +1,5 @@
 import { appendFileSync, watch } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import {
   APP_ID,
@@ -8,8 +8,11 @@ import {
   ENV_OPERATING_ENVIRONMENT,
 } from "@promi/config";
 import { CORE_CONNECTION_CHANNEL } from "@promi/protocol";
-import { BrowserWindow, app, dialog, ipcMain, shell, systemPreferences } from "electron";
+import { BrowserWindow, app, autoUpdater, dialog, ipcMain, protocol, shell, systemPreferences } from "electron";
 
+import { claimDesktopProfile } from "../../scripts/desktop-profile.mjs";
+import { desktopSharing } from "./desktop-sharing.js";
+import { installMacMenu } from "./mac-desktop.js";
 import { CoreSupervisor } from "./core-supervisor.js";
 import { ElectronCapabilityServer } from "./electron-capability.js";
 import { appMediaDevice, appPageMatcher, coreHasAudioAction } from "./media-permissions.js";
@@ -19,10 +22,13 @@ import { PasswordGate, consumePasswordVerifier } from "../../scripts/password-au
 
 let electronSession: string | undefined;
 
+let sharing: Awaited<ReturnType<typeof desktopSharing>> | undefined;
 let mainWindow: BrowserWindow | undefined;
+let macMenu: ReturnType<typeof installMacMenu> | undefined;
 let supervisor: CoreSupervisor | undefined;
 let electronCapability: ElectronCapabilityServer | undefined;
 let quitting = false;
+let installingUpdate = false;
 let restartAttempt = 0;
 let restartTimer: NodeJS.Timeout | undefined;
 let stableCoreTimer: NodeJS.Timeout | undefined;
@@ -43,7 +49,7 @@ function log(line: string): void {
 }
 
 function coreEntryPath(): string {
-  if (process.env.PROMI_CORE_ENTRY) return resolve(process.env.PROMI_CORE_ENTRY);
+  if (!app.isPackaged && process.env.PROMI_CORE_ENTRY) return resolve(process.env.PROMI_CORE_ENTRY);
   if (app.isPackaged) return join(process.resourcesPath, "core", "dist", "serve.mjs");
   return resolve(__dirname, "../../../..", "packages/core/dist/serve.mjs");
 }
@@ -94,7 +100,27 @@ function restrictMediaAccess(window: BrowserWindow, isAppPage: (url: string) => 
       && details.isMainFrame && details.requestingUrl !== undefined && isAppPage(details.requestingUrl));
 }
 
-function createWindow(): BrowserWindow {
+const devServerUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
+const isAppPage = appPageMatcher({
+  ...(devServerUrl ? { devServerUrl } : {}),
+  rendererIndexPath: join(__dirname, "../renderer/index.html"),
+});
+
+function openWindow(chatId?: string): void {
+  if (quitting) return;
+  macMenu?.restoreDock();
+  if (!mainWindow) { mainWindow = createWindow(chatId); return; }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+  if (chatId) {
+    void mainWindow.webContents.executeJavaScript(
+      `window.dispatchEvent(new CustomEvent("promi:open-chat", { detail: ${JSON.stringify(chatId)} }))`,
+    ).catch(() => {});
+  }
+}
+
+function createWindow(chatId?: string): BrowserWindow {
   const window = new BrowserWindow({
     width: 1_240,
     height: 840,
@@ -115,18 +141,19 @@ function createWindow(): BrowserWindow {
     },
   });
 
-  restrictMediaAccess(window, appPageMatcher({
-    ...(process.env.ELECTRON_RENDERER_URL ? { devServerUrl: process.env.ELECTRON_RENDERER_URL } : {}),
-    rendererIndexPath: join(__dirname, "../renderer/index.html"),
-  }));
+  restrictMediaAccess(window, isAppPage);
+  window.on("closed", () => { if (mainWindow === window) mainWindow = undefined; });
+  window.webContents.on("will-navigate", (event, url) => {
+    if (!isAppPage(url)) event.preventDefault();
+  });
   window.once("ready-to-show", () => window.show());
   window.webContents.setWindowOpenHandler(({ url }) => {
-    void shell.openExternal(url);
+    if (/^https?:\/\//iu.test(url)) void shell.openExternal(url);
     return { action: "deny" };
   });
-  const devServerUrl = process.env.ELECTRON_RENDERER_URL;
   if (devServerUrl) void window.loadURL(devServerUrl);
-  else void window.loadFile(join(__dirname, "../renderer/index.html"));
+  else void window.loadFile(join(__dirname, "../renderer/index.html"),
+    chatId ? { hash: "/?chat=" + encodeURIComponent(chatId) } : {});
   return window;
 }
 
@@ -227,53 +254,100 @@ function watchCoreSources(): void {
   }
 }
 
+const desktopMac = process.platform === "darwin" && app.isPackaged;
+if (desktopMac) protocol.registerSchemesAsPrivileged([{
+  scheme: "promi-local", privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true },
+}]);
+
+function openRemoteAccess(): void {
+  openWindow();
+  const contents = mainWindow?.webContents;
+  if (!contents) return;
+  const go = () => {
+    if (isAppPage(contents.getURL())) void contents.executeJavaScript(
+      "location.hash = '/settings?section=other&view=remote-access'",
+    ).catch(() => {});
+  };
+  if (contents.isLoadingMainFrame()) contents.once("did-finish-load", go);
+  else go();
+}
+
 app.setName(APP_NAME);
 if (process.platform === "darwin") app.setAboutPanelOptions({ applicationName: APP_NAME });
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  const passwordGate = new PasswordGate(consumePasswordVerifier());
-  app.on("second-instance", () => {
-    mainWindow?.show();
-    mainWindow?.focus();
-  });
-
+  let profile: { release(): void } | undefined;
+  const releaseProfile = () => {
+    const lease = profile;
+    profile = undefined;
+    lease?.release();
+  };
+  process.once("exit", releaseProfile);
   app.whenReady().then(async () => {
+    let passwordGate: PasswordGate;
+    try {
+      if (app.isPackaged) {
+        profile = await claimDesktopProfile(app.getPath("userData"), dirname(coreEntryPath()));
+      }
+      passwordGate = new PasswordGate(consumePasswordVerifier());
+    } catch {
+      delete process.env.PROMI_PASSWORD;
+      dialog.showErrorBox("Promi couldn’t open this profile",
+        "Close any other Promi instance using this profile and reopen the app. Older profiles require migration. No password reset is needed.");
+      app.quit();
+      return;
+    }
     if (process.platform === "win32") app.setAppUserModelId(APP_ID);
     if (process.platform === "darwin" && app.dock) app.dock.setIcon(appIconPath());
     ipcMain.handle(CORE_CONNECTION_CHANNEL, (event, password: unknown) => {
-      if (event.sender !== mainWindow?.webContents) throw new Error("unauthorized_renderer");
+      if (event.sender !== mainWindow?.webContents || event.senderFrame !== event.sender.mainFrame ||
+          !isAppPage(event.sender.getURL())) throw new Error("unauthorized_renderer");
+      const connection = supervisor?.connection;
+      if (!connection) throw new Error("core_unavailable");
       if (password !== undefined && passwordGate.enabled) {
         electronSession = passwordGate.authenticate(password, "electron");
       }
       if (!passwordGate.authorized(electronSession)) throw new Error("password_required");
-      const connection = supervisor?.connection;
-      if (!connection) throw new Error("Promi core is not connected");
       return connection;
     });
 
     try {
-      electronCapability = new ElectronCapabilityServer(() => mainWindow);
+      electronCapability = new ElectronCapabilityServer(() => mainWindow, openWindow);
       await electronCapability.start();
       process.env.PROMI_ELECTRON_CALLBACK_URL = electronCapability.url;
       process.env.PROMI_ELECTRON_CALLBACK_TOKEN = electronCapability.bearerToken;
       await startCore();
       watchCoreSources();
-      mainWindow = createWindow();
     } catch (error) {
       log(`Promi core failed to start: ${String(error)}`);
       scheduleCoreRestart();
-      mainWindow = createWindow();
     }
 
-    app.on("activate", () => {
-      if (BrowserWindow.getAllWindows().length === 0) mainWindow = createWindow();
-    });
+    if (quitting) return;
+    if (desktopMac) {
+      sharing = await desktopSharing(createAppPaths().root, join(__dirname, "../renderer"), () => supervisor?.connection);
+      protocol.handle("promi-local", request => {
+        const contents = mainWindow?.webContents;
+        if (!contents || !isAppPage(contents.getURL()) || !passwordGate.authorized(electronSession)) return new Response(null, { status: 403 });
+        return sharing?.request(request) ?? new Response(null, { status: 503 });
+      });
+      macMenu = installMacMenu(appIconPath(), () => openWindow(), openRemoteAccess, () => {
+        installingUpdate = true;
+        app.quit();
+      });
+    }
+    app.on("second-instance", () => openWindow());
+    app.on("activate", () => openWindow());
+    const quietLogin = macMenu && app.getLoginItemSettings().wasOpenedAtLogin && macMenu.enterBackground();
+    if (!quietLogin) openWindow();
   });
 
   app.on("window-all-closed", () => {
+    if (quitting) return;
     if (process.platform !== "darwin") app.quit();
+    else macMenu?.enterBackground();
   });
 
   app.on("before-quit", (event) => {
@@ -282,6 +356,11 @@ if (!app.requestSingleInstanceLock()) {
     if (restartTimer) clearTimeout(restartTimer);
     if (stableCoreTimer) clearTimeout(stableCoreTimer);
     event.preventDefault();
-    void Promise.all([supervisor?.stop(), electronCapability?.close()]).finally(() => app.quit());
+    void Promise.allSettled([sharing?.close(), supervisor?.stop(), electronCapability?.close()]).then(results => {
+      if (results[0]?.status === "rejected") log("Could not verify Tailscale route removal. Remote listener stopped.");
+      releaseProfile();
+      if (installingUpdate) autoUpdater.quitAndInstall();
+      else app.quit();
+    });
   });
 }

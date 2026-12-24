@@ -6,16 +6,17 @@ import { createTailscaleServe } from "./tailscale-serve.mjs";
 import { createSharingRequest } from "./tailscale-sharing.mjs";
 
 /** A second FRONT DOOR to one supervised core, not a second runtime/profile writer. */
-export async function createBrowserSharing({ profileRoot, binary, supervisor, rendererOutput, passwordGate, run }) {
+export async function createBrowserSharing({ profileRoot, binary, supervisor, rendererOutput, passwordGate, run, desktop }) {
   if (!passwordGate.enabled) throw new Error("Remote sharing requires password login");
   const controller = await createTailscaleServe({
-    directory: join(profileRoot, "tailscale-serve"), binary, run,
+    directory: join(profileRoot, desktop ? "desktop-serve" : "tailscale-serve"), binary, run, desktop: Boolean(desktop),
     async startIngress({ origin, authorize, port }) {
       const publicOrigin = () => origin;
       const passwordAuthorized = (request) => passwordGate.authorized(sessionCookie(request, true, origin));
       const host = createProductionBrowser({
         supervisor,
-        getConnection: () => supervisor.connection(),
+        getConnection: desktop?.connection ?? (() => supervisor.connection()),
+        fixedGeneration: desktop?.generation,
         rendererOutput,
         origin: publicOrigin,
         // Only this owner-gated loopback listener accepts explicitly configured Serve TLS context.
@@ -31,9 +32,9 @@ export async function createBrowserSharing({ profileRoot, binary, supervisor, re
         pwaIdentity: createPwaIdentity({
           directory: join(profileRoot, "pwa-identities"),
           origin: publicOrigin,
-          rendererOutput: () => supervisor.active()?.rendererOutput ?? rendererOutput,
+          rendererOutput: () => supervisor?.active()?.rendererOutput ?? rendererOutput,
           authorized: passwordAuthorized,
-          generation: () => supervisor.active()?.id,
+          generation: () => supervisor?.active()?.id ?? desktop?.generation,
           defaultName: "Promi",
         }),
         hostRequest: createSharingRequest({

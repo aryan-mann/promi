@@ -2,13 +2,19 @@
 
 Local repository production browser hosts can expose the same supervised application through an additional loopback ingress and Tailscale Serve HTTPS. Settings → App → Remote access is host-owned: no agent runtime or second profile writer is created, and toggling sharing does not rebuild/restart the core.
 
-## Adoption and scope
+## Packaged Mac app
 
-This host change needs a separately approved manual launcher adoption plus a captured renderer Rebuild. Do not restart the current control conversation to apply it. Start the adopted source production host locally with `pnpm start`; the existing `start:tailscale` direct-certificate mode remains unchanged and cannot manage this Serve configuration. Development, Electron and compiled distributions report unsupported rather than pretend to manage sharing.
+Open **Promi → Remote Access…** or **Settings → This app → Remote access**. Sign in to Tailscale on both devices using the same account. Choose an unused HTTPS port (default 1337), turn on the switch, set a separate password of at least 12 characters and confirm. Copy the displayed HTTPS address and open it on the other device. This gives access to the same workspace, including agent tools. Keep the Mac awake.
+
+The unlocked local Electron window manages the route. A separate listener proxies to the running core. The password verifier and sessions stay in memory. Enabling **Run in Background** keeps access available after the last window closes. Turning sharing off or quitting completely revokes access and attempts to remove the exact route. A crash can leave a stale Serve mapping. Check Serve status if cleanup fails. The next launch attempts cleanup using the private desktop-serve receipt and never restores access automatically.
+
+## Browser adoption and scope
+
+This host change needs a separately approved manual launcher adoption plus a captured renderer Rebuild. Do not restart the current control conversation to apply it. Start the adopted source production host locally with `pnpm start`; the existing `start:tailscale` direct-certificate mode remains unchanged and cannot manage this Serve configuration. Development and standalone CLI distributions report unsupported rather than pretend to manage sharing.
 
 The direct-certificate launcher no longer removes a presumed legacy Serve route during startup; foreign mappings must be inspected by their owner rather than deleted to free a port.
 
-The implementation manages one root HTTPS Serve route on port443. It requires an existing running, user-owned Tailscale node and HTTPS certificate domain setup. It never signs in, enables global tailnet HTTPS policy, configures Funnel, resets Serve or changes tailnet grants. Occupied or changed routes fail with a conflict; only an exactly owned route may be removed. Another actor’s configuration is not Promi’s to repair. Route changes are rechecked, but the Tailscale CLI does not provide Promi with a cross-application configuration lock; concurrent external administration requires review.
+The browser launcher manages one root HTTPS Serve route on port 443. The Mac app uses the selected port. It requires an existing running, user-owned Tailscale node and HTTPS certificate domain setup. It never signs in, enables global tailnet HTTPS policy, configures Funnel, resets Serve or changes tailnet grants. Occupied or changed routes fail with a conflict; only an exactly owned route may be removed. Another actor’s configuration is not Promi’s to repair. Route changes are rechecked, but the Tailscale CLI does not provide Promi with a cross-application configuration lock; concurrent external administration requires review.
 
 ## Authentication and transport
 
@@ -18,7 +24,7 @@ Serve strips client-supplied identity headers and supplies the authenticated pee
 
 The Settings management endpoint `/__promi/sharing` is local-only, password authenticated, same-origin JSON and generation/revision checked. Its fixed input contains only desired enabled state and allowed login, never commands, paths, arbitrary ports or environment values. Renderer confirmation describes the network effect before submission. Remote clients can read an unsupported explanation but cannot change local sharing policy.
 
-## Persistence and revocation
+## Browser persistence and revocation
 
 Private host configuration lives beneath the selected profile’s `tailscale-serve/`, outside model-visible `state/`, application generations and source. Desired state, actual observed state and owned-route receipt are distinct. Invalid private files must not be overwritten as guessed defaults. Failure of optional sharing setup leaves the local host/recovery available. The runtime manifest still describes the primary local origin; use sharing status, not that primary exposure field alone, to inspect the additional Serve entry.
 

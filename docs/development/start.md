@@ -28,6 +28,22 @@ A manifest whose `identity.repositoryRoot` has no `.git` directory, such as an i
 
 Before attempting such a change, tell the user plainly, for example: "This is the installed release, so I can only add plugins here. To change Promi itself, run it from a source checkout with `pnpm start:tailscale`." Then stop until they switch or ask for a plugin instead.
 
+### Installed desktop profile
+
+Finder launches keep chats, plugins and the optional desktop password in a separate profile under ~/Library/Application Support/Promi/profile. Updates replace the application bundle and keep this directory. The browser and older ~/.promi data are separate. No credentials or conversations are imported automatically. An explicit PROMI_PROFILE_HOME or PROMI_PROFILE_DIRNAME takes priority. Only one launcher may own a profile at a time.
+
+### Running in the background on macOS
+
+Enable **Promi → Run in Background** to keep the core running without a Dock icon when the last window closes. The window closes normally, freeing its renderer. Use the Promi menu bar icon to reopen the window. **Quit Promi Completely** in either the app menu or the menu bar icon stops the core and releases the profile. Use it before manually replacing the app. You can also quit with ⌘Q while the app is active. **Open at Login** is independent. Enable both for a quiet start at login.
+
+### Porting custom changes from a Mac installation
+
+To open the same workspace from another device, use **Promi → Remote Access…**. Choose an unused HTTPS port, enable Tailscale and set a session password. See [Tailscale Serve sharing](tailscale-serve.md) for prerequisites and cleanup.
+
+The packaged Mac app has no editable source tree and may have no runtime manifest. Do not edit the signed bundle. User plugins and their lifecycle records belong to the profile and survive app replacement. Check for a plugin compatibility or name conflict before assuming data was lost.
+
+A user may explicitly request a port into a **separate** source checkout. Establish the old base and target release tag, obtain the edited checkout or patch and permission to inspect it, and inventory tracked and untracked changes without exposing credentials or profile files. Compare against the target and identify changes already present upstream. Propose a plugin where possible. With approval, port to an independent copy, test it and report remaining conflicts. Keep the original untouched. A custom app build requires a separate launch decision and cannot be installed as an official update.
+
 ## Use a stable control plane
 
 Prefer two web instances from the same checkout:

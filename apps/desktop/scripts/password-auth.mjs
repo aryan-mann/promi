@@ -176,6 +176,13 @@ function readHiddenLine(question, input, output) {
   });
 }
 
+/** A separate remote login for this desktop session. No verifier file. */
+export function remotePasswordGate(password) {
+  if (passwordInput(password).trim().length < 12) throw new Error("Use at least 12 characters.");
+  const salt = randomBytes(16);
+  return new PasswordGate({ version: 1, salt: salt.toString("hex"), hash: derive(password, salt).toString("hex") });
+}
+
 export class PasswordGate {
   #verifier;
   #sessions = new Map();

@@ -7,6 +7,13 @@ const pages = (search: string) => searchSettingsGroups(groups, search).flatMap((
 const desktop = availableSettingsGroups({ web: false });
 
 describe("focused Settings navigation", () => {
+  it("only exposes the desktop sharing controls on supported hosts", () => {
+    const mac = availableSettingsGroups({ web: false, desktopSharing: true });
+    expect(settingsPageFor(mac, "other", "remote-access")).toBe("remote-access");
+    for (const host of [groups, desktop]) {
+      expect(host.flatMap(group => group.pages)).not.toContain("remote-access");
+    }
+  });
   it("places every page exactly once, either in a group or merged into a page that is", () => {
     const placed: SettingsView[] = SETTINGS_GROUPS.flatMap((group) => [...group.pages]);
     expect(new Set(placed).size).toBe(placed.length);

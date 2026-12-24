@@ -28,6 +28,8 @@ export default defineConfig({
   main: {
     plugins: [nativeProductionGraph()],
     build: {
+      minify: true,
+      externalizeDeps: false,
       outDir: "out/main",
       rollupOptions: {
         input: { index: resolve(__dirname, "src/main/index.ts") },
@@ -40,6 +42,8 @@ export default defineConfig({
   preload: {
     plugins: [nativeProductionGraph()],
     build: {
+      minify: true,
+      externalizeDeps: false,
       outDir: "out/preload",
       rollupOptions: {
         input: { index: resolve(__dirname, "src/preload/index.ts") },
@@ -59,6 +63,7 @@ export default defineConfig({
       },
     },
     build: {
+      minify: true,
       outDir: "out/renderer",
       // Fonts stay files: the page's font-src 'self' policy blocks data: fonts.
       assetsInlineLimit: (file: string) => (/\.(?:woff2?|ttf|otf|eot)$/iu.test(file) ? false : undefined),

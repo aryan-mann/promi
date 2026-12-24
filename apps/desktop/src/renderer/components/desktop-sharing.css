@@ -1,0 +1,29 @@
+.desktop-sharing { max-width: 640px; font-size: 14px; line-height: 1.45; }
+.remote-card { border: 1px solid var(--border); border-radius: 18px; background: var(--card); overflow: hidden; padding: 0 22px; }
+.desktop-sharing :is(strong,label) { font-weight: 600; }
+.desktop-sharing p { color: var(--text-dim); font-size: 13px; margin: 2px 0 0; }
+.desktop-sharing p[role=alert] { background: var(--accent-soft); padding: 12px; border-radius: 10px; color: var(--text); margin-bottom: 14px; }
+.remote-heading,.remote-row,.remote-note,.remote-address,.remote-controls,.remote-actions,.remote-password { display: flex; align-items: center; gap: 12px; }
+.remote-heading { padding: 21px 0; font-size: 17px; }
+.remote-dots { display: grid; grid-template-columns: repeat(3,6px); gap: 2px; }
+.remote-dots i { height: 6px; background: currentColor; opacity: .25; border-radius: 50%; }
+.remote-dots :is(:nth-child(4),:nth-child(5),:nth-child(6),:nth-child(8)) { opacity: 1; }
+.remote-badge { font-size: 12px; font-weight: 550; padding: 2px 9px; border-radius: 99px; background: var(--muted); color: var(--text-dim); }
+.remote-badge[data-state=on] { color: var(--success-text); background: color-mix(in srgb,var(--success) 12%,transparent); }
+.remote-controls,.remote-port { margin-left: auto; }
+.remote-row,.remote-note { align-items: flex-start; padding: 17px 0; }
+.remote-row,.desktop-sharing form { border-top: 1px solid var(--border); }
+.remote-row > svg,.remote-note > svg { flex: none; margin-top: 2px; color: var(--text-dim); }
+.remote-port { flex: 0 0 84px; align-self: center; }
+.remote-port input { text-align: center; font-variant-numeric: tabular-nums; }
+.remote-address { padding: 10px 14px; justify-content: space-between; overflow-wrap: anywhere; background: var(--accent-soft); border-radius: 10px; margin-bottom: 16px; }
+.desktop-sharing form { padding: 18px 0; }
+.remote-password { margin: 9px 0; gap: 6px; }
+.remote-actions { justify-content: flex-end; margin-top: 16px; }
+.remote-note { padding-inline: 10px; }
+.remote-note p { margin: 0; }
+.remote-card > button { margin-bottom: 18px; }
+@media (max-width: 520px) {
+  .remote-card { padding: 0 14px; }
+  .remote-heading,.remote-controls { gap: 7px; }
+}

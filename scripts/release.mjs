@@ -14,6 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
+import { macAssets } from "../apps/desktop/scripts/mac-update.mjs";
 import { assertReleaseIdentity, lockfileHash } from "./package-cli-assembly.mjs";
 
 const TARGET_REPOSITORY = "aryan-mann/promi";
@@ -71,13 +72,19 @@ export async function publishNativeRelease(options = {}) {
       throw new Error("Root and desktop package versions must match before publishing a DMG.");
     }
     const dmgNames = electronReleaseAssetNames(version, architecture);
+    const { zip, feed } = macAssets(version, architecture);
+    const updates = [zip, zip + ".sha256", feed];
+    if (release?.assets.some(asset => updates.includes(asset.name))) {
+      throw new Error("Refusing to replace existing Mac update assets. Use a new version.");
+    }
     assetPairs.push({
       ...dmgNames,
-      build: () => buildUnsignedMacPackage(
+      build: () => buildSignedMacPackage(
         repositoryRoot,
         architecture,
         dmgNames.archiveName,
         dmgNames.checksumName,
+        updates,
         env,
       ),
     });
@@ -260,9 +267,9 @@ async function prepareReleaseAssetPair({
         `${checksumName} already exists with different contents. Existing release assets are never replaced.`,
       );
     }
-    return [local.archivePath];
+    return [local.archivePath, ...(local.updates ?? [])];
   }
-  return [local.archivePath, local.checksumPath];
+  return [local.archivePath, local.checksumPath, ...(local.updates ?? [])];
 }
 
 function releaseSourceCommit(repositoryRoot, env) {
@@ -319,19 +326,24 @@ async function buildNativePackage(
   return { archivePath, checksumPath, checksum };
 }
 
-async function buildUnsignedMacPackage(
+async function buildSignedMacPackage(
   repositoryRoot,
   architecture,
   archiveName,
   checksumName,
+  updateNames,
   env,
 ) {
   if (process.platform !== "darwin" || architecture !== process.arch) {
     throw new Error("Electron DMGs must be built for the current native Mac architecture.");
   }
   // Do not mistake output left by an earlier build for this verified source snapshot.
-  rmSync(join(repositoryRoot, "apps", "desktop", "dist", archiveName), { force: true });
-  run("pnpm", ["--filter", "@promi/desktop", "package:mac"], {
+  const dist = join(repositoryRoot, "apps", "desktop", "dist");
+  const updates = updateNames.map(name => join(dist, name));
+  for (const path of [join(dist, archiveName), ...updates]) rmSync(path, { force: true });
+  // The signed packager first validates and staples the app and DMG, then
+  // creates and tests the corresponding ZIP and writes its feed last.
+  run("pnpm", ["--filter", "@promi/desktop", "package:mac", "--signed"], {
     cwd: repositoryRoot,
     env,
     stdio: "inherit",
@@ -343,7 +355,7 @@ async function buildUnsignedMacPackage(
   }
   const checksum = await sha256(archivePath);
   writeFileSync(checksumPath, `${checksum}  ${archiveName}\n`);
-  return { archivePath, checksumPath, checksum };
+  return { archivePath, checksumPath, checksum, updates };
 }
 
 function releaseInfo(tag, env) {

@@ -28,6 +28,7 @@ import { SettingsDraftProvider, useSettingsDirty } from "./SettingsDraftGuard.js
 import { SkillSettings } from "./SkillSettings.js";
 import { WorkspaceSettings } from "./WorkspaceSettings.js";
 import { VaultSettings } from "./VaultSettings.js";
+import { DesktopSharingSettings } from "./DesktopSharingSettings.js";
 import { TailscaleSharingSettings } from "./TailscaleSharingSettings.js";
 import { ChevronRight, Search } from "lucide-react";
 import { Input } from "./ui/input.js";
@@ -60,7 +61,10 @@ function SettingsRouteLeaveGuard() {
 
 /** The Settings groups and pages this app can show, for Settings itself and its island menu. */
 export function useAvailableSettingsGroups() {
-  return availableSettingsGroups({ web: isWebAppEnvironment() });
+  return availableSettingsGroups({
+    web: isWebAppEnvironment(),
+    desktopSharing: window.location.protocol === "file:" && navigator.platform.startsWith("Mac"),
+  });
 }
 
 function SettingsContents(props: AppSettingsProps) {
@@ -196,7 +200,7 @@ function useSettingsContent({ onReloaded, theme, onThemeChange, onRestore, onDel
     "plugin-styles": extras,
     "app-identity": extras,
     installation: extras,
-    "remote-access": extras,
+    "remote-access": <DesktopSharingSettings />,
     models: <ModelSettings />,
     "model-selector": modelPreferences,
     compaction: modelPreferences,

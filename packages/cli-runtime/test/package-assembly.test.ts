@@ -139,20 +139,37 @@ describe("third-party notice gates", () => {
     expect(() => verifyNotices(root, { source: true })).toThrow(/Patch provenance is stale/);
   });
 
-  it.each(["darwin", "linux"])("checks actual %s Electron resources, including Chromium notices", async (platform) => {
+  it.each(["darwin", "linux", "win32"])("checks actual %s Electron resources, including Chromium notices", async (platform) => {
     const root = temporaryRoot();
     const resources = platform === "darwin" ? join(root, "Promi.app/Contents/Resources") : join(root, "resources");
     legalFixture(resources);
-    const context = { appOutDir: root, electronPlatformName: platform, packager: { appInfo: { productFilename: "Promi" } } };
-    expect(() => afterPack(context)).toThrow(/third-party-electron\/LICENSE/);
+    const modules = join(root, "core-deploy/node_modules");
+    file(join(modules, ".pnpm/example/package.json"), JSON.stringify({ name: "example", version: "1.0.0" }));
+    symlinkSync(".pnpm/example", join(modules, "example"));
+    for (const name of ["index.mjs", "index.mjs.map", "index.d.mts", "runtime.ts"]) {
+      file(join(modules, ".pnpm/example", name));
+    }
+    const vendor = ".pnpm/example/node_modules/@anthropic-ai/sandbox-runtime/vendor";
+    file(join(modules, vendor, "srt-win/example.exe"));
+    file(join(modules, vendor, "seccomp/example"));
+    const context = { appOutDir: root, electronPlatformName: platform, packager: { projectDir: root, appInfo: { productFilename: "Promi" } } };
+    expect(() => verifyElectronLegalResources(resources)).toThrow(/third-party-electron\/LICENSE/);
     file(join(resources, "third-party-electron/LICENSE"));
-    expect(() => afterPack(context)).toThrow(/LICENSES.chromium.html/);
+    expect(() => verifyElectronLegalResources(resources)).toThrow(/LICENSES.chromium.html/);
     file(join(resources, "third-party-electron/LICENSES.chromium.html"));
     for (const name of requiredAssets.filter((p: string) => p.startsWith("packages/core/dist/"))) {
       file(join(resources, name.slice("packages/".length)));
     }
     await electronArchive(resources);
     expect(() => afterPack(context)).not.toThrow();
+    const packaged = join(resources, "core/node_modules");
+    expect(readlinkSync(join(packaged, "example"))).toBe(".pnpm/example");
+    expect(existsSync(join(packaged, "example/index.mjs"))).toBe(true);
+    expect(existsSync(join(packaged, "example/runtime.ts"))).toBe(true);
+    expect(existsSync(join(packaged, "example/index.mjs.map"))).toBe(false);
+    expect(existsSync(join(packaged, "example/index.d.mts"))).toBe(false);
+    expect(existsSync(join(packaged, vendor, "srt-win/example.exe"))).toBe(platform === "win32");
+    expect(existsSync(join(packaged, vendor, "seccomp/example"))).toBe(platform === "linux");
     file(join(resources, "third-party-electron/LICENSES.chromium.html"), "");
     expect(() => verifyElectronLegalResources(resources)).toThrow(/empty/);
   });
@@ -162,7 +179,7 @@ describe("third-party notice gates", () => {
     expect(config.beforePack).toBe("./scripts/package-legal.mjs");
     expect(config.afterPack).toBe("./scripts/package-legal.mjs");
     expect(config.extraResources).toEqual(expect.arrayContaining([
-      { from: "core-deploy", to: "core", filter: ["**/*", "!node_modules{,/**/*}"] },
+      { from: "core-deploy", to: "core", filter: ["dist/**/*", "!dist/**/*.map", "package.json"] },
       { from: "../../THIRD_PARTY_NOTICES", to: "THIRD_PARTY_NOTICES" },
       { from: "node_modules/electron/dist", to: "third-party-electron", filter: ["LICENSE", "LICENSES.chromium.html"] },
     ]));

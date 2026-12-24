@@ -90,11 +90,11 @@
     "appId": "com.aryanmann.promi",
     "artifactName": "${productName}-${version}-${arch}.${ext}",
     "directories": {
-      "buildResources": "build"
+      "buildResources": "build",
+      "app": "dist/shell"
     },
     "mac": {
       "icon": "build/icon.png",
-      "identity": null,
       "hardenedRuntime": true,
       "entitlements": "build/entitlements.mac.plist",
       "entitlementsInherit": "build/entitlements.mac.plist",
@@ -102,6 +102,18 @@
         "NSCameraUsageDescription": "Promi uses the camera to take a photo when you choose Camera in a message.",
         "NSMicrophoneUsageDescription": "Promi uses the microphone only when you tap the microphone to dictate a message."
       }
+    },
+    "dmg": {
+      "title": "Install Promi",
+      "background": "build/background.png",
+      "iconSize": 88,
+      "iconTextSize": 13,
+      "contents": [
+        { "type": "file", "x": 148, "y": 176 },
+        { "type": "link", "path": "/Applications", "x": 422, "y": 176 }
+      ],
+      "format": "UDRO",
+      "writeUpdateInfo": false
     },
     "win": {
       "icon": "build/icon.png"
@@ -138,17 +150,16 @@
         "from": "core-deploy",
         "to": "core",
         "filter": [
-          "**/*",
-          "!node_modules{,/**/*}"
-        ]
-      },
-      {
-        "from": "core-deploy/node_modules",
-        "to": "core/node_modules",
-        "filter": [
-          "**/*"
+          "dist/**/*",
+          "!dist/**/*.map",
+          "package.json"
         ]
       }
+    ],
+    "npmRebuild": false,
+    "files": [
+      "out/**/*",
+      "!node_modules/**/*"
     ]
   }
 }
