@@ -1,7 +1,7 @@
 import type { ModelProviderState } from "@promi/protocol";
 import { describe, expect, it } from "vitest";
 
-import { hasUsableSelectedModel, shouldShowModelOnboarding } from "./model-onboarding-state.js";
+import { hasUsableSelectedModel, shouldShowModelOnboarding, resolveSetupChoice, setupProviders, modelFamily, disconnectUpdate } from "./model-onboarding-state.js";
 
 const model: ModelProviderState["models"][number] = {
   id: "chosen", name: "Chosen", available: true, enabled: true, reasoning: false, contextWindow: 32_000,
@@ -42,5 +42,43 @@ describe("model onboarding eligibility", () => {
     // A page refresh derives setup from connection state again, not a saved "completed" flag.
     expect(shouldShowModelOnboarding({ ...missing, browsing: true })).toBe(false);
     expect(shouldShowModelOnboarding(missing)).toBe(true);
+  });
+});
+
+describe("first chat setup", () => {
+  const openai = { ...provider, id: "openai", name: "OpenAI", supportsOAuth: true, configured: false };
+  const codex = { ...openai, id: "openai-codex", name: "OpenAI Codex", supportsApiKey: false };
+
+  it("groups OpenAI routes while keeping Codex searchable and respecting method filters", () => {
+    const catalog = [codex, openai];
+    expect(setupProviders(catalog, "", "All").all).toEqual([openai]);
+    expect(setupProviders(catalog, "codex", "Sign in").all).toEqual([codex]);
+    expect(setupProviders(catalog, "codex", "API key").all).toEqual([]);
+    expect(setupProviders([codex], "", "All").all).toEqual([codex]);
+    expect(setupProviders([openai, provider], "chosen", "All").featured[0]).toBe(provider);
+    expect(modelFamily({ ...model, name: "GPT-6.3 Astra" })).toBe("Astra");
+  });
+  it("revalidates the draft against the current catalog when another provider is added", () => {
+    const draft = { provider: provider.id, model: model.id };
+    expect(resolveSetupChoice([openai, provider], draft)).toEqual({ provider, model });
+    expect(resolveSetupChoice([openai], draft)).toBeUndefined();
+    expect(resolveSetupChoice([{ ...provider, models: [{ ...model, available: false }] }], draft)).toBeUndefined();
+    expect(resolveSetupChoice([{ ...provider, enabled: false }], draft)).toBeUndefined();
+  });
+  it("keeps the handoff while the first greeting races the catalogue but yields to approvals", () => {
+    const handoff = { conversation: true, browsing: false, ready: false, working: true, waiting: false, startingChat: true };
+    expect(shouldShowModelOnboarding(handoff)).toBe(true);
+    expect(shouldShowModelOnboarding({ ...handoff, ready: true })).toBe(true);
+    expect(shouldShowModelOnboarding({ ...handoff, waiting: true })).toBe(false);
+    expect(shouldShowModelOnboarding({ ...handoff, startingChat: false, ready: true })).toBe(false);
+  });
+});
+
+describe("disconnect from the model picker", () => {
+  it.each(["OAuth", "stored"])("removes the saved %s credential and blocks fallback authentication", credentialSource => {
+    expect(disconnectUpdate({ ...provider, credentialSource })).toEqual({ enabled: false, removeCredential: true });
+  });
+  it.each(["Vault", "your device", "your environment"])("disables the provider without erasing %s credentials", credentialSource => {
+    expect(disconnectUpdate({ ...provider, credentialSource })).toEqual({ enabled: false });
   });
 });

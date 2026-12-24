@@ -59,7 +59,11 @@ pnpm start
 
 **2. Sign in.** Set a password when prompted. Leave the terminal open, visit the address it prints (usually **http://127.0.0.1:1337**) and enter the same password.
 
-**3. Pick a model.** Under **Choose your provider**, sign in or enter your API key in the provider form. Choose a model and click **Use this model**. Your provider may receive prompts, files and tool results and may charge for requests, including the automatic “Hi Promi!” greeting.
+**3. Connect a provider.** Under **What AI do you use?**, search for your provider or a model. Sign in with your account or choose **Use an API key**. If Promi asks you to set up or unlock the Vault, follow the link and return to select your key.
+
+![Promi’s first-run screen with provider search and six popular providers](docs/images/promi-onboarding.png)
+
+**4. Choose a model.** Select a model and confirm your choice. On the summary screen, you can **Connect another provider** or **Start chatting**. Starting a new Main Chat sends “Hi Promi!” automatically. Your provider may receive prompts, files and tool results and may charge for requests, including that greeting.
 
 > **Try asking** “Build me a reading list in the sidebar. Let me add books from chat and mark them as finished.”
 

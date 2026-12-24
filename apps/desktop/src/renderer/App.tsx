@@ -8,6 +8,7 @@ import { errorMessage } from "./api.js";
 import { ConversationPageContent, SettingsRouteContent } from "./route-pages.js";
 import { flash } from "./flash.js";
 import { DynamicIsland } from "./components/DynamicIsland.js";
+import { useModelSetup } from "./use-model-setup.js";
 import { useCoreAppState } from "./app-state-query.js";
 import { CanvasWorkspace } from "./canvas/CanvasWorkspace.js";
 import { canvasPresentationDelivery } from "./canvas/presentation-delivery.js";
@@ -103,14 +104,16 @@ export function App() {
       search: (current) => ({ ...current, chat }),
       replace: historyMode === "replace",
     }), [router]);
+  const modelSetup = useModelSetup();
+  const startingChat = modelSetup.selection.isPending;
   const modelProviderReady = hasUsableSelectedModel(modelProviders ?? []);
   // Only once the catalogue has loaded can "no usable model" be told apart from "still loading".
   const modelMissing = modelProviders !== undefined && !modelProviderReady;
   const [browsingWithoutModel, setBrowsingWithoutModel] = useState(false);
   // After setup succeeds, a later model loss should keep the conversation visible.
   useEffect(() => {
-    if (modelProviderReady) setBrowsingWithoutModel(true);
-  }, [modelProviderReady]);
+    if (modelProviderReady && !startingChat) setBrowsingWithoutModel(true);
+  }, [modelProviderReady, startingChat]);
   const sidebarRef = useRef<SidebarHandle | null>(null);
   const notices = useAppNotices();
   const { setNotice, showSessionNotice } = notices;
@@ -211,16 +214,12 @@ export function App() {
   const modelSetupNeeded = activity !== undefined && shouldShowModelOnboarding({
     conversation: appPage === "chat",
     ready: !modelMissing,
+    startingChat,
     browsing: browsingWithoutModel,
     working: busy,
     waiting: interactions.length > 0,
   });
   const openModelSetup = useCallback(() => setBrowsingWithoutModel(false), []);
-  const browseModelSetup = useCallback(() => {
-    setBrowsingWithoutModel(true);
-    // Navigation is optional; browsing never creates or reseeds a conversation.
-    sidebarRef.current?.expand();
-  }, []);
   const selectChat = useCallback((sessionId: string) => {
     sidebarRef.current?.closeOnNavigation();
     // Already looking at it: say so instead of silently doing nothing.
@@ -361,13 +360,13 @@ export function App() {
       canvasAvailable={Boolean(activeSessionId)}
       composerView={settingsOpen || appPage === "automations" || modelSetupNeeded ? "main" : "conversation"}
       centerDockedChat={appPage === "chat" && !modelSetupNeeded}
-      mobileMainComposer={askPanelVisible || askPromiRoute ? null : <AskPromiLauncher disabled={!profileSessionId} onOpen={openAskPanel} unsent={readLegacyMainDraft(profileSessionId) !== undefined} />}
+      mobileMainComposer={modelSetupNeeded || askPanelVisible || askPromiRoute ? null : <AskPromiLauncher disabled={!profileSessionId} onOpen={openAskPanel} unsent={readLegacyMainDraft(profileSessionId) !== undefined} />}
       onOpenConversation={showConversation}
       assistant={<AskPromiPanel besidePage={settingsOpen || appPage === "automations"} />}
-      appBar={SHOW_ACTIVITY_ISLAND ? <DynamicIsland mainChatId={profileSessionId} activeChatId={activeSessionId} promiOpen={askPanelVisible || askPromiRoute}
+      appBar={SHOW_ACTIVITY_ISLAND && !modelSetupNeeded ? <DynamicIsland mainChatId={profileSessionId} activeChatId={activeSessionId} promiOpen={askPanelVisible || askPromiRoute}
         onOpenChat={selectChat} onOpenAskPromi={openAskPanel}
         onOpenChatList={() => sidebarRef.current?.expand()} /> : undefined}
-      utilityBar={
+      utilityBar={modelSetupNeeded ? null :
         <NavIsland
           newChat={<NewChatButton disabled={newChatDisabled} onCreate={createNewChat} />}
           chats={chatList}
@@ -419,6 +418,7 @@ export function App() {
           activeMessageActionBusy={transcriptActions.activeMessageActionBusy}
           modelOptions={modelOptions}
           modelMissing={modelMissing}
+          modelSetup={modelSetup}
           modelSetupNeeded={modelSetupNeeded}
           askPromiRoute={askPromiRoute}
           askPanelVisible={askPanelVisible}
@@ -431,7 +431,6 @@ export function App() {
           onRestoreRecoveredMainDraft={transcriptActions.restoreRecoveredMainDraft}
           onDiscardRecoveredMainDraft={recoveredMainDraft.discard}
           onDraftApplied={transcriptActions.pageComposerDraftApplied}
-          onBrowseModelSetup={browseModelSetup}
           onOpenModelSetup={openModelSetup}
           onOpenAskPanel={openAskPanel}
           onShowSessionNotice={showSessionNotice}

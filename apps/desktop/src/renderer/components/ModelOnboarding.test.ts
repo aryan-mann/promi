@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { coreConnectionKey, coreStateKey } from "../app-state-query.js";
+import { useModelSetup } from "../use-model-setup.js";
 import ModelOnboarding from "./ModelOnboarding.js";
 import { SettingsNavigationProvider } from "./SettingsNavigation.js";
 
@@ -16,6 +17,9 @@ const provider: ModelProviderState = {
   supportsApiKey: true, supportsOAuth: true, models: [],
   oauth: { status: "failed", message: "Sign-in failed" },
 };
+function Setup() {
+  return createElement(ModelOnboarding, { setup: useModelSetup() });
+}
 function render(providers: ModelProviderState[] | undefined, connected = true) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
   try {
@@ -28,14 +32,16 @@ function render(providers: ModelProviderState[] | undefined, connected = true) {
     }
     return renderToStaticMarkup(createElement(QueryClientProvider, { client },
       createElement(SettingsNavigationProvider, null,
-        createElement(ModelOnboarding, { onBrowseChats: () => undefined }))));
+        createElement(Setup))));
   } finally { client.clear(); }
 }
-it("offers provider choices and a browsing escape, without exposing settings or credential controls", () => {
+it("offers provider choices without chat, settings or credential controls", () => {
   const html = render([provider]);
   expect(html).toContain("Welcome to Promi");
+  expect(html).toContain("What AI do you use?");
   expect(html).toContain("Example provider");
-  expect(html).toContain("Browse chats");
+  expect(html).not.toContain("Browse chats");
+  expect(html).not.toContain("Advanced model settings");
   expect(html).not.toContain("Sign-in failed");
   expect(html).not.toContain("Vault key");
   expect(html).not.toContain("Show enabled only");

@@ -38,6 +38,7 @@ import { ComposerOverlay } from "../components/ComposerOverlay.js";
 import { ConversationViewReceipt } from "../components/ConversationViewReceipt.js";
 import { ExtensionUiPanels } from "../components/ExtensionUi.js";
 import { MobileConversationComposer } from "../components/MobileComposerWorkspace.js";
+import type { useModelSetup } from "../use-model-setup.js";
 import ModelOnboarding from "../components/ModelOnboarding.js";
 import { PendingWork } from "../components/PendingWork.js";
 import { RecoveredDraftBanner } from "../components/RecoveredDraftOffer.js";
@@ -88,6 +89,7 @@ export interface ActiveConversationProps {
   activeMessageActionBusy: boolean;
   modelOptions: ReturnType<typeof enabledModelOptions>;
   modelMissing: boolean;
+  modelSetup: ReturnType<typeof useModelSetup>;
   modelSetupNeeded: boolean;
   askPromiRoute: boolean;
   askPanelVisible: boolean;
@@ -100,7 +102,6 @@ export interface ActiveConversationProps {
   onRestoreRecoveredMainDraft(): void;
   onDiscardRecoveredMainDraft(): void;
   onDraftApplied(id: number, sessionId: string | undefined): void;
-  onBrowseModelSetup(): void;
   onOpenModelSetup(): void;
   onOpenAskPanel(): void;
   onShowSessionNotice(sessionId: string, message: string): void;
@@ -146,6 +147,7 @@ export function ActiveConversation({
   activeMessageActionBusy,
   modelOptions,
   modelMissing,
+  modelSetup,
   modelSetupNeeded,
   askPromiRoute,
   askPanelVisible,
@@ -158,7 +160,6 @@ export function ActiveConversation({
   onRestoreRecoveredMainDraft,
   onDiscardRecoveredMainDraft,
   onDraftApplied,
-  onBrowseModelSetup,
   onOpenModelSetup,
   onOpenAskPanel,
   onShowSessionNotice,
@@ -381,7 +382,7 @@ export function ActiveConversation({
 
       {modelSetupNeeded && !composerRecovery ? (
         <section className="model-onboarding-page" data-semantic-id="model-setup">
-          <ModelOnboarding onBrowseChats={onBrowseModelSetup} />
+          <ModelOnboarding setup={modelSetup} />
         </section>
       ) : (
         <>

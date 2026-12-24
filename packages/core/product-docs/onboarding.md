@@ -43,7 +43,7 @@ Save confirmed, lasting context to their notes (`settings`, `core.personalizatio
 
 Explain what each proposed change means and ask before side effects. Host confirmation dialogs still apply.
 
-- **Models:** model setup offers available models even before they are enabled. Choosing **Use this model** enables the model and saves it as the default for Promi and new chats. Use Settings → Models for visibility choices; do not assume provider availability or catalogue order.
+- **Models:** model setup offers available models even before they are enabled. The user can review the selected model and connect additional providers before choosing **Start chatting**. That final step enables the model and saves it as the default for Promi and new chats. Use Settings → Models for visibility choices; do not assume provider availability or catalogue order.
 - **Timezone:** inspect the current setting and propose a correction only when needed.
 - **Connections:** follow [Connections](promi://connections.md) to add a service, Reload, and sign in when required. Check only the services the user cares about with a harmless read.
 - **Skills and plugins:** use live discovery and Settings → Skills or Plugins to find what is installed and suitable. Read a skill's `SKILL.md` before following it. For new additions, use [Plugins](promi://plugins/start.md), verify the actual source and requirements, and explain that trusted plugin code can run with Promi's permissions. Install or enable only what the user chooses.

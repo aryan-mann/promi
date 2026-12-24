@@ -11,10 +11,11 @@ import type {
 } from "@promi/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
+  Check,
+  Copy,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Cpu,
   ExternalLink,
   KeyRound,
   LoaderCircle,
@@ -40,6 +41,7 @@ import { Input } from "./ui/input.js";
 import { Label } from "./ui/label.js";
 import { RadioGroup, RadioGroupItem } from "./ui/radio-group.js";
 import { Switch } from "./ui/switch.js";
+import { ProviderMark } from "./ProviderMark.js";
 import { ModelCatalogRefresh } from "./ModelCatalogRefresh.js";
 import { PrivateCredentialSlotField } from "./PrivateCredentialSlotField.js";
 
@@ -110,16 +112,45 @@ function LegacyApiKeyForm({
   );
 }
 
+function SignInCode({ value }: { value: string }) {
+  const [result, setResult] = useState<"copied" | "failed">();
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setResult("copied");
+    } catch {
+      setResult("failed");
+    }
+  };
+  const label = result === "copied" ? "Code copied" : "Copy sign-in code";
+  return (
+    <div className="sign-in-code">
+      <div>
+        <span>Sign-in code</span>
+        <code>{value}</code>
+      </div>
+      <button type="button" className="icon" aria-label={label} title={label} onClick={copy}>
+        {result === "copied" ? <Check size={19} /> : <Copy size={19} />}
+      </button>
+      <span role="status" className={result === "failed" ? "copy-error" : "sr-only"}>
+        {result === "failed" ? "Select the code and copy it manually." : result === "copied" ? label : ""}
+      </span>
+    </div>
+  );
+}
+
 export function OAuthForm({
   provider,
   disabled,
   onUpdate,
   failureMessage,
+  onboarding = false,
 }: {
   provider: ModelProviderState;
   disabled: boolean;
   onUpdate(update: ModelProviderUpdate): void;
   failureMessage?: string;
+  onboarding?: boolean;
 }) {
   const connection = useCoreConnection();
   const queryClient = useQueryClient();
@@ -150,7 +181,8 @@ export function OAuthForm({
   });
   const oauth = provider.oauth;
   const cancelButton = oauth ? (
-    <Button type="button" variant="ghost" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
+    <Button type="button" variant="ghost" size="sm" disabled={cancel.isPending}
+      className={onboarding ? "btn secondary" : undefined} onClick={() => cancel.mutate()}>
       Cancel
     </Button>
   ) : null;
@@ -189,18 +221,35 @@ export function OAuthForm({
   if (oauth?.status === "awaiting_user") {
     return (
       <div className="model-oauth-flow">
-        <div className="model-oauth-row">
-          <span>{oauth.instructions ?? `Sign in with your ${provider.name} account to continue.`}</span>
-          <Button
-            type="button"
-            size="sm"
-            render={<a href={oauth.authorizationUrl} target="_blank" rel="noreferrer" />}
-          >
-            Sign in
-            <ExternalLink aria-hidden="true" />
-          </Button>
-        </div>
-        {oauth.userCode ? <code className="model-oauth-code">{oauth.userCode}</code> : null}
+        {onboarding ? (
+          <>
+            <p>{oauth.instructions ?? (oauth.userCode
+              ? "Copy this code, then enter it on the sign-in page."
+              : "Approve access in the new tab, then return here.")}</p>
+            {oauth.userCode && <SignInCode key={oauth.userCode} value={oauth.userCode} />}
+            <div className="account-actions">
+              <a className="btn primary" href={oauth.authorizationUrl} target="_blank" rel="noreferrer">
+                Sign in <ExternalLink size={17} aria-hidden />
+              </a>
+              {cancelButton}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="model-oauth-row">
+              <span>{oauth.instructions ?? `Sign in with your ${provider.name} account to continue.`}</span>
+              <Button
+                type="button"
+                size="sm"
+                render={<a href={oauth.authorizationUrl} target="_blank" rel="noreferrer" />}
+              >
+                Sign in
+                <ExternalLink aria-hidden="true" />
+              </Button>
+            </div>
+            {oauth.userCode ? <code className="model-oauth-code">{oauth.userCode}</code> : null}
+          </>
+        )}
         {oauth.acceptsCode ? (
           <form
             className="model-oauth-code-form"
@@ -222,9 +271,9 @@ export function OAuthForm({
             <Button type="submit" size="sm" disabled={!code.trim() || finish.isPending}>
               Continue
             </Button>
-            {cancelButton}
+            {!onboarding && cancelButton}
           </form>
-        ) : cancelButton}
+        ) : !onboarding && cancelButton}
         {cancelError}
         {finish.error ? <p className="model-oauth-error">{failureMessage ?? finish.error.message}</p> : null}
       </div>
@@ -379,7 +428,7 @@ function ProviderRow({
           aria-expanded={shownExpanded}
           onClick={() => setExpanded((current) => !current)}
         >
-          <span className="model-provider-icon" aria-hidden="true"><Cpu /></span>
+          <span className="model-provider-icon" aria-hidden="true"><ProviderMark provider={provider} /></span>
           <span className="model-provider-copy">
             <strong>{provider.name}</strong>
             <small>{providerSummary(provider, enabledModels)}</small>
@@ -564,7 +613,7 @@ function SetupProviderRow({
           aria-expanded={shownExpanded}
           onClick={() => setExpanded((current) => !current)}
         >
-          <span className="model-provider-icon" aria-hidden="true"><Cpu /></span>
+          <span className="model-provider-icon" aria-hidden="true"><ProviderMark provider={provider} /></span>
           <span className="model-provider-copy">
             <strong>{provider.name}</strong>
             <small>

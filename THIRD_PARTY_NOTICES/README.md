@@ -15,6 +15,12 @@ runtime dependencies. Installed-root coverage is broader than an artifact runtim
 copied registry source, generated helpers and actual packaged payloads remain separate
 review inputs.
 
+## Provider artwork
+
+The renderer bundles local SVGs from Lobe Icons 1.107.0 and Simple Icons 16.41.0.
+[Artwork sources and license texts](../apps/desktop/src/renderer/public/assets/providers/LICENSE.txt)
+ship with these assets. Provider names and marks belong to their respective owners.
+
 ## Source-preview dependency review
 
 The six previously unresolved entries were removed from the candidate graph through scoped,

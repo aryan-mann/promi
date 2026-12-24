@@ -52,7 +52,7 @@ Search query keys include the core `serverId`. Local chat mutations, newer chat-
 
 ## Ask Promi
 
-The `/?chat=<profile-id>` route shows Main Chat in the ordinary workspace, like any other chat: utility bar, Chats sidebar, chat header and side canvas. There is no fullscreen layout, Exit action or mascot overlay. Until some enabled provider has a selected model, it shows model setup in place of the conversation, with **Use this model** beside the model list heading. The first conversation itself is model-driven by `promi://onboarding.md`.
+The `/?chat=<profile-id>` route shows Main Chat in the ordinary workspace, like any other chat: utility bar, Chats sidebar, chat header and side canvas. There is no fullscreen layout, Exit action or mascot overlay. On first run, setup takes the place of the conversation until an enabled provider has a usable selected model. The provider menu on the model screen lets you change, reconnect or disconnect a provider. After choosing a model, you can connect more providers or select **Start chatting** to save the default and enter chat. The first conversation itself is model-driven by `promi://onboarding.md`.
 
 Every chat, Main Chat included, uses this device's General settings → This device → **Chat display** default (`promi-chat-display-default` in local storage, `default` unless changed), unless the chat's own `/display mode default|simple` choice (stored per chat in core) overrides it. Changing the device default calls `POST /app/chat-display-modes/reset`, which clears every chat's own choice, including Main Chat, for all devices.
 
