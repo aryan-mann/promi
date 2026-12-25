@@ -73,13 +73,17 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
       computers: this.computers,
       metadata: id => this.metadata(id),
     };
-    this.modelSelection = new ChatModels(options, ports);
+    this.modelSelection = new ChatModels(options, {
+      ...ports,
+      reconcileRootAgent: (tx, nativeId) => this.conversations.reconcileRootAgent(tx, nativeId),
+    });
     this.conversations = new ChatConversations(options, {
       ...ports,
       reconcileEvents: () => this.completions.reconcileEvents(),
       recoverChatChanges: () => this.notifications.recoverChatChanges(),
       requestReconcile: scope => this.completions.requestReconcile(scope),
       forgetActivity: id => this.observations.forgetActivity(id),
+      isObserved: id => this.observations.has(id),
     });
     const lifecycle = { ...ports, identities: this.conversations.identities, isClosed: () => this.closed };
     this.observations = new ChatObservations(options, {
@@ -170,6 +174,9 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
   deleteSession(id: string) { return this.conversations.deleteSession(id); }
   /** Finish deletions a restart interrupted. Call after scheduling resumes: cancellation runs native abort handlers. */
   completeInterruptedDeletions() { return this.conversations.completeInterruptedDeletions(); }
+  abortInterruptedAutomationRuns() { return this.conversations.abortInterruptedAutomationRuns(); }
+  completeInterruptedAutomationRuns() { return this.conversations.completeInterruptedAutomationRuns(); }
+  publicIdForConversation(id: ConversationId): string | undefined { return this.conversations.identities.get(id)?.publicId; }
 
   submitSessionMessage(id: string, input: P.SessionMessage, requestId?: ReturnType<typeof randomUUID>): Promise<void> { return this.messages.submitSessionMessage(id, input, requestId); }
   steer(id: string, text: string) { return this.messages.steer(id, text); }

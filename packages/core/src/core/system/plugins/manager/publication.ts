@@ -239,7 +239,19 @@ export abstract class PluginManagerPublication extends PluginManagerAuthority {
         }
       }
       assertPublication();
-      if (this.config.snapshot().revisions[PRODUCT_CONFIG_KEYS.plugins] === configRevisionAtStart) this.reloadNeeded.clear();
+      if (this.config.snapshot().revisions[PRODUCT_CONFIG_KEYS.plugins] === configRevisionAtStart) {
+        this.reloadNeeded.clear();
+        this.applyErrors.clear();
+      } else {
+        for (const id of [...this.reloadNeeded]) {
+          const candidate = this.candidates.get(id);
+          const actualLoaded = this.loaded.has(id) || this.resourceSources.has(id);
+          if (!candidate || this.plan(candidate).wanted === actualLoaded) {
+            this.reloadNeeded.delete(id);
+            this.applyErrors.delete(id);
+          }
+        }
+      }
       this.publish(); assertPublication();
     }, publicationOptions);
   }

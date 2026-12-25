@@ -37,7 +37,8 @@ export abstract class PluginManagerState {
   protected queuedPreferenceOnly = false;
   protected settingsRequestRevision = 0;
   protected applying = false;
-  protected applyError: string | undefined;
+  protected readonly applyErrors = new Map<string, string>();
+  protected readonly pendingApplyIds = new Set<string>();
   protected reservationReleased: Promise<void> | undefined;
   /** Monotonic owner/publication fence, including A-to-B-to-A resource changes. */
   get mutationRevision(): number { return this.mutationEpoch; }
@@ -57,7 +58,7 @@ export abstract class PluginManagerState {
       return { id: p.id, name: p.name, description: p.description, category: p.category, source: p.source,
         activation: p.activation, preference: plan.preference, installed: true, enabled, canDisable: plan.canDisable,
         ...activationStatus(plan, enabled, { reloadNeeded: this.reloadNeeded.has(p.id), queued: this.queuedApply !== undefined,
-          applying: this.applying, error: this.applyError }),
+          applying: this.applying, error: this.applyErrors.get(p.id) }),
         configuration,
         ...(p.configuration ? { configurationSchema: p.configuration.schema, configurationAvailability: configurationAvailability(p.configuration.schema, process.env, configuration) } : {}),
         ...(p.configuration && enabled ? this.credentialContexts(p.id, p.configuration.schema.properties) : {}),

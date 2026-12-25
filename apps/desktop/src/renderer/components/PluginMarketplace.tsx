@@ -11,11 +11,12 @@ import type {
   PluginUpdate,
 } from "@promi/protocol";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Blocks, Ellipsis, RefreshCw, RotateCcw, Search, ShieldAlert, Trash2, Undo2, Upload } from "lucide-react";
+import { Blocks, Ellipsis, Loader2, RefreshCw, RotateCcw, Search, ShieldAlert, Trash2, Undo2, Upload } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useId, useState, type ReactNode } from "react";
 
 import {
+  chatStateOptions,
   coreStateKey,
   settingsStateOptions,
   useCoreConnection,
@@ -49,6 +50,18 @@ import { SettingsIconButton, SettingsInfo, SettingsRow, SettingsSubpage } from "
 const selectPlugins = (
   envelope: Extract<CoreStateEnvelope, { section: "settings" }>,
 ) => envelope.state.plugins;
+const selectWorkingCount = (
+  envelope: Extract<CoreStateEnvelope, { section: "chats" }>,
+) => envelope.state.workingSessionIds.length;
+const STARTING_PLUGIN_MESSAGE = "Native code loads once Promi finishes starting";
+const DEFERRED_PLUGIN_MESSAGE = "Saved. Reload resources to apply.";
+function pluginDisplayMessage(message: string | undefined): string | undefined {
+  if (!message) return undefined;
+  return message === STARTING_PLUGIN_MESSAGE ? "Plugins are starting." : message;
+}
+function isEffectivelyEnabled(plugin: PluginState): boolean {
+  return plugin.status === "installing" ? plugin.preference !== "disabled" : plugin.enabled;
+}
 const ALL_PLUGINS = "__promi_all_plugins__";
 /** The Settings source of plugins built in this profile; matches core's LOCAL_PLUGIN_SOURCE. */
 const BUILT_BY_YOU = "Built by you";
@@ -346,24 +359,31 @@ function PluginRow({
   plugin,
   managed,
   updating,
+  retrying,
   disconnected,
   onConfigure,
   onUpdate,
+  onRetry,
   hideMessage = false,
 }: {
   plugin: PluginState;
   managed?: ManagedPlugin;
   updating: boolean;
+  retrying: boolean;
   disconnected: boolean;
   onConfigure(): void;
   onUpdate: UpdatePlugin;
+  onRetry(): void;
   hideMessage?: boolean;
 }) {
   // "installing" means saved but waiting to apply; the switch shows what was chosen and can be flipped back.
   const waiting = plugin.status === "installing";
   const installing = waiting || updating;
-  const on = waiting ? plugin.preference !== "disabled" : plugin.enabled;
+  const on = isEffectivelyEnabled(plugin);
   const controls = managed ? localPluginControls(managed) : undefined;
+  const isStarting = plugin.message === STARTING_PLUGIN_MESSAGE;
+  const isError = plugin.status === "unavailable" && !isStarting;
+  const displayMessage = pluginDisplayMessage(plugin.message);
   return (
     <motion.article layout="position" className="plugin-card" data-enabled={plugin.enabled}
       initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }}>
@@ -375,11 +395,19 @@ function PluginRow({
           {plugin.condition ? <p>{plugin.condition.message}</p> : null}
         </>}
         status={<>
-          {plugin.message && !hideMessage ? <p className="plugin-error">{plugin.message}</p> : null}
+          {updating ? <p className="plugin-error" role="status">Saving…</p>
+            : displayMessage && !hideMessage ? <p className={isError ? "plugin-error plugin-error-danger" : "plugin-error"} role={isError ? "alert" : "status"}>{displayMessage}</p>
+            : null}
           {controls ? <LocalPluginNotes controls={controls} /> : null}
           {managed?.applyPending ? <p className="plugin-condition" role="status">{managed.applyPending}</p> : null}
         </>}
         control={<>
+          {isError ? (
+            <Button type="button" variant="outline" size="xs" disabled={disconnected || updating || retrying} onClick={onRetry}>
+              <RefreshCw aria-hidden="true" className={retrying ? "settings-icon-spin" : undefined} />
+              {retrying ? "Retrying…" : "Retry"}
+            </Button>
+          ) : null}
           {plugin.restyles ? <span className="plugin-condition">Select in Appearance</span> : <>
           <Switch
             checked={on}
@@ -395,8 +423,8 @@ function PluginRow({
           />
           <span className="sr-only" aria-live="polite">
             {installing
-              ? plugin.message ?? "Saving…"
-              : plugin.status === "unavailable"
+              ? displayMessage ?? "Saving…"
+              : isError
                 ? "Needs attention"
                 : plugin.enabled
                   ? "Enabled"
@@ -424,30 +452,38 @@ function UndiscoveredLocalPluginRow({ managed, onConfigure }: { managed: Managed
 
 const selectPluginMode = (envelope: Extract<CoreStateEnvelope, { section: "settings" }>) => envelope.state.pluginMode;
 
-export function PluginSettings() {
+export function PluginSettings({ headerAction }: { headerAction?: ReactNode } = {}) {
   const connection = useCoreConnection();
   const mode = useQuery({ ...settingsStateOptions(connection), select: selectPluginMode });
   if (mode.isPending) return <p role="status">Loading plugin availability…</p>;
   if (mode.error) return <p role="alert">{mode.error.message}</p>;
   if (mode.data === "disabled") return <section data-semantic-id="pluginless-settings"><strong>Pluginless v1</strong><p>Plugins are turned off in this version of Promi.</p></section>;
-  return <EnabledPluginSettings />;
+  return <EnabledPluginSettings headerAction={headerAction} />;
 }
 
-function EnabledPluginSettings() {
+function EnabledPluginSettings({ headerAction }: { headerAction?: ReactNode }) {
   const connection = useCoreConnection();
   const queryClient = useQueryClient();
   const [selectedPluginId, setSelectedPluginId] = useState<string>();
   const [selectedSource, setSelectedSource] = useState(ALL_PLUGINS);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<"all" | "on" | "off">("all");
+  const [pendingMutationIds, setPendingMutationIds] = useState<ReadonlySet<string>>(() => new Set());
   const { data: plugins = [] } = useQuery({
     ...settingsStateOptions(connection),
     select: selectPlugins,
+  });
+  const { data: workingCount = 0 } = useQuery({
+    ...chatStateOptions(connection),
+    select: selectWorkingCount,
   });
   const mutation = useMutation({
     mutationFn: async ({ id, update }: { id: string; update: PluginUpdate }) => {
       if (!connection) throw new Error("Promi is not connected");
       return updatePlugin(connection, id, update);
+    },
+    onMutate: ({ id }) => {
+      setPendingMutationIds((prev) => new Set([...prev, id]));
     },
     onSuccess: () => {
       if (connection) {
@@ -455,10 +491,19 @@ function EnabledPluginSettings() {
       }
     },
     onError: (error) => {
-      toast.add({ title: "Couldn't change that plugin", description: error instanceof Error ? error.message : String(error) });
+      toast.add({ title: "Couldn't change that plugin", description: error instanceof Error ? error.message : String(error), type: "error" });
+    },
+    onSettled: (_data, _error, { id }) => {
+      setPendingMutationIds((prev) => {
+        if (!prev.has(id)) return prev;
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
     },
   });
   const retry = useMutation({
+    meta: { kind: "reload" },
     mutationFn: async (_id: string) => {
       if (!connection) throw new Error("Promi is not connected");
       await reloadApp(connection);
@@ -470,7 +515,13 @@ function EnabledPluginSettings() {
         void queryClient.invalidateQueries({ queryKey: coreStateKey(connection, "models") });
       }
     },
-    onError: () => { toast.add({ title: "Couldn’t apply the plugin change", type: "error" }); },
+    onError: (error) => {
+      toast.add({
+        title: "Couldn’t apply the plugin change",
+        description: error instanceof Error ? error.message : String(error),
+        type: "error",
+      });
+    },
   });
   const { data: localPlugins = [] } = useQuery(localPluginsOptions(connection));
   const lifecycle = useMutation({
@@ -502,17 +553,27 @@ function EnabledPluginSettings() {
   const activeSource = sources.includes(selectedSource) ? selectedSource : ALL_PLUGINS;
   const messageCounts = new Map<string, number>();
   for (const plugin of plugins) if (plugin.message) messageCounts.set(plugin.message, (messageCounts.get(plugin.message) ?? 0) + 1);
-  const sharedMessage = [...messageCounts].find(([, count]) => count > 1)?.[0];
+  const sharedMessage = messageCounts.has(STARTING_PLUGIN_MESSAGE)
+    ? STARTING_PLUGIN_MESSAGE
+    : messageCounts.has(DEFERRED_PLUGIN_MESSAGE)
+      ? DEFERRED_PLUGIN_MESSAGE
+      : [...messageCounts].find(([, count]) => count > 1)?.[0];
+  const hasWaitingPlugin = plugins.some((plugin) => plugin.status === "installing" || plugin.message === STARTING_PLUGIN_MESSAGE);
   const terms = search.trim().toLocaleLowerCase();
-  const enabledCount = plugins.filter((plugin) => plugin.enabled).length;
+  const enabledCount = plugins.filter(isEffectivelyEnabled).length;
   const groups = pluginCategoryGroups(pluginRows.filter((plugin) =>
     (activeSource === ALL_PLUGINS || plugin.source === activeSource)
-    && (status === "all" || (status === "on") === plugin.enabled)
+    && (status === "all" || (status === "on") === isEffectivelyEnabled(plugin))
     && (!terms || `${plugin.name} ${plugin.description} ${plugin.source}`.toLocaleLowerCase().includes(terms))));
   const visibleRemoved = status === "on" || (activeSource !== ALL_PLUGINS && activeSource !== BUILT_BY_YOU) ? []
     : removedLocalPlugins.filter(managed => !terms || `${managed.plugin} ${BUILT_BY_YOU}`.toLocaleLowerCase().includes(terms));
   const showRemoved = visibleRemoved.length > 0;
   const selectedPlugin = pluginRows.find((plugin) => plugin.id === selectedPluginId);
+  const selectPlugin = (id: string | undefined) => {
+    mutation.reset();
+    lifecycle.reset();
+    setSelectedPluginId(id);
+  };
   const update: UpdatePlugin = (id, pluginUpdate) => {
     if (pendingIds.has(id)) {
       if (pluginUpdate.preference === "enabled") runLocalPluginAction(id, "activate");
@@ -556,25 +617,25 @@ function EnabledPluginSettings() {
 
   if (selectedPlugin) {
     return (
-      <SettingsSubpage title={selectedPlugin.name} onBack={() => setSelectedPluginId(undefined)}>
+      <SettingsSubpage title={selectedPlugin.name} onBack={() => selectPlugin(undefined)}>
         <PluginSettingsPage
           key={selectedPlugin.id}
           plugin={selectedPlugin}
-          disabled={!connection || (mutation.isPending && mutation.variables?.id === selectedPlugin.id)}
+          disabled={!connection || pendingMutationIds.has(selectedPlugin.id)}
           onUpdate={update}
           management={<>
             {selectedPlugin.restyles ? <SettingsRow title="Theme" description="Choose this theme in Settings → Appearance on each device."
               control={selectedPlugin.enabled && selectedPlugin.canDisable ?
-                <Button variant="outline" size="sm" disabled={!connection || mutation.isPending || lifecycle.isPending}
+                <Button variant="outline" size="sm" disabled={!connection || pendingMutationIds.has(selectedPlugin.id) || lifecycle.isPending}
                   onClick={() => update(selectedPlugin.id, { preference: "disabled" })}>Disable plugin</Button> : null} /> :
             <SettingsRow title="Enabled" description={pendingIds.has(selectedPlugin.id) ? "Turn on the prepared copy." : selectedPlugin.canDisable ? "Turn this plugin off without removing it." : "This plugin is required and can’t be turned off."}
-              control={<Switch checked={selectedPlugin.status === "installing" ? selectedPlugin.preference !== "disabled" : selectedPlugin.enabled}
-                disabled={!connection || mutation.isPending || lifecycle.isPending || (pendingIds.has(selectedPlugin.id) && Boolean(selectedManaged?.applyPending)) || !selectedPlugin.canDisable}
+              control={<Switch checked={isEffectivelyEnabled(selectedPlugin)}
+                disabled={!connection || pendingMutationIds.has(selectedPlugin.id) || lifecycle.isPending || (pendingIds.has(selectedPlugin.id) && Boolean(selectedManaged?.applyPending)) || !selectedPlugin.canDisable}
                 aria-label={`Enable ${selectedPlugin.name}`}
                 onCheckedChange={(enabled) => update(selectedPlugin.id, { preference: enabled ? "enabled" : "disabled" })} />} />}
-            {selectedPlugin.status === "unavailable" ? <SettingsRow title="Try loading again" status={selectedPlugin.message}
-              control={<Button type="button" variant="outline" size="sm" disabled={!connection || retry.isPending || mutation.isPending || lifecycle.isPending}
-                onClick={() => retry.mutate(selectedPlugin.id)}><RefreshCw aria-hidden="true" />Retry</Button>} /> : null}
+            {selectedPlugin.status === "unavailable" ? <SettingsRow title="Try loading again" status={pluginDisplayMessage(selectedPlugin.message)}
+              control={<Button type="button" variant="outline" size="sm" disabled={!connection || retry.isPending || pendingMutationIds.has(selectedPlugin.id) || lifecycle.isPending}
+                onClick={() => retry.mutate(selectedPlugin.id)}><RefreshCw aria-hidden="true" className={retry.isPending ? "settings-icon-spin" : undefined} />{retry.isPending ? "Retrying…" : "Retry"}</Button>} /> : null}
             {managedActions}
           </>}
         />
@@ -589,7 +650,7 @@ function EnabledPluginSettings() {
   }
 
   if (selectedManaged) {
-    return <SettingsSubpage title={selectedManaged.plugin} onBack={() => setSelectedPluginId(undefined)}>
+    return <SettingsSubpage title={selectedManaged.plugin} onBack={() => selectPlugin(undefined)}>
       <LocalPluginNotes controls={localPluginControls(selectedManaged)} />
       {managedActions}
       {lifecycleFeedback}
@@ -599,9 +660,29 @@ function EnabledPluginSettings() {
   return (
     <motion.div className="plugin-marketplace" initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: 0.2 }}>
 
-      {sharedMessage ? <p className="settings-notice" role="status">{sharedMessage === "Native code loads once Promi finishes starting"
-        ? <>Plugins are starting.</>
-        : sharedMessage}</p> : null}
+      {sharedMessage ? <div className="settings-notice" role="status">
+        {sharedMessage === STARTING_PLUGIN_MESSAGE ? <Loader2 aria-hidden="true" className="settings-icon-spin" /> : null}
+        <span className="settings-notice-text">
+          {sharedMessage === STARTING_PLUGIN_MESSAGE ? "Plugins are starting." : sharedMessage}
+          {workingCount > 0 && hasWaitingPlugin
+            ? ` ${workingCount === 1 ? "1 active chat is" : `${workingCount} active chats are`} finishing first.`
+            : null}
+        </span>
+        {sharedMessage === DEFERRED_PLUGIN_MESSAGE ? (
+          <Button type="button" variant="outline" size="xs" disabled={!connection || retry.isPending}
+            onClick={() => retry.mutate("__reload__")}>
+            <RefreshCw aria-hidden="true" className={retry.isPending ? "settings-icon-spin" : undefined} />
+            {retry.isPending ? "Reloading…" : "Reload now"}
+          </Button>
+        ) : null}
+      </div> : workingCount > 0 && hasWaitingPlugin ? (
+        <div className="settings-notice" role="status">
+          <Loader2 aria-hidden="true" className="settings-icon-spin" />
+          <span className="settings-notice-text">
+            Waiting for {workingCount === 1 ? "1 active chat" : `${workingCount} active chats`} to finish before applying plugin changes.
+          </span>
+        </div>
+      ) : null}
 
       <div className="plugin-toolbar">
         <label className="model-search plugin-search">
@@ -634,6 +715,7 @@ function EnabledPluginSettings() {
             </Button>
           ))}
         </div>
+        {headerAction}
       </div>
 
       <section className="plugin-section" aria-label="Plugins">
@@ -652,10 +734,12 @@ function EnabledPluginSettings() {
                     key={plugin.id}
                     plugin={plugin}
                     {...(managed && (managed.enabled || pendingIds.has(plugin.id)) ? { managed } : {})}
-                    updating={(mutation.isPending && mutation.variables?.id === plugin.id) || (retry.isPending && retry.variables === plugin.id) || (managed !== undefined && lifecycle.isPending) || (pendingIds.has(plugin.id) && Boolean(managed?.applyPending))}
+                    updating={pendingMutationIds.has(plugin.id) || (managed !== undefined && lifecycle.isPending) || (pendingIds.has(plugin.id) && Boolean(managed?.applyPending))}
+                    retrying={retry.isPending && retry.variables === plugin.id}
                     disconnected={!connection || (retry.isPending && retry.variables !== plugin.id)}
-                    onConfigure={() => setSelectedPluginId(plugin.id)}
+                    onConfigure={() => selectPlugin(plugin.id)}
                     onUpdate={update}
+                    onRetry={() => retry.mutate(plugin.id)}
                     hideMessage={plugin.message === sharedMessage}
                   />
                 );
@@ -672,7 +756,7 @@ function EnabledPluginSettings() {
                 <UndiscoveredLocalPluginRow
                   key={managed.plugin}
                   managed={managed}
-                  onConfigure={() => setSelectedPluginId(managed.plugin)}
+                  onConfigure={() => selectPlugin(managed.plugin)}
                 />
               ))}
             </div>

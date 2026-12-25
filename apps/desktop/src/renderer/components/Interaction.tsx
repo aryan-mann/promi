@@ -6,6 +6,7 @@ import { terminalTextContent } from "../terminal-text.js";
 import { TerminalText } from "./TerminalText.js";
 import { VaultPrivateInput } from "./VaultPrivateInput.js";
 import { ServiceSignIn } from "./ServiceSignIn.js";
+import { connectionDisplayName } from "./ConnectionSettings.js";
 import { CredentialSelection } from "./CredentialSelection.js";
 import { Button } from "./ui/button.js";
 import { Input } from "./ui/input.js";
@@ -150,7 +151,7 @@ function ActionCardInteraction({ interaction, onRespond }: InteractionViewProps)
     <div className="interaction-heading"><strong><TerminalText value={interaction.title} /></strong></div>
     {interaction.description ? <div className="interaction-content"><div className="interaction-message"><TerminalText value={interaction.description} /></div></div> : null}
     {interaction.signIn ? <div className="interaction-content"><ServiceSignIn server={interaction.signIn.server}
-      name={interaction.signIn.server} status={running ? "pending" : "available"} cardId={interaction.id} /></div>
+      name={connectionDisplayName(interaction.signIn.server, new Map())} status={running ? "pending" : "available"} cardId={interaction.id} /></div>
       : running ? <div className="interaction-content" role="status">In progress…</div> : null}
     {error ? <div className="interaction-content" role="alert">Could not update this action.</div> : null}
     <div className="interaction-actions">

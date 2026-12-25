@@ -108,6 +108,10 @@ export function createNativeApplicationConnections(o: {
       if (!o.ready() || !enabled()) throw new Error("Connection profile unavailable");
       await connections.reload();
     },
+    reloadServer: async (name: string, options?: { forceProbe?: boolean }) => {
+      if (!o.ready() || !enabled()) throw new Error("Connection profile unavailable");
+      await connections.reloadServer(name, options);
+    },
     revoke: () => connections.revoke(),
     retireForShutdown() { stopping = true; connections.revoke(); },
     async disposeAfterRuntime() {

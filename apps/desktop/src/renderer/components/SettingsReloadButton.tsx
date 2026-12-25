@@ -10,6 +10,7 @@ export function SettingsReloadButton({ onReloaded, header = false }: { onReloade
   const connection = useCoreConnection();
   const queryClient = useQueryClient();
   const mutation = useMutation({
+    meta: { kind: "reload" },
     mutationFn: async () => {
       if (!connection) throw new Error("Promi is not connected");
       return reloadApp(connection);
@@ -34,7 +35,8 @@ export function SettingsReloadButton({ onReloaded, header = false }: { onReloade
     <SettingsRow semanticId="settings-reload-control" title="Reload resources"
       description="Refresh settings, tools and prompts."
       info="Re-reads settings, plugins, skills and credentials. Updates wait for active work to finish. Unchanged connections stay open."
-      status={mutation.isSuccess ? <p role="status" className="settings-result">Resources refreshed.</p>
+      status={mutation.isPending ? <p role="status">Reloading…</p>
+        : mutation.isSuccess ? <p role="status" className="settings-result">Resources refreshed.</p>
         : mutation.error ? <p className="settings-result error" role="alert">{mutation.error.message}</p>
         : !connection ? <p role="status">Reconnect to reload resources.</p> : null}
       control={control} />

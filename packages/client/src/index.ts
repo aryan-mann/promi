@@ -1152,6 +1152,7 @@ export async function resetUnreadableSettingsFile(
   const response = await coreFetch(
     authenticatedUrl(`${connection.httpOrigin}/app/settings-files/${file}/reset`, connection.token),
     { method: "POST" },
+    PLUGIN_CHANGE_TIMEOUT_MS,
   );
   const body = await response.json().catch(() => undefined);
   if (!response.ok) {
@@ -1194,10 +1195,11 @@ export async function runPluginLifecycle(
   connection: CoreConnection,
   request: PluginLifecycleRequest,
 ): Promise<unknown> {
+  const parsed = pluginLifecycleRequestSchema.parse(request);
   const response = await coreFetch(
     authenticatedUrl(`${connection.httpOrigin}/app/plugins/lifecycle`, connection.token),
-    { method: "POST", body: JSON.stringify(pluginLifecycleRequestSchema.parse(request)) },
-    PLUGIN_CHANGE_TIMEOUT_MS,
+    { method: "POST", body: JSON.stringify(parsed) },
+    parsed.action === "inspect" ? CORE_HTTP_TIMEOUT_MS : PLUGIN_CHANGE_TIMEOUT_MS,
   );
   const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
@@ -1528,8 +1530,8 @@ export async function signOutMcpConnection(connection: CoreConnection, server: s
 
 export async function updateMcpSignIn(connection: CoreConnection, server: string, request: McpSignInRequest, cardId?: string): Promise<McpSignInResult> {
   const url = authenticatedUrl(`${connection.httpOrigin}/app/connections/${encodeURIComponent(server)}/oauth`, connection.token);
-  const response = await coreFetch(url, { method: "POST", body: JSON.stringify(cardId ? mcpSignInCardRequestSchema.parse({ cardId, request }) : mcpSignInRequestSchema.parse(request)) });
-  const body: unknown = await response.json();
+  const response = await coreFetch(url, { method: "POST", body: JSON.stringify(cardId ? mcpSignInCardRequestSchema.parse({ cardId, request }) : mcpSignInRequestSchema.parse(request)) }, PLUGIN_CHANGE_TIMEOUT_MS);
+  const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw new Error(responseError(body, "Could not update service sign-in."));
   return mcpSignInResultSchema.parse(body);
 }
@@ -1538,7 +1540,7 @@ export async function updateMcpSignIn(connection: CoreConnection, server: string
 export async function reconnectMcpServer(connection: CoreConnection, server: string, revision: string): Promise<void> {
   const url = authenticatedUrl(`${connection.httpOrigin}/app/connections/${encodeURIComponent(server)}/reconnect`, connection.token);
   const response = await coreFetch(url, { method: "POST", body: JSON.stringify(mcpReconnectRequestSchema.parse({ revision })) });
-  const body: unknown = await response.json();
+  const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw new Error(responseError(body, "Could not reconnect this service."));
   mcpReconnectResultSchema.parse(body);
 }
@@ -1547,7 +1549,7 @@ export async function reconnectMcpServer(connection: CoreConnection, server: str
 export async function updateMcpServerEnabled(connection: CoreConnection, server: string, enabled: boolean, revision?: string): Promise<{ enabled: boolean }> {
   const url = authenticatedUrl(`${connection.httpOrigin}/app/connections/${encodeURIComponent(server)}/enabled`, connection.token);
   const response = await coreFetch(url, { method: "POST", body: JSON.stringify(mcpServerEnabledRequestSchema.parse({ enabled, revision, background: !!revision })) }, revision ? CORE_HTTP_TIMEOUT_MS : PLUGIN_CHANGE_TIMEOUT_MS);
-  const body: unknown = await response.json();
+  const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw new Error(responseError(body, "Could not change the connection."));
   return mcpEnabledResultSchema.parse(body);
 }
@@ -1659,11 +1661,19 @@ export async function coreFetch(input: string | URL, init: RequestInit = {}, tim
     throw new RefreshRequiredError(PROMI_APP_CONTRACT_VERSION);
   }
   const timeout = AbortSignal.timeout(timeoutMs);
-  const response = await fetch(input, {
-    ...init,
-    headers: generationHeaders(pageGeneration(), init.headers),
-    signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
-  });
+  let response: Response;
+  try {
+    response = await fetch(input, {
+      ...init,
+      headers: generationHeaders(pageGeneration(), init.headers),
+      signal: init.signal ? AbortSignal.any([init.signal, timeout]) : timeout,
+    });
+  } catch (error) {
+    if (timeout.aborted && !init.signal?.aborted) {
+      throw new Error("The request timed out while waiting for Promi. Another reply or task may still be running — try again in a moment.");
+    }
+    throw error;
+  }
   await checkPasswordResponse(response);
   if (response.status === 409) {
     const stale = refreshRequiredSchema.safeParse(await response.clone().json().catch(() => undefined));

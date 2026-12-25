@@ -207,7 +207,7 @@ function useSettingsContent({ onReloaded, theme, onThemeChange, onRestore, onDel
     compaction: modelPreferences,
     "security-judge": modelPreferences,
     connections: <SettingsSection title="Connected services" action={<SettingsReloadButton header onReloaded={onReloaded} />}><ConnectionSettings /></SettingsSection>,
-    plugins: <PluginSettings />,
+    plugins: <PluginSettings headerAction={<SettingsReloadButton header onReloaded={onReloaded} />} />,
     skills: <SkillSettings />,
     workspace: <WorkspaceSettings />,
     archived: archive,

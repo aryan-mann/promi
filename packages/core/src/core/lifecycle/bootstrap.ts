@@ -61,7 +61,7 @@ import { PrivateCredentialSlots } from "../vault/private-slots.js";
 import { NativeVault } from "../vault/vault.js";
 import { PromiWebSocketListener } from "../transport/websocket-listener.js";
 import { nativeApplicationCatalogue, NATIVE_HOST_INGRESS_ACCEPTED } from "../system/plugins/catalogue.js";
-import { composeNativePlugins, nativePluginPublicationBarrier, nativePluginAgentChange, refreshNativePluginResources, NORMAL_NATIVE_CAPABILITIES } from "../system/plugins/composition.js";
+import { composeNativePlugins, nativePluginPublicationBarrier, refreshNativePluginResources, NORMAL_NATIVE_CAPABILITIES } from "../system/plugins/composition.js";
 import { createNativePluginCallers } from "../system/plugins/callers.js";
 import { nativePluginServices } from "../system/plugins/services.js";
 import { createNativePluginResources } from "../system/plugins/resources.js";
@@ -189,7 +189,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     let untilOwner: ReturnType<typeof createNativePlatformUntil> | undefined;
     let nativeCommands: ReturnType<typeof createNativeApplicationCommands> | undefined;
     let connections: ReturnType<typeof createNativeApplicationConnections> | undefined;
-    let httpReady = false, judgeBound = false, connectionsStarted = false;
+    let httpReady = false, judgeBound = false, connectionsStarted = false, reloadingResources = false;
     // Startup scheduling waits for plugins so resumed chats never run on a partial tool set.
     let pluginsLoaded = false, pluginStartupSettled = restricted;
     const privateAuthority = new NativePrivateAuthority(models, { assertModelUse: async (task, selection) => {
@@ -213,7 +213,8 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     const pluginResources = restricted ? undefined : bindNativePluginRuntimeResources({ paths, plugins: () => plugins,
       onSkillsChanged: () => { void skills.refresh().catch(() => {}); },
       // Connections start on the first Reload; plugins loading at startup don't start them early.
-      onMcpServersChanged: () => { if (connections && httpReady && connectionsStarted) startBackgroundPublication(() => connections!.reload(), () => {}, () => {}); },
+      // When inside a full reloadResources, afterResourcePublication handles the single connections reload.
+      onMcpServersChanged: () => { if (connections && httpReady && connectionsStarted && !reloadingResources) startBackgroundPublication(() => connections!.reload(), () => {}, () => {}); },
       onDiagnostic: message => appState?.addDiagnostic({ level: "warning", source: "plugin", message }) });
     if (pluginResources) cleanup.push(() => pluginResources.close());
     const skills = new NativeSkillCatalog(paths.skillsDir, { sharedSkillsDir: paths.sharedSkillsDir, sharedSkillsBoundary: paths.sharedAgentsDir,
@@ -309,6 +310,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     const opened = await openPromiRuntime({ databaseFile: paths.nativeConversationsFile, lockDirectory: paths.nativeRuntimeLockDir }, {
       models: models.models, beginModelOperation: input => privateAuthority.beginModelOperation(input),
       extensions: [...prompts.extensions, filesystem.extension, createNativeProductEvents(), updateDrain.extension, compactionModel, judges.extension, notifications.extension, hostOperations.extension, schedules.extension, ...(untilOwner ? [untilOwner.machine.extension, untilOwner.adapters] : [])],
+      settings: () => (runtime ? { extensions: rootExtensions() } : {}),
       env: filesystem.env, policy: async (...args) => {
         // ADDITIONAL source denial in initial, post-approval and final policy phases.
         if (plugins?.ownsNativeTool(args[0].name)) { const source = await plugins.toolAuthority(args[0], args[4], args[2]); if (!source.allowed) return { kind: "deny", revision: source.revision }; }
@@ -342,27 +344,39 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     }, selection: id => service.nativeResourceSelection(id) });
     const rootExtensions = () => runtime.pluginBindings().registry.snapshot().installed().filter(e =>
       !e.name.startsWith("promi.child-") && !e.name.startsWith("promi.mcp-app."));
-    const rootChange = (selected: AgentChange["model"]) => {
+    const rootExcludedTools = (selected: AgentChange["model"]) => {
       const extensions = rootExtensions();
+      const allTools = extensions.flatMap(e => [...(e.tools ?? [])]);
       const model = selected ? models.models.getModel(selected.provider, selected.modelId) : undefined;
-      const direct = new Set(plugins.toolExposure().direct), filters = plugins.toolModelFilters();
-      return { ...nativePluginAgentChange(plugins, extensions, actual => {
-        const tools = modelAvailableTools(actual, model, filters);
-        return { tools, modelTools: tools.filter(tool => direct.has(tool.name) || ALWAYS_VISIBLE_MODEL_TOOLS.has(tool.name)) };
-      }), extensions };
+      const filters = plugins.toolModelFilters();
+      const hidden = new Set(plugins.hostToolNames());
+      const allowedNames = new Set(modelAvailableTools(allTools, model, filters).map(t => t.name));
+      const removedTools = allTools.filter(tool => hidden.has(tool.name) || !allowedNames.has(tool.name));
+      return { allTools, hidden, allowedNames, removedTools };
     };
-    // Rebinding preserves learned modelTools. Derive the callable selection just once
+    const rootChange = (selected: AgentChange["model"]): AgentChange => {
+      const { allTools, hidden, allowedNames, removedTools } = rootExcludedTools(selected);
+      const direct = new Set(plugins.toolExposure().direct);
+      const modelTools = allTools.filter(tool => !hidden.has(tool.name) && allowedNames.has(tool.name) && (direct.has(tool.name) || ALWAYS_VISIBLE_MODEL_TOOLS.has(tool.name)));
+      // Leave AgentDoc.extensions unset so root chats resolve live extensions from
+      // settings.extensions without rewriting every conversation on plugin/MCP changes.
+      return { extensions: null, tools: removedTools.length ? { remove: removedTools } : null, modelTools };
+    };
+    // Rebinding preserves learned modelTools. Derive the exclusion filter just once
     // per model within this publication, never across registry or authority changes.
     const rebindSelection = () => {
       const extensions = rootExtensions(), filters = plugins.toolModelFilters();
-      const tools = extensions.flatMap(extension => [...(extension.tools ?? [])]);
+      const allTools = extensions.flatMap(extension => [...(extension.tools ?? [])]);
+      const hidden = new Set(plugins.hostToolNames());
       const changes = new Map<string, AgentChange>();
-      return (selected: AgentChange["model"]) => {
+      return (selected: AgentChange["model"]): AgentChange => {
         const key = selected ? JSON.stringify([selected.provider, selected.modelId]) : "";
         const cached = changes.get(key);
         if (cached) return cached;
         const model = selected ? models.models.getModel(selected.provider, selected.modelId) : undefined;
-        const change = { extensions, tools: plugins.agentChange(modelAvailableTools(tools, model, filters), []).tools };
+        const allowedNames = new Set(modelAvailableTools(allTools, model, filters).map(t => t.name));
+        const removedTools = allTools.filter(tool => hidden.has(tool.name) || !allowedNames.has(tool.name));
+        const change: AgentChange = { extensions: null, tools: removedTools.length ? { remove: removedTools } : null };
         changes.set(key, change);
         return change;
       };
@@ -379,6 +393,15 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     const publication = nativePluginPublicationBarrier({ lifecycle, runtime: () => runtime,
       ...(platformSchedules ? { quiescence: () => ({ schedules, maintenance: platformSchedules.maintenance, notifications,
         ...(untilOwner ? { until: untilOwner.authority() } : {}), judges }) } : {}),
+      describeBlocker: blocker => {
+        if (blocker.conversationId === undefined || !service) return undefined;
+        const publicId = service.publicIdForConversation(blocker.conversationId);
+        if (!publicId) return undefined;
+        const run = automations.runChatProvenance(publicId);
+        if (run) return `an automation run ("${run.automation.name}")`;
+        const row = store.get(publicId);
+        return row ? `chat "${row.title}"` : undefined;
+      },
       refreshResources: proof => refreshNativePluginResources(plugins, skills, templates, proof, runtime),
       rebind: async quiescence => {
         const check = () => { if (quiescence) assertNativePublicationQuiescence(quiescence, runtime); };
@@ -477,7 +500,10 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       timeAwarenessEnabled: () => !restricted && !!runtime.pluginBindings().registry.snapshot().extension("plugin.time-awareness"),
       mainChatGreeting: !restricted, historySnapshotsDirectory: paths.nativeHistorySnapshotsDir,
       ...(!restricted ? { pluginCallers: callers, pluginResources: resources, pluginCommands: nativeCommands, pluginAgentChange: rootChange, rebindSelection, nativeReset: true, canRecoverResources: () => failedResourcePublication,
-        reconcileCallableTools: (tx, id, model) => applyModelLimitedToolSelection(tx, id, rootChange(model), plugins.toolModelFilters().keys()),
+        reconcileCallableTools: (tx, id, model) => {
+          const { allTools, hidden, allowedNames } = rootExcludedTools(model);
+          return applyModelLimitedToolSelection(tx, id, { tools: allTools.filter(t => !hidden.has(t.name) && allowedNames.has(t.name)) }, plugins.toolModelFilters().keys());
+        },
         withResourcePublication: async operation => {
           let result: number | undefined;
           await withIdleRebind(async proof => { result = await operation(proof); });
@@ -491,7 +517,10 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
         };
         if (restricted) { await refreshSettings(); await skills.refresh(); return; }
         // Drain admitted I/O under its original source. Ordinary Reload is not cancellation.
-        await withIdleRebind(async () => { await refreshSettings(); await plugins.reloadPlugins(!failedResourcePublication); });
+        reloadingResources = true;
+        try {
+          await withIdleRebind(async () => { await refreshSettings(); await plugins.reloadPlugins(!failedResourcePublication); });
+        } finally { reloadingResources = false; }
         pluginsLoaded = true;
       },
       afterResourcePublication: async () => {
@@ -546,6 +575,14 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       rebuildReports = createRebuildReports({ store, service, lifecycle, supervisor, shutdown: shutdown.signal });
       const lifecycleTools = createNativePlatformLifecycle({ interactions, supervisor, trackRebuild: rebuildReports.track,
         queueReload: chatId => service.queueReload(chatId),
+        connections: {
+          status: () => { if (!connections) throw new Error("Connections are unavailable"); return connections.status(); },
+          queueReload: (chatId, server) => { (service as NativeApplicationService).queueConnectionReload(chatId, server); },
+          offerSignIn: (server, chatId) => {
+            if (!connections) throw new Error("Connections are unavailable");
+            return connections.offerSignIn(server, chatId, captureActionChat(chatId), (id, title, message) => reportAction(chatId, id, title, message));
+          },
+        },
         authorize: async (api, ctx) => {
         lifecycle.assertAdmission(); const root = await roots.proveRoot(api.taskId, api.conversationId, api.models, ctx);
         const proof = privateAuthority.retainSource(api.taskId, "promi.platform.lifecycle", signal => {
@@ -594,7 +631,10 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     // Bind once, against the FINAL startup guard. Subsequent live publications use the
     // all-drained refresh method on this SAME owner.
     await refreshBindings(); await service.initialize();
-    if (!restricted) await service.rebindNativePluginResources();
+    // Mark interrupted automation runs failed and abort their durable tasks BEFORE runtime.resume()
+    // so hidden runs from a previous process never resurrect and starve startup plugins/connections.
+    automations.failInterruptedRuns();
+    await service.abortInterruptedAutomationRuns();
     automationOwner.bind(service); cleanup.push(automationOwner.stop);
     const consent = new DurableConsentBridge({ runtime, interactions, diagnostic: message => appState?.addDiagnostic({ level: "warning", source: "permission", message }), authorizeInteraction: async taskId => {
       const task = await runtime.engine.getTask(taskId, bg); if (!task) return false;
@@ -650,15 +690,16 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     };
     cleanup.push(() => listener.close());
     await listener.start(link => server.accept(link)); httpReady = true; appState.start();
-    let deletionsCompleted = false;
+    let automationStarted = false, deletionsCompleted = false, automationsAborted = false;
     const resume = () => {
       if (!pluginStartupSettled || shuttingDown || !lifecycle.accepting) return;
       runtime.resume();
-      automationOwner.start();
+      if (!automationsAborted) { automationsAborted = true; void service.completeInterruptedAutomationRuns(); }
+      if (!automationStarted && (pluginsLoaded || restricted)) { automationOwner.start(); automationStarted = true; }
       rebuildReports?.resume();
       if (!deletionsCompleted) { deletionsCompleted = true; void service.completeInterruptedDeletions(); }
     };
-    const settleStartup = () => { if (!pluginStartupSettled) { pluginStartupSettled = true; resume(); } };
+    const settleStartup = () => { if (!pluginStartupSettled) { pluginStartupSettled = true; } resume(); };
     cleanup.push(lifecycle.subscribe(resume)); resume();
     // Load plugin code once the app is listening: built-ins, provider plugins and code the
     // person already approved start without a Reload; anything else stays off until turned on.
@@ -675,16 +716,29 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     };
     const startConnections = async () => {
       if (!pluginsLoaded || connectionsStarted || shuttingDown || !lifecycle.accepting || !connections) return;
-      connectionsStarted = true; await connections.reload();
+      connectionsStarted = true;
+      try { await connections.reload(); }
+      catch (error) { connectionsStarted = false; throw error; }
     };
-    /** Work left from the previous run keeps chats busy; keep trying in quiet windows while it drains. */
+    /** Work left from the previous run keeps chats busy; poll passively without holding
+     * the publication queue so Settings toggles and manual Reload run immediately. */
     const loadPluginsWhenQuiet = async () => {
       const giveUp = performance.now() + STARTUP_PLUGIN_PATIENCE_MS;
-      for (;;) {
-        if (pluginsLoaded) return;
-        try { await withIdleRebind(async () => { await plugins.reloadPlugins(); }); return; }
-        catch (error) {
-          if (!(error instanceof PluginIdleWindowTimeout || error instanceof PluginPublicationDeferred) || shuttingDown || performance.now() >= giveUp) throw error;
+      for (let attempt = 1; ; attempt++) {
+        if (pluginsLoaded || shuttingDown) return;
+        try {
+          await withIdleRebind(async () => {
+            if (pluginsLoaded || shuttingDown) return;
+            await plugins.reloadPlugins();
+          }, { onlyIfIdle: true });
+          return;
+        } catch (error) {
+          if (!(error instanceof PluginIdleWindowTimeout || error instanceof PluginPublicationDeferred) || shuttingDown || performance.now() >= giveUp) {
+            throw error instanceof PluginPublicationDeferred
+              ? new PluginIdleWindowTimeout("Plugins couldn’t start while chats were busy; use Reload to try again.")
+              : error;
+          }
+          await new Promise<void>(resolve => setTimeout(resolve, Math.min(500, attempt * 50)));
         }
       }
     };

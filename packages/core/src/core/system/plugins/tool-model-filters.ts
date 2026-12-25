@@ -39,6 +39,8 @@ export async function applyModelLimitedToolSelection(tx: Tx, id: ConversationId,
     state.tools = [...retained, ...names.filter(name => offered.has(name))];
   } else {
     const retained = (state.tools?.remove ?? []).filter(name => !names.includes(name));
-    state.tools = { remove: [...retained, ...names.filter(name => !offered.has(name))] };
+    const remove = [...retained, ...names.filter(name => !offered.has(name))];
+    if (remove.length) state.tools = { remove };
+    else delete state.tools;
   }
 }

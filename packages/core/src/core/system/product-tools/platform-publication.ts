@@ -3,7 +3,7 @@ import { pluginFailure, pluginStage, publicationBlocker } from "../plugins/opera
 import { AsyncLocalStorage } from "node:async_hooks";
 import { assertOutsideNativeTask, type PromiRuntime } from "@promi/runtime";
 import { assertLifecycleMaintenanceLease, type LifecycleGate, type LifecycleMaintenanceLease } from "../../lifecycle/gate.js";
-import { inspectNativePublicationQuiescence } from "./publication-quiescence.js";
+import { inspectNativePublicationQuiescence, type PublicationBlocker } from "./publication-quiescence.js";
 import { captureNativePublicationQuiescence, type NativePublicationQuiescence } from "./publication-quiescence-proof.js";
 
 type Sources = Omit<Parameters<typeof captureNativePublicationQuiescence>[0], "runtime" | "lifecycle">;
@@ -13,6 +13,7 @@ export interface NativePlatformPublicationOptions {
   quiescence(): Sources;
   refreshResources(proof?: NativePublicationQuiescence): Promise<void>;
   rebind(proof?: NativePublicationQuiescence): Promise<void>;
+  describeBlocker?(blocker: PublicationBlocker): string | undefined;
 }
 export type PluginPublicationOptions = { readonly onlyIfIdle?: boolean };
 export class PluginPublicationDeferred extends Error {}
@@ -28,18 +29,30 @@ const PUBLICATION_IDLE_POLL_MS = 50;
 export const FAILED_PUBLICATION_NOTICE = "Promi couldn’t finish applying a plugin change. Use Reload resources in Settings to retry.";
 
 /** What a plugin change is waiting on, in plain words. */
-function waitingOn(blockers: readonly { reason: string }[]): string {
-  const words = new Set(blockers.map(({ reason }) =>
-    reason === "native-permission-attempts" || reason === "original-judge-or-caller-sources" ? "a permission check"
-      : reason === "native-submissions-retained" ? "a message being sent"
-      : reason.startsWith("until-") ? "a scheduled check-in"
-      : reason === "native-close-in-progress" ? "shutdown"
-      : "a chat reply or background task"));
-  return words.size ? [...words].join(" and ") : "background work";
+function waitingOn(blockers: readonly PublicationBlocker[], describeBlocker?: (blocker: PublicationBlocker) => string | undefined): string {
+  const words = new Set<string>();
+  for (const blocker of blockers) {
+    const described = describeBlocker?.(blocker);
+    if (described) { words.add(described); continue; }
+    const { reason } = blocker;
+    words.add(
+      reason === "native-permission-attempts" || reason === "original-judge-or-caller-sources" ? "a permission check"
+        : reason === "native-submissions-retained" ? "a message being sent"
+        : reason.startsWith("until-") ? "a scheduled check-in"
+        : reason === "native-close-in-progress" ? "shutdown"
+        : "a chat reply or background task",
+    );
+  }
+  return words.size ? [...words].slice(0, 3).join(" and ") : "background work";
 }
 
 /** Wait for a naturally quiet window. Never reserve the gate while chat work drains. */
-export async function waitForIdlePublication(check: () => Promise<readonly { reason: string }[]>, onlyIfIdle: boolean, deadline: number) {
+export async function waitForIdlePublication(
+  check: () => Promise<readonly PublicationBlocker[]>,
+  onlyIfIdle: boolean,
+  deadline: number,
+  describeBlocker?: (blocker: PublicationBlocker) => string | undefined,
+) {
   pluginStage("idle-window");
   for (;;) {
     const blockers = await check();
@@ -49,7 +62,7 @@ export async function waitForIdlePublication(check: () => Promise<readonly { rea
     const remaining = deadline - performance.now();
     if (remaining <= 0) {
       pluginFailure("idle-window-expired", [...new Set(blockers.map(({ reason }) => publicationBlocker(reason)))]);
-      throw new PluginIdleWindowTimeout(`Promi waited ${PUBLICATION_DRAIN_MS / 1000} seconds for ${waitingOn(blockers)}. The change was not applied, and no work was interrupted. Let the work finish, or stop the active reply or task if you don’t need it, then try again. Closing a chat tab won’t stop a reply.`);
+      throw new PluginIdleWindowTimeout(`Promi waited ${PUBLICATION_DRAIN_MS / 1000} seconds for ${waitingOn(blockers, describeBlocker)}. The change was not applied, and no work was interrupted. Let the work finish, or stop the active reply or task if you don’t need it, then try again. Closing a chat tab won’t stop a reply.`);
     }
     await new Promise(resolve => setTimeout(resolve, Math.min(PUBLICATION_IDLE_POLL_MS, remaining)));
   }
@@ -103,7 +116,7 @@ export function createNativePlatformPublicationBarrier(options: NativePlatformPu
         return report.blockers;
       };
       if (onlyIfIdle && failure) throw new PluginPublicationDeferred();
-      if (!failure) await measurePerformance("reload.idle", () => waitForIdlePublication(() => blockers(), onlyIfIdle, deadline));
+      if (!failure) await measurePerformance("reload.idle", () => waitForIdlePublication(() => blockers(), onlyIfIdle, deadline, options.describeBlocker));
       // A sender can win the race after the advisory inspection. Prefer the sender.
       if (!failure && options.lifecycle.snapshot().active) throw new PluginPublicationDeferred();
       const pausedAt = performance.now();
@@ -119,7 +132,7 @@ export function createNativePlatformPublicationBarrier(options: NativePlatformPu
         // the scheduler's private nominal maintenance retry, never generic busy.
         held ??= { pause, sources, pin: sources.maintenance.hold(pause) };
         held.pin.assertCurrent();
-        if (failure) await waitForIdlePublication(() => blockers(held), false, deadline);
+        if (failure) await waitForIdlePublication(() => blockers(held), false, deadline, options.describeBlocker);
         else if ((await blockers(held)).length) throw new PluginPublicationDeferred();
         pause.assertDrained();
         pluginStage("publication-proof");

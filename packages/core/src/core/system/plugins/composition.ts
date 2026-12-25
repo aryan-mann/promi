@@ -31,6 +31,7 @@ export function nativePluginPublicationBarrier(options: {
   rebind(proof?: NativePublicationQuiescence): Promise<void>;
   refreshResources(proof?: NativePublicationQuiescence): Promise<void>;
   quiescence?: NativePlatformPublicationOptions["quiescence"];
+  describeBlocker?: NativePlatformPublicationOptions["describeBlocker"];
 }) {
   if (options.quiescence) return createNativePlatformPublicationBarrier({ ...options, quiescence: options.quiescence });
   let tail = Promise.resolve();
@@ -55,11 +56,11 @@ export function nativePluginPublicationBarrier(options: {
     if (onlyIfIdle && queuedPublications > 0) return Promise.reject(new PluginPublicationDeferred());
     const attempt = async (deadline: number) => {
       if (onlyIfIdle && failurePause) throw new PluginPublicationDeferred();
-      if (!failurePause) await waitForIdlePublication(blockers, onlyIfIdle, deadline);
+      if (!failurePause) await waitForIdlePublication(blockers, onlyIfIdle, deadline, options.describeBlocker);
       if (!failurePause && options.lifecycle.snapshot().active) throw new PluginPublicationDeferred();
       const pause = failurePause ?? options.lifecycle.pauseMaintenance();
       try {
-        if (failurePause) await waitForIdlePublication(blockers, false, deadline);
+        if (failurePause) await waitForIdlePublication(blockers, false, deadline, options.describeBlocker);
         else if ((await blockers()).length) throw new PluginPublicationDeferred();
         pause.assertDrained();
         const lease = { live: true };

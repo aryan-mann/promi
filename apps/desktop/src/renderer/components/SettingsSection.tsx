@@ -9,9 +9,9 @@ import { Button } from "./ui/button.js";
 import { Input } from "./ui/input.js";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.js";
 import { useSettingsDirty, useSettingsDraft } from "./SettingsDraftGuard.js";
-import { useIsMutating } from "@tanstack/react-query";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence } from "motion/react";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 const EASE = [0.32, 0.72, 0, 1] as const;
 
@@ -190,19 +190,23 @@ export function SettingsPath({ path }: { path: string }) {
  */
 export function SettingsSaveStatus() {
   const dirty = useSettingsDirty();
-  const saving = useIsMutating() > 0;
+  const queryClient = useQueryClient();
+  const saving = useIsMutating({ predicate: (mutation) => mutation.options.meta?.kind !== "reload" }) > 0;
   const [saved, setSaved] = useState(false);
-  const wasSaving = useRef(false);
   useEffect(() => {
-    if (wasSaving.current && !saving) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const unsubscribe = queryClient.getMutationCache().subscribe((event) => {
+      if (event.type !== "updated" || event.action.type !== "success") return;
+      if (event.mutation.options.meta?.kind === "reload") return;
       setSaved(true);
-      const timer = setTimeout(() => setSaved(false), 1600);
-      wasSaving.current = saving;
-      return () => clearTimeout(timer);
-    }
-    wasSaving.current = saving;
-    return undefined;
-  }, [saving]);
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setSaved(false), 1600);
+    });
+    return () => {
+      unsubscribe();
+      if (timer) clearTimeout(timer);
+    };
+  }, [queryClient]);
   const state = saving ? "saving" : dirty ? "dirty" : saved ? "saved" : undefined;
   return <span className="settings-save-status" aria-live="polite">
     <AnimatePresence mode="wait" initial={false}>

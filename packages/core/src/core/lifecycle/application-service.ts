@@ -43,6 +43,19 @@ export class NativeApplicationService extends NativePromiService {
     if (!connections) throw new Error("Connections unavailable.");
     connections.reconnect(server, revision);
   }
+  queueConnectionReload(chatId: string, server?: string): void {
+    const connections = this.connections?.();
+    if (!connections) throw new Error("Connections are unavailable.");
+    const label = server ? `Connection reload (${server})` : "Connections reload";
+    this.queueChatChange(chatId, label, async () => {
+      if (server) {
+        await connections.reloadServer(server, { forceProbe: true });
+        return { title: `${server} reloaded`, content: `Refreshed connection ${server}. New turns use its updated tools.` };
+      }
+      await connections.reload();
+      return { title: "Connections reloaded", content: "Refreshed approved connections. New turns use their updated tools." };
+    }, { operation: "reload" });
+  }
   async updateMcpServerEnabled(server: string, enabled: boolean, revision?: string, background?: boolean) {
     assertOutsideNativeTask("Turning a connection on or off");
     const connections = this.connections?.();

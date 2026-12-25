@@ -39,25 +39,61 @@ export function supervisorClient(input?: { url: string; key: string }) {
 /** Existing private supervisor HTTP protocol only; never a process/restart API. */
 export function createNativePlatformLifecycle(o: {
   interactions: InteractionBroker;
-  supervisor: ReturnType<typeof supervisorClient>;
-  trackRebuild(chatId: string, jobId: string): void;
+  supervisor?: ReturnType<typeof supervisorClient>;
+  trackRebuild?(chatId: string, jobId: string): void;
   /** Re-read settings, credentials and plugins. Waits for every chat to be idle, so it is never awaited by the tool. */
   queueReload(chatId: string): void;
+  /** Optional connection operations exposed through `app({ op: "connections", ... })`. */
+  connections?: {
+    status(): unknown;
+    queueReload(chatId: string, server?: string): void;
+    offerSignIn(server: string, chatId: string): unknown;
+  };
   authorize(api: ToolExecutionApi, ctx: Parameters<ToolExecutionApi["agent"]>[0]): Promise<{
     publicId: string; interactive: boolean; automation: boolean; assertCurrent(): void;
   }>;
 }) {
-  const { supported, request } = o.supervisor;
-  const result = (value: object) => ({ output: [{ type: "text" as const, text: JSON.stringify(value) }] });
+  const supervisor = o.supervisor ?? supervisorClient();
+  const { supported, request } = supervisor;
+  const result = (value: unknown) => ({ output: [{ type: "text" as const, text: JSON.stringify(value) }] });
   return defineExtension({ name: "promi.native-self-lifecycle", tools: [defineTool({
     name: "app", deferred: true, replay: "unsafe", executionMode: "sequential",
-    description: "Promi itself. reload queues a refresh of settings, credentials and plugins and posts the outcome in this chat. status shows the running build; restart, rebuild (from local source), rollback (to the previous build) and cancel (by jobId from status) each need approval. Report queued work as pending and finish your reply so it can run. An approved rebuild wakes this chat with the result.",
-    parameters: s.obj({ kind: s.oneOf(["status", "reload", "restart", "rebuild", "rollback", "cancel"]), jobId: s.opt(s.str({ minLength: 1, maxLength: 256 })) }),
+    description: "Promi itself. Use kind (status, reload, restart, rebuild, rollback, cancel) for host lifecycle, or op: 'connections' with action ('status', 'reload', or 'sign_in') and optional server to inspect connections, reload one or all approved connections, or offer a sign-in card. reload queues a refresh and posts the outcome in this chat; restart, rebuild, rollback and cancel (by jobId from status) each need approval. Report queued work as pending and finish your reply so it can run. An approved rebuild wakes this chat with the result.",
+    parameters: s.obj({
+      kind: s.opt(s.oneOf(["status", "reload", "restart", "rebuild", "rollback", "cancel"])),
+      jobId: s.opt(s.str({ minLength: 1, maxLength: 256 })),
+      op: s.opt(s.oneOf(["connections"])),
+      action: s.opt(s.oneOf(["status", "reload", "sign_in"])),
+      server: s.opt(s.str({ minLength: 1, maxLength: 256 })),
+    }),
     async execute(input, api, ctx) {
       const source = await o.authorize(api, ctx);
-      const check = () => { ctx.abortSignal?.throwIfAborted(); source.assertCurrent();
+      const checkInteractive = () => { ctx.abortSignal?.throwIfAborted(); source.assertCurrent();
         if (!source.interactive || source.automation) throw new Error("Application lifecycle requires an interactive owning chat"); };
-      check();
+      if (input.op !== undefined && input.kind !== undefined) throw new Error("Pass either op or kind, not both");
+      if (input.op === "connections") {
+        ctx.abortSignal?.throwIfAborted(); source.assertCurrent();
+        if (!o.connections) throw new Error("Connections are unavailable");
+        const action = input.action ?? "status";
+        const server = input.server?.trim() || undefined;
+        if (action === "status") return result(o.connections.status());
+        checkInteractive();
+        if (action === "reload") {
+          o.connections.queueReload(source.publicId, server);
+          return result({
+            status: "queued",
+            ...(server ? { server } : {}),
+            message: server
+              ? `Connection reload for ${server} is pending. Promi will post the outcome here.`
+              : "Connections reload is pending. Promi will post the outcome here.",
+          });
+        }
+        if (!server) throw new Error("connections sign_in requires server from status");
+        return result(await o.connections.offerSignIn(server, source.publicId));
+      }
+      if (!input.kind) throw new Error("Pass kind or op");
+      checkInteractive();
+      const check = checkInteractive;
       if (input.kind !== "cancel" && input.jobId !== undefined) throw new Error("jobId is only valid for cancel");
       if (input.kind === "reload") {
         o.queueReload(source.publicId);
@@ -104,7 +140,7 @@ export function createNativePlatformLifecycle(o: {
         { confirmation: prepared.confirmation, requestId: randomUUID() });
       if (input.kind === "rebuild" && accepted.job?.action === "rebuild") {
         try {
-          o.trackRebuild(source.publicId, accepted.job.id);
+          o.trackRebuild?.(source.publicId, accepted.job.id);
           return result({ ...accepted, message: "Accepted, not completed. Finish this reply. Promi will wake this chat with the rebuild result." });
         } catch {
           // The operation was already accepted. A failed receipt is not a reason to retry it.

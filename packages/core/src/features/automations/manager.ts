@@ -66,6 +66,15 @@ export class AutomationManager {
     private readonly lifecycle?: import("../../core/lifecycle/gate.js").LifecycleGate,
   ) {}
 
+  /** Mark queued/running runs from a previous process as failed immediately on startup,
+   * before scheduling resumes, so interrupted automations never resurrect. */
+  failInterruptedRuns(): void {
+    if (this.recovered) return;
+    this.store.failInterruptedRuns();
+    this.recovered = true;
+    this.publish();
+  }
+
   start(): void {
     if (this.started) return;
     // Stop only disarms future ticks; accepted executions keep their leases.

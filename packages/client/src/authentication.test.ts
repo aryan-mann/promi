@@ -30,3 +30,15 @@ it("does not mistake provider or Tailnet access failures for an expired password
     expect(required).not.toHaveBeenCalled();
   } finally { unsubscribe(); }
 });
+
+it("maps internal request timeouts to a user-facing error while preserving caller aborts", async () => {
+  vi.stubGlobal("fetch", vi.fn((_input: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new DOMException("signal timed out", "TimeoutError")), { once: true });
+  })));
+  await expect(coreFetch("http://localhost/app/reload", { method: "POST" }, 15)).rejects.toThrow(/request timed out while waiting for Promi/i);
+
+  const caller = new AbortController();
+  const pending = coreFetch("http://localhost/app/reload", { method: "POST", signal: caller.signal }, 5_000);
+  caller.abort(new DOMException("cancelled by caller", "AbortError"));
+  await expect(pending).rejects.toThrow(/cancelled by caller/);
+});

@@ -16,7 +16,7 @@ export function createNativeConnectionTools(o: {
 }) {
   const result = (value: unknown) => ({ output: [{ type: "text" as const, text: JSON.stringify(value) }] });
   return defineExtension({ name: CONNECTION_TOOLS_EXTENSION, tools: [defineTool({
-    name: "connections_status", description: "Read current native connection states and finite tool counts. Explicit human Reload connects approved definitions; this tool never connects, authenticates or starts a service.",
+    name: "connections_status", description: "Read current native connection states and finite tool counts. This tool never connects, authenticates or starts a service. Use app({ op: 'connections', action: 'reload', server? }) to reload connections.",
     parameters: schema.obj({}), replay: "safe", deferred: true,
     async execute(_args, api, ctx) {
       const caller = await o.authorize(api, ctx);

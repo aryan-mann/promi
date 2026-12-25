@@ -6,7 +6,9 @@ import { readableHistoricalGap } from "../historical-gap.js";
 import type { NativePromiServiceOptions } from "./options.js";
 import type { ChatServicePorts } from "./ports.js";
 
-type ModelHost = Pick<ChatServicePorts, "require" | "changed" | "assertHistoricalMutationAllowed">;
+type ModelHost = Pick<ChatServicePorts, "require" | "changed" | "assertHistoricalMutationAllowed"> & {
+  reconcileRootAgent?(tx: Tx, nativeId: ConversationId): Promise<void>;
+};
 type ModelOptions = Pick<NativePromiServiceOptions, "native" | "store" | "lifecycle" | "modelSettings" | "defaults" | "reconcileCallableTools">;
 
 export class ChatModels {
@@ -18,6 +20,7 @@ export class ChatModels {
     const model = agent.model ?? (row.modelRef === undefined ? this.options.defaults.model : undefined);
     if (!model) throw new Error("Choose a model before starting work");
     this.assertSelection({ provider: model.provider, id: model.modelId }, agent.thinkingLevel ?? this.options.defaults.thinkingLevel ?? undefined);
+    await this.host.reconcileRootAgent?.(tx, selected);
   }
   assertModel(id: string, ref?: P.ModelRef, effort?: P.ThinkingLevel) {
     const row = this.host.require(id), selected = this.options.modelSettings.resolveChatModel(ref, row.modelRef);

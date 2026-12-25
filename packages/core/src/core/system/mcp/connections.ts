@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { createHash, randomUUID } from "node:crypto";
 import { UnauthorizedError, SdkHttpError } from "@modelcontextprotocol/client";
@@ -16,6 +17,7 @@ import type { NativeSubagents } from "../subagents/subagents.js";
 import type { PrivateCredentialSlots } from "../../vault/private-slots.js";
 import { NativeMcpCallAuthority } from "./call-authority.js";
 import { loadAdapter, type Manager } from "./adapter.js";
+import { McpAuthHintCache, mcpDefinitionDigest } from "./auth-hints.js";
 import { NativeMcpElicitation } from "./elicitation.js";
 import { NativeMcpSignIn } from "./sign-in.js";
 import { pinNativeMcpFiles } from "./source-pin.js";
@@ -110,6 +112,7 @@ async function runConnectionWorkers<T>(items: readonly T[], run: (item: T) => Pr
 
 export class NativeConnections {
   private readonly callers: NativeMcpCallAuthority;
+  private readonly authHints?: McpAuthHintCache;
   private manager?: Manager;
   private shutdownOAuth?: () => Promise<void>;
   private generation = new AbortController();
@@ -121,7 +124,7 @@ export class NativeConnections {
   private closed = false;
   private readonly refreshes = new ServerRefreshes(server => startBackgroundPublication(() => this.refresh(server), () => {},
     error => console.error("[promi] MCP connection refresh failed:", error instanceof Error ? error.message : String(error))));
-  private refreshServer?: (name: string) => Promise<void>;
+  private refreshServer?: (name: string, options?: { forceProbe?: boolean }) => Promise<void>;
   private assertInventory?: () => void;
   private reconcileServers?: () => Promise<void>;
   private revokeServer?: (name: string) => void;
@@ -164,7 +167,7 @@ export class NativeConnections {
     if (!state.pending && on === (state.status !== "disabled")) return Promise.resolve();
     save(!!state.plugin);
     if (!on) this.revokeServer?.(name);
-    return this.refresh(name, !on);
+    return this.refresh(name, !on, undefined, on);
   }
 
   reconnect(name: string, revision: string) {
@@ -172,11 +175,31 @@ export class NativeConnections {
     if (state.pending || state.status === "disabled" || state.status === "blocked" || this.signInStatus(name) === "pending") {
       throw new Error("Connection unavailable.");
     }
-    void this.refresh(name);
+    void this.refresh(name, false, undefined, true);
+  }
+
+  /** Incrementally reload a single configured server without tearing down unrelated connections.
+   * Falls back to a full reload if the inventory has changed or hasn't opened yet. */
+  async reloadServer(name: string, options?: { forceProbe?: boolean }): Promise<void> {
+    assertOutsideNativeTask("Reloading a connection");
+    if (this.closed) return;
+    let canRefresh = false;
+    try {
+      if (this.assertInventory && this.refreshServer && this.states.has(name)) {
+        this.assertInventory();
+        canRefresh = true;
+      }
+    } catch { /* inventory changed; fall back to full restart */ }
+    if (canRefresh) {
+      await this.refresh(name, false, undefined, options?.forceProbe ?? true);
+      return;
+    }
+    await this.restart();
   }
 
   constructor(private readonly o: NativeConnectionsOptions) {
     this.callers = new NativeMcpCallAuthority(o);
+    if (o.paths?.cacheDir) this.authHints = new McpAuthHintCache(join(o.paths.cacheDir, "mcp-auth-hints.json"));
   }
   snapshot() { return [...this.states.values()].sort((a, b) => a.server.localeCompare(b.server)); }
 
@@ -367,7 +390,11 @@ export class NativeConnections {
       state.pending = "connecting";
       return { name, definition, state, guard };
     };
-    const connect = async ({ name, definition, state, guard }: Approved) => {
+    const connect = async ({ name, definition, state, guard }: Approved, { forceProbe = false }: { forceProbe?: boolean } = {}) => {
+      const interactiveOAuth = adapter.flow.supportsOAuth(definition) &&
+        !(definition.oauth && definition.oauth.grantType === "client_credentials");
+      const resolvedUrl = interactiveOAuth ? adapter.resolveServerUrl(definition) : undefined;
+      const defDigest = mcpDefinitionDigest(definition);
       const connectApproved = async () => {
         guard.assertCurrent();
         const route = await measurePerformance("mcp.handshake", () => this.o.connect(() => manager.connect(name, { ...definition, roots: false }, guard.signal)));
@@ -519,18 +546,31 @@ export class NativeConnections {
         guard.assertCurrent();
         published.set(name, sortedTools(route.tools));
         state.status = "connected"; state.tools = modelTools.size; state.resources = route.resources.length; state.listenState = route.listenState;
+        this.authHints?.clear(name);
       };
-      try {
-        await connectApproved();
-      } catch (error) {
-        await manager.close(name).catch(() => {});
-        if (guard.signal.aborted) return;
-        console.error(`[promi] MCP connection ${name} failed:`, error instanceof Error ? error.stack ?? error.message : String(error));
-        state.error = "Could not connect. Check the service and retry.";
-        state.status = error instanceof UnauthorizedError || (error instanceof SdkHttpError && error.status === 401) ? "needs-auth" : "failed";
+      let localAuthStatus: "authenticated" | "not_authenticated" | string | undefined;
+      if (interactiveOAuth && !guard.signal.aborted) {
+        localAuthStatus = await adapter.flow.getAuthStatus(name, { authStorageOptions, runtime: oauthRuntime, signal: guard.signal }).catch(() => "not_authenticated");
       }
-      const interactiveOAuth = adapter.flow.supportsOAuth(definition) &&
-        !(definition.oauth && definition.oauth.grantType === "client_credentials");
+      const skipNetworkProbe = !forceProbe && interactiveOAuth && resolvedUrl !== undefined
+        && localAuthStatus === "not_authenticated"
+        && (definition.auth === "oauth" || (this.authHints?.hasNeedsAuth(name, defDigest, resolvedUrl) ?? false));
+      if (skipNetworkProbe) {
+        state.status = "needs-auth";
+      } else {
+        try {
+          await connectApproved();
+        } catch (error) {
+          await manager.close(name).catch(() => {});
+          if (guard.signal.aborted) return;
+          console.error(`[promi] MCP connection ${name} failed:`, error instanceof Error ? error.stack ?? error.message : String(error));
+          state.error = "Could not connect. Check the service and retry.";
+          state.status = error instanceof UnauthorizedError || (error instanceof SdkHttpError && error.status === 401) ? "needs-auth" : "failed";
+        }
+        if (state.status === "needs-auth" && interactiveOAuth && resolvedUrl && !guard.signal.aborted) {
+          this.authHints?.recordNeedsAuth(name, defDigest, resolvedUrl);
+        }
+      }
       const registerSignOut = () => {
         this.oauthSignOuts.set(name, { revision: randomUUID(), run: async () => {
           guard.assertCurrent();
@@ -543,7 +583,9 @@ export class NativeConnections {
       guard.signal.addEventListener("abort", () => this.oauthSignOuts.delete(name), { once: true });
       if (interactiveOAuth && !guard.signal.aborted) {
         const available = async () => {
-          const status = await adapter.flow.getAuthStatus(name, { authStorageOptions, runtime: oauthRuntime, signal: guard.signal });
+          const status = skipNetworkProbe
+            ? localAuthStatus
+            : await adapter.flow.getAuthStatus(name, { authStorageOptions, runtime: oauthRuntime, signal: guard.signal });
           guard.assertCurrent();
           if (status === "not_authenticated") return;
           registerSignOut();
@@ -551,7 +593,7 @@ export class NativeConnections {
         try { await available(); } catch { /* Authentication management is optional; leave the connection status intact. */ }
       }
       if (state.status === "needs-auth" && interactiveOAuth && !guard.signal.aborted) {
-        const url = adapter.resolveServerUrl(definition);
+        const url = resolvedUrl;
         if (!url) { delete state.pending; this.o.changed(); return; }
         const assertUrl = () => {
           if (adapter.resolveServerUrl(definition) !== url) throw new Error("Connection URL changed.");
@@ -564,6 +606,7 @@ export class NativeConnections {
           assertUrl();
           try { await connectApproved(); } finally { delete state.pending; }
           if (state.status !== "connected") throw new Error("Service did not accept sign-in.");
+          this.authHints?.clear(name);
           const status = await adapter.flow.getAuthStatus(name, { authStorageOptions, runtime: oauthRuntime, signal: guard.signal }).catch(() => "not_authenticated");
           if (status !== "not_authenticated" && !guard.signal.aborted) registerSignOut();
         }, this.o.changed));
@@ -599,7 +642,7 @@ export class NativeConnections {
     };
     this.assertInventory = sameInventory;
     this.revokeServer = name => sources.get(name)?.dispose();
-    this.refreshServer = async name => {
+    this.refreshServer = async (name, refreshOptions) => {
       sameInventory();
       if (!entries.has(name)) throw new Error("MCP server is no longer configured");
       sources.get(name)?.dispose();
@@ -608,7 +651,7 @@ export class NativeConnections {
       sameInventory();
       const server = await prepare(name);
       this.o.changed();
-      if (server) await connect(server);
+      if (server) await connect(server, refreshOptions);
     };
     // Limit concurrent host operations, including on startup with many approved services.
     await runConnectionWorkers(approved, async server => {
@@ -624,7 +667,7 @@ export class NativeConnections {
   }
 
   /** A later disable revokes the source immediately and waits only for its own previous operation. */
-  private refresh(name: string, disable = false, before?: () => Promise<void>): Promise<void> {
+  private refresh(name: string, disable = false, before?: () => Promise<void>, forceProbe = false): Promise<void> {
     const refresh = this.refreshServer, state = this.states.get(name);
     if (this.closed || !refresh || !state) return Promise.resolve();
     const previous = this.operations.get(name);
@@ -637,7 +680,7 @@ export class NativeConnections {
     const work = Promise.resolve(previous).catch(() => {}).then(async () => {
       if (this.closed || this.refreshServer !== refresh) return;
       if (before) await before();
-      await refresh(name);
+      await refresh(name, { forceProbe });
     }).catch(error => {
       if (this.states.get(name) === state && !before) {
         state.status = "failed";

@@ -8,43 +8,62 @@ import type { LifecycleGate } from "../../lifecycle/gate.js";
 
 const bg = context.BACKGROUND_CONTEXT;
 
-/** Unsettled submissions that can still run or own model/provider state.
+export interface PublicationBlocker {
+  readonly task?: number;
+  readonly conversationId?: ConversationId;
+  readonly kind?: string;
+  readonly reason: string;
+}
+
+/** Conversations with unsettled submissions that can still run or own model/provider state.
  * Queued user drafts or passive host writes left in `pi.inbox` on an idle
  * conversation (for example after Stop, failure, or an interrupted update)
  * stay dormant until a future admitted submit and must not block publication
  * or supervisor drain. */
-export async function hasActiveNativeSubmissions(
+export async function activeNativeSubmissionConversations(
   engine: PromiRuntime["engine"],
   inspection: Awaited<ReturnType<PromiRuntime["engine"]["inspect"]>>,
-): Promise<boolean> {
-  if (!inspection.submissions.length) return false;
+): Promise<ConversationId[]> {
+  if (!inspection.submissions.length) return [];
+  const active = new Set<ConversationId>();
   const byConversation = new Map<ConversationId, Array<(typeof inspection.submissions)[number]>>();
   for (const submission of inspection.submissions) {
-    if (submission.status !== "queued") return true;
+    if (submission.status !== "queued") {
+      active.add(submission.conversationId);
+      continue;
+    }
     const list = byConversation.get(submission.conversationId);
     if (list) list.push(submission);
     else byConversation.set(submission.conversationId, [submission]);
   }
   for (const [conversationId, submissions] of byConversation) {
+    if (active.has(conversationId)) continue;
     const [live, inbox] = await Promise.all([
       engine.snapshot(LiveDoc, conversationId, bg),
       engine.snapshot(InboxDoc, conversationId, bg),
     ]);
-    if (conversationExecution(live).taskIds.length) return true;
+    if (conversationExecution(live).taskIds.length) { active.add(conversationId); continue; }
     const items = inbox?.items ?? [];
     for (const submission of submissions) {
       const item = items.find(entry => entry.id === submission.id);
-      if (!item) return true;
+      if (!item) { active.add(conversationId); break; }
       if (submission.type === "input") {
-        if (item.mode !== "steer" && item.mode !== "followUp") return true;
+        if (item.mode !== "steer" && item.mode !== "followUp") { active.add(conversationId); break; }
       } else if (submission.type === "write") {
-        if (item.mode !== "write" || item.modelOperation !== undefined || item.entry.kind === "pi.compaction") return true;
+        if (item.mode !== "write" || item.modelOperation !== undefined || item.entry.kind === "pi.compaction") { active.add(conversationId); break; }
       } else {
-        return true;
+        active.add(conversationId); break;
       }
     }
   }
-  return false;
+  return [...active];
+}
+
+export async function hasActiveNativeSubmissions(
+  engine: PromiRuntime["engine"],
+  inspection: Awaited<ReturnType<PromiRuntime["engine"]["inspect"]>>,
+): Promise<boolean> {
+  return (await activeNativeSubmissionConversations(engine, inspection)).length > 0;
 }
 interface NativeInspectionOptions {
   runtime: PromiRuntime;
@@ -68,7 +87,7 @@ export async function inspectNativePublicationQuiescence(o: NativeInspectionOpti
   const notificationsInstalled = o.notifications ? o.runtime.captureHostRegistration(o.notifications.extension.name, o.notifications.extension) : undefined;
   notificationsInstalled?.assertCurrent();
   const inspection = await o.runtime.engine.inspect(bg);
-  const blockers: Array<{ task?: number; reason: string }> = [];
+  const blockers: PublicationBlocker[] = [];
   const parked: Array<{ task: number; until: number; definition: string; version: number }> = [];
   if (inspection.scheduling === "closing") blockers.push({ reason: "native-close-in-progress" });
   if (o.runtime.activePermissionAttempts) blockers.push({ reason: "native-permission-attempts" });
@@ -76,7 +95,9 @@ export async function inspectNativePublicationQuiescence(o: NativeInspectionOpti
   if (o.judges && (o.judges.active.callers || o.judges.active.judges)) blockers.push({ reason: "original-judge-or-caller-sources" });
   const retained = o.until?.retainedCounts();
   if (retained && Object.values(retained).some(count => count !== 0)) blockers.push({ reason: "until-original-source-or-disposal-still-active" });
-  if (await hasActiveNativeSubmissions(o.runtime.engine, inspection)) blockers.push({ reason: "native-submissions-retained" });
+  for (const conversationId of await activeNativeSubmissionConversations(o.runtime.engine, inspection)) {
+    blockers.push({ conversationId, reason: "native-submissions-retained" });
+  }
   const definition = o.schedules.extension.tasks?.find(task => task.definition.name === "promi.scheduled-return");
   const reviewDefinition = o.notifications?.extension.tasks?.find(task => task.definition.name === "promi.notification-review");
   for (const item of inspection.tasks) {
@@ -88,7 +109,7 @@ export async function inspectNativePublicationQuiescence(o: NativeInspectionOpti
           item.state.kind !== "sleeping" || record.state.status !== "sleeping" || !Number.isSafeInteger(record.state.until) ||
           (!paused && record.state.until <= Date.now()) ||
           !cp || typeof cp !== "object" || Array.isArray(cp) || cp.phase !== "review" || Object.keys(cp).length !== 1) {
-        blockers.push({ task: record.id, reason: "active-callback-unknown-task-or-nonmetadata-phase" }); continue;
+        blockers.push({ task: record.id, conversationId: record.conversationId, kind: record.kind, reason: "active-callback-unknown-task-or-nonmetadata-phase" }); continue;
       }
       parked.push({ task: record.id, until: record.state.until, definition: record.kind, version: record.version });
       continue;
@@ -103,7 +124,7 @@ export async function inspectNativePublicationQuiescence(o: NativeInspectionOpti
         typeof cp.at !== "number" || !Number.isSafeInteger(cp.at) || cp.at > record.state.until ||
         typeof cp.checks !== "number" || !Number.isSafeInteger(cp.checks) || cp.checks < 0 ||
         typeof cp.errors !== "number" || !Number.isSafeInteger(cp.errors) || cp.errors < 0) {
-      blockers.push({ task: record.id, reason: "active-callback-unknown-task-or-nonmetadata-phase" }); continue;
+      blockers.push({ task: record.id, conversationId: record.conversationId, kind: record.kind, reason: "active-callback-unknown-task-or-nonmetadata-phase" }); continue;
     }
     try {
       validateSchedule(record.input, true);
@@ -116,7 +137,7 @@ export async function inspectNativePublicationQuiescence(o: NativeInspectionOpti
       }, bg);
       if (!accepted) throw new Error("Metadata identity changed");
       parked.push({ task: record.id, until: record.state.until, definition: record.kind, version: record.version });
-    } catch { blockers.push({ task: record.id, reason: "sleeping-schedule-receipt-not-current" }); }
+    } catch { blockers.push({ task: record.id, conversationId: record.conversationId, kind: record.kind, reason: "sleeping-schedule-receipt-not-current" }); }
   }
   installed.assertCurrent();
   notificationsInstalled?.assertCurrent();

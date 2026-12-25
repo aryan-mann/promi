@@ -48,13 +48,15 @@ describe("per-server MCP catalogue refreshes", () => {
 describe("MCP connections as a core owner", () => {
   afterEach(() => { vi.restoreAllMocks(); });
 
-  it("reloads without any plugin source", async () => {
+  it("reloads without any plugin source and skips empty publish on clear", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     let changes = 0;
-    const subject = new NativeConnections({ publish: async (work: () => void) => { work(); }, changed: () => { changes++; }, enabled: () => true } as unknown as NativeConnectionsOptions);
+    let publishes = 0;
+    const subject = new NativeConnections({ publish: async (work: () => void) => { publishes++; work(); }, changed: () => { changes++; }, enabled: () => true } as unknown as NativeConnectionsOptions);
     // This unit has no real paths, so opening fails after the old generation was cleared.
     await expect(subject.reload()).rejects.toThrow("Could not reload MCP connections");
     expect(changes).toBe(1);
+    expect(publishes).toBe(0);
     await subject.close();
   });
 });

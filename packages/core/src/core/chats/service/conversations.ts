@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import type * as P from "@promi/protocol";
 import { cancelCurrent, type AgentChange } from "@promi/runtime";
-import { AgentDoc, configure, defineDoc, type Conversation, type ConversationId } from "@promi/runtime/native";
+import { AgentDoc, configure, defineDoc, type Conversation, type ConversationId, type Tx } from "@promi/runtime/native";
 import { assertLegacySealed } from "@promi/runtime/history";
 import { AppError } from "../../transport/errors.js";
 import { assertNativePublicationQuiescence, type NativePublicationQuiescence } from "../../system/product-tools/publication-quiescence-proof.js";
@@ -16,17 +16,52 @@ import type { ChatIdentity, ChatServicePorts } from "./ports.js";
 
 const CreationTime = defineDoc<{ at: number }>({ kind: "promi.product-created-at", version: 1, scope: "conversation", history: "latest", fork: "initial", initial: () => ({ at: 0 }), checkpointWhen: () => true });
 
+/** Whether applying `change`'s extension/tool selection would actually alter `state`.
+ * Used to skip redundant SQLite commits during rebind and lazy reconciliation. */
+function agentChangeNeedsWrite(
+  state: {
+    extensions?: readonly string[] | { add?: readonly string[]; remove?: readonly string[] };
+    tools?: readonly string[] | { add?: readonly string[]; remove?: readonly string[] };
+  } | undefined,
+  change: AgentChange,
+): boolean {
+  const extensions = change.extensions;
+  if (extensions === null) {
+    if (state?.extensions !== undefined) return true;
+  } else if (extensions !== undefined) {
+    const expected = "length" in extensions
+      ? extensions.map(e => e.name)
+      : {
+          ...(extensions.add ? { add: extensions.add.map(e => e.name) } : {}),
+          ...(extensions.remove ? { remove: extensions.remove.map(e => e.name) } : {}),
+        };
+    if (!isDeepStrictEqual(state?.extensions, expected)) return true;
+  }
+  const tools = change.tools;
+  if (tools === null) {
+    if (state?.tools !== undefined) return true;
+  } else if (tools !== undefined) {
+    const expected = "remove" in tools
+      ? { remove: tools.remove.map(t => t.name) }
+      : tools.map(t => t.name);
+    if (!isDeepStrictEqual(state?.tools, expected)) return true;
+  }
+  return false;
+}
+
 type ConversationHost = Pick<ChatServicePorts, "require" | "now" | "changed" | "diagnostic" | "assertSelection" | "retireObservation" | "computers" | "onChatRetired"> & {
   reconcileEvents(): Promise<void>;
   recoverChatChanges(): Promise<void>;
   requestReconcile(scope: readonly ConversationId[]): void;
   forgetActivity(id: string): void;
+  isObserved(id: string): boolean;
 };
 
 /** Owns product/native identity binding and the creation and deletion journals. */
 export class ChatConversations {
   private readonly owners = new Map<ConversationId, ChatIdentity>();
   private readonly interruptedDeletions = new Set<string>();
+  private readonly interruptedAutomations = new Set<string>();
   get identities(): ReadonlyMap<ConversationId, ChatIdentity> { return this.owners; }
   constructor(private readonly options: NativePromiServiceOptions, private readonly host: ConversationHost) {}
   private rootCreationChange(selected: AgentChange["model"]): AgentChange {
@@ -103,38 +138,48 @@ export class ChatConversations {
     // Commits before this identity existed (a fork's own writes) were not attributed to the chat.
     this.host.requestReconcile([conversation.id]);
   }
-  /** Called ONLY by the all-drained publication owner. Never widens a child. */
+  /** Lazily reconciles a root chat's dynamic extension/tool filter inside an already-open commit. */
+  async reconcileRootAgent(tx: Tx, nativeId: ConversationId): Promise<void> {
+    const selection = this.options.rebindSelection?.() ?? this.options.pluginAgentChange;
+    if (!selection) return;
+    const state = await tx.doc(AgentDoc, nativeId);
+    const change = selection(state.model);
+    if (!agentChangeNeedsWrite(state, change)) return;
+    await configure(tx, nativeId, { ...change, modelTools: undefined });
+  }
+  /** Called ONLY by the all-drained publication owner. Never widens a child.
+   * Dynamic root chats resolve extensions from live runtime settings and only write
+   * when their stored extension/tool exclusion filter actually differs. Archived chats
+   * that are not currently observed reconcile lazily on open or submit. */
   async rebindNativePluginResources(quiescence?: NativePublicationQuiescence) {
     const check = () => { if (quiescence) assertNativePublicationQuiescence(quiescence, this.options.native); };
     check();
     const selection = this.options.rebindSelection?.() ?? this.options.pluginAgentChange;
     if (!selection) return;
+    const dirty: Array<{ nativeId: ConversationId; row: StoredSession }> = [];
     for (const [nativeId, owner] of [...this.owners]) {
       check();
       const row = this.options.store.get(owner.publicId);
       // A chat deleted or re-branched since it was recorded is no longer a rebind target.
       if (!row || rowIdentity(row) !== owner.identity) { if (this.owners.get(nativeId) === owner) this.owners.delete(nativeId); continue; }
+      if (row.archived && !this.host.isObserved(row.id)) continue;
       const c = await this.options.native.conversation(row.id); check();
       if (c.id !== nativeId) { if (this.owners.get(nativeId) === owner) this.owners.delete(nativeId); continue; }
-      // During the proven quiet window the registry and root identities are pinned.
-      // Pi persists these two selections as ordered names. Equal lists need no write.
-      if (quiescence && this.options.rebindSelection) {
-        const agent = await measurePerformance("reload.owner.read", () => this.options.native.engine.snapshot(AgentDoc, c.id, bg)); check();
-        if (agent) {
-          const change = selection(agent.model);
-          if (Array.isArray(change.tools) && Array.isArray(change.extensions) &&
-            isDeepStrictEqual(agent.tools, change.tools.map(tool => tool.name)) &&
-            isDeepStrictEqual(agent.extensions, change.extensions.map(extension => extension.name))) continue;
-        }
-      }
-      await measurePerformance("reload.owner.write", () => c.commit(async tx => {
-        check(); await ready(tx, c.id, row.id, rowIdentity(row)); check();
-        const selected = (await tx.doc(AgentDoc, c.id)).model;
-        // Preserve learned/deferred/model-tool preferences during resource publication.
-        await configure(tx, c.id, { ...selection(selected), modelTools: undefined }); check();
-        tx.addBeforeCommit(check);
-      }, bg, { beforeCommit: check })); check();
+      const agent = await measurePerformance("reload.owner.read", () => this.options.native.engine.snapshot(AgentDoc, c.id, bg)); check();
+      const change = selection(agent?.model);
+      if (agentChangeNeedsWrite(agent, change)) dirty.push({ nativeId: c.id, row });
     }
+    if (!dirty.length) return;
+    await measurePerformance("reload.owner.write", () => this.options.native.engine.commit(async tx => {
+      check();
+      for (const { nativeId, row } of dirty) {
+        check(); await ready(tx, nativeId, row.id, rowIdentity(row)); check();
+        const selected = (await tx.doc(AgentDoc, nativeId)).model;
+        // Preserve learned/deferred/model-tool preferences during resource publication.
+        await configure(tx, nativeId, { ...selection(selected), modelTools: undefined }); check();
+      }
+      tx.addBeforeCommit(check);
+    }, bg, { beforeCommit: check })); check();
   }
   async createStored(input: P.CreateChatOptions & { parentRelation?: P.ChatParentRelation }, extra: Partial<StoredSession> = {}, grant?: string, effort?: P.ThinkingLevel, check: () => void = () => {}) {
     check();
@@ -179,6 +224,7 @@ export class ChatConversations {
     const historicalReadOnly = await conversation.commit(async tx => {
       if (mode === "observe" && await readableHistoricalGap(tx, conversation.id, id, identity, row.sessionFile)) return true;
       await ready(tx, conversation.id, id, identity);
+      await this.reconcileRootAgent(tx, conversation.id);
       return false;
     }, bg);
     return { row, conversation, historicalReadOnly };
@@ -253,6 +299,41 @@ export class ChatConversations {
       if (!row) continue;
       try { await this.options.lifecycle.track(async () => this.finishDeletion(row, await this.options.native.conversation(id)), "finish deletion"); }
       catch (error) { this.host.diagnostic("storage", `A deleted chat could not be fully removed: ${error instanceof Error ? error.message : String(error)}`); }
+    }
+  }
+  /** Mark active/queued durable tasks on automation run chats aborted BEFORE runtime.resume()
+   * so interrupted runs match their failed status in automation_runs and never resurrect on startup. */
+  async abortInterruptedAutomationRuns(): Promise<number> {
+    const inspection = await this.options.native.engine.inspect(bg);
+    const affected = new Set<string>();
+    for (const submission of inspection.submissions) {
+      const owner = this.owners.get(submission.conversationId);
+      if (!owner || !this.options.automations.isRunChat(owner.publicId)) continue;
+      affected.add(owner.publicId);
+      await this.options.native.engine.abortSubmission(submission.id, bg, submission.conversationId).catch(() => {});
+    }
+    for (const item of inspection.tasks) {
+      const owner = this.owners.get(item.record.conversationId);
+      if (!owner || !this.options.automations.isRunChat(owner.publicId)) continue;
+      affected.add(owner.publicId);
+      await this.options.native.engine.abortTask(item.record.id, bg).catch(() => {});
+    }
+    for (const id of affected) this.interruptedAutomations.add(id);
+    return affected.size;
+  }
+  /** Drain any abort handlers for automation runs cancelled during startup after scheduling resumes. */
+  async completeInterruptedAutomationRuns(): Promise<void> {
+    for (const id of [...this.interruptedAutomations]) {
+      this.interruptedAutomations.delete(id);
+      if (!this.options.store.get(id)) continue;
+      try {
+        await this.options.lifecycle.track(async () => {
+          const c = await this.options.native.conversation(id);
+          await c.abort(bg, { background: true });
+        }, "abort interrupted automation");
+      } catch (error) {
+        this.host.diagnostic("automations", `An interrupted automation run could not be fully aborted: ${error instanceof Error ? error.message : String(error)}`);
+      }
     }
   }
 }

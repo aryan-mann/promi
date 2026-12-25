@@ -1,6 +1,6 @@
 import { pluginErrorReason, pluginFailure, pluginProgress, pluginStage } from "../operation-diagnostics.js";
 import { settingsPluginActivation } from "../code-consent.js";
-import { PluginPublicationDeferred, PUBLICATION_DRAIN_MS } from "../../product-tools/platform-publication.js";
+import { PluginIdleWindowTimeout, PluginPublicationDeferred, PUBLICATION_DRAIN_MS } from "../../product-tools/platform-publication.js";
 import { assertNativePublicationQuiescence, type NativePublicationQuiescence } from "../../product-tools/publication-quiescence-proof.js";
 import { preferenceChange } from "./activation.js";
 import type { PluginPreference, PluginState, PluginUpdate } from "@promi/protocol";
@@ -61,8 +61,23 @@ export abstract class PluginManagerMutations extends PluginManagerPublication {
     if (validated) this.config.setPluginConfiguration(id, validated);
     if (update.preference !== undefined || validated) pluginProgress("saved");
     this.failures.delete(id);
+    this.applyErrors.delete(id);
+    // Editing configuration of an off/unloaded plugin does not touch any live runtime
+    // extension, so save immediately without waiting on the publication barrier.
+    if (
+      update.preference === undefined
+      && validated
+      && !this.loaded.has(id)
+      && !this.resourceSources.has(id)
+      && !this.plan(c).eligible
+      && !this.reloadNeeded.has(id)
+    ) {
+      this.publish();
+      return this.snapshot().find(p => p.id === id)!;
+    }
     const preferenceOnly = !waitForApply && update.preference !== undefined && validated === undefined;
     if (preferenceOnly) this.reloadNeeded.add(id);
+    this.pendingApplyIds.add(id);
     const applied = settingsPluginActivation.exit(() => this.scheduleApply(preferenceOnly));
     if (waitForApply) await applied;
     const state = this.snapshot().find(p => p.id === id)!;
@@ -77,32 +92,51 @@ export abstract class PluginManagerMutations extends PluginManagerPublication {
   }
   protected scheduleApply(preferenceOnly: boolean): Promise<void> {
     this.settingsRequestRevision++;
-    this.applyError = undefined;
     if (this.queuedApply) { this.queuedPreferenceOnly &&= preferenceOnly; this.publish(); return this.queuedApply; }
     this.queuedPreferenceOnly = preferenceOnly;
     // A bounded batch window before taking the serial lane. Only an explicit
     // pre-publication deferral can retry; a mutation or reconcile failure cannot.
     const applied = new Promise<void>(resolve => setTimeout(resolve, 120)).then(async () => {
-      const deadline = performance.now() + PUBLICATION_DRAIN_MS;
+      let lastRevision = this.settingsRequestRevision;
+      let deadline = performance.now() + PUBLICATION_DRAIN_MS;
       for (;;) {
         while (this.reservationReleased) await this.reservationReleased;
         let deferred = false;
         const requested = this.settingsRequestRevision;
-        await this.enqueue(async () => {
-          if (this.queuedPreferenceOnly && this.reloadNeeded.size === 0) return; // A Reload already applied it.
-          this.applying = true;
-          try { await this.reconcile({ onlyIfIdle: true }, true); }
-          catch (error) {
-            if (error instanceof PluginPublicationDeferred) { deferred = true; return; }
-            pluginFailure(pluginErrorReason(error)); throw error;
+        if (requested !== lastRevision) {
+          lastRevision = requested;
+          deadline = performance.now() + PUBLICATION_DRAIN_MS;
+        }
+        try {
+          await this.enqueue(async () => {
+            if (this.queuedPreferenceOnly && this.reloadNeeded.size === 0) return; // A Reload already applied it.
+            this.applying = true;
+            try { await this.reconcile({ onlyIfIdle: true }, true); }
+            catch (error) {
+              if (error instanceof PluginPublicationDeferred) { deferred = true; return; }
+              pluginFailure(pluginErrorReason(error)); throw error;
+            }
+            finally { this.applying = false; }
+          });
+        } catch (error) {
+          if (this.mutationReserved && performance.now() < deadline) {
+            await new Promise<void>(resolve => setTimeout(resolve, 250));
+            continue;
           }
-          finally { this.applying = false; }
-        });
-        if (!deferred && requested === this.settingsRequestRevision) { this.queuedApply = undefined; return; }
+          throw error;
+        }
+        if (!deferred && requested === this.settingsRequestRevision) {
+          for (const appliedId of this.pendingApplyIds) this.applyErrors.delete(appliedId);
+          this.pendingApplyIds.clear();
+          this.queuedApply = undefined;
+          return;
+        }
         if (!deferred) continue;
         if (performance.now() >= deadline) {
-          if (!this.queuedPreferenceOnly) throw new Error("Plugin settings were saved but have not applied. Use Reload resources when Promi is idle.");
-          pluginProgress("deferred"); return;
+          if (!this.queuedPreferenceOnly) throw new PluginIdleWindowTimeout("Plugin settings were saved but have not applied. Use Reload resources when Promi is idle.");
+          pluginProgress("deferred");
+          this.pendingApplyIds.clear();
+          return;
         }
         // Let chat and managed operations acquire admission while we wait.
         await new Promise<void>(resolve => setTimeout(resolve, 250));
@@ -111,8 +145,11 @@ export abstract class PluginManagerMutations extends PluginManagerPublication {
     this.queuedApply = applied;
     this.publish();
     void applied.catch((error: unknown) => {
-      this.applyError = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 300);
-      this.options.onDiagnostic?.(`Plugin change not applied: ${this.applyError}`);
+      const message = (error instanceof Error ? error.message : String(error)).replace(/\s+/g, " ").slice(0, 300);
+      const targets = this.pendingApplyIds.size ? [...this.pendingApplyIds] : [...this.reloadNeeded];
+      for (const target of targets) this.applyErrors.set(target, message);
+      this.pendingApplyIds.clear();
+      this.options.onDiagnostic?.(`Plugin change not applied: ${message}`);
     }).finally(() => this.publish());
     return applied;
   }

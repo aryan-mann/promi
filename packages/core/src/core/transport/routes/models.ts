@@ -14,6 +14,8 @@ import {
 } from "@promi/protocol";
 import { z } from "zod";
 import { describeError, json, readJsonBody, type HttpRouteContext } from "../http-helpers.js";
+import { PluginIdleWindowTimeout } from "../../system/product-tools/platform-publication.js";
+import { AppError } from "../errors.js";
 
 /** Model providers and their sign-in, private credential selections, and service connections. */
 export function handleModelRoutes(context: HttpRouteContext): boolean {
@@ -83,7 +85,7 @@ export function handleModelRoutes(context: HttpRouteContext): boolean {
       const { revision } = z.object({ revision: z.uuid() }).strict().parse(value);
       await options.service.signOutMcp(decodeURIComponent(server), revision);
       json(response, 200, { status: "finished" });
-    }).catch(() => json(response, 409, { error: "Could not complete sign-out. Refresh the connection status before trying again." }));
+    }).catch((error) => json(response, 409, { error: error instanceof PluginIdleWindowTimeout || error instanceof AppError ? error.message : "Could not complete sign-out. Refresh the connection status before trying again." }));
     return true;
   }
   const mcpSignIn = /^\/app\/connections\/([^/]+)\/oauth$/.exec(url?.pathname ?? "");
@@ -101,7 +103,7 @@ export function handleModelRoutes(context: HttpRouteContext): boolean {
       }
       const result = await options.service.updateMcpSignIn(name, mcpSignInRequestSchema.parse(value));
       json(response, 200, mcpSignInResultSchema.parse(result));
-    }).catch(() => json(response, 409, { error: "Could not update sign-in. Check the redirect URL or start again." }));
+    }).catch((error) => json(response, 409, { error: error instanceof PluginIdleWindowTimeout || error instanceof AppError ? error.message : "Could not update sign-in. Check the redirect URL or start again." }));
     return true;
   }
   const reconnect = /^\/app\/connections\/([^/]+)\/reconnect$/.exec(url?.pathname ?? "");
@@ -112,7 +114,7 @@ export function handleModelRoutes(context: HttpRouteContext): boolean {
       const { revision } = mcpReconnectRequestSchema.parse(value);
       await options.service.reconnectMcpServer(decodeURIComponent(server), revision);
       json(response, 200, mcpReconnectResultSchema.parse({ accepted: true }));
-    }).catch(() => json(response, 409, { error: "Connection changed or unavailable. Refresh before retrying." }));
+    }).catch((error) => json(response, 409, { error: error instanceof PluginIdleWindowTimeout || error instanceof AppError ? error.message : "Connection changed or unavailable. Refresh before retrying." }));
     return true;
   }
   const mcpEnabled = /^\/app\/connections\/([^/]+)\/enabled$/.exec(url?.pathname ?? "");

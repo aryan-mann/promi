@@ -10,6 +10,7 @@ const CORE_TOOL_GROUPS: Readonly<Record<string, string>> = {
   automations: "automations",
   subagents: "subagents",
   settings: "promi", app: "promi", classify: "promi", plugins: "promi",
+  connections_status: "connections", connections_sign_in: "connections",
   desktop: "desktop",
   codemode: "tools", temporary_tools: "tools", search_tools: "tools", read_tools: "tools", call_tools: "tools",
 };

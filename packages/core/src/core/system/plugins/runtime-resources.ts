@@ -159,11 +159,28 @@ export function bindNativePluginRuntimeResources(o: {
     }
     const changed = canonical([...next.values()].map(s => [s.name, s.plugin, s.digest])) !== canonical([...servers.values()].map(s => [s.name, s.plugin, s.digest]));
     if (changed) {
-      rmSync(mcpRoot, { recursive: true, force: true });
-      if (byPlugin.size) mkdirSync(mcpRoot, { recursive: true, mode: 0o700 });
-      for (const [plugin, mcpServers] of byPlugin) {
-        const file = join(mcpRoot, `${plugin}.json`);
-        writeFileSync(file, `${JSON.stringify({ mcpServers }, null, 2)}\n`, { mode: 0o600 }); chmodSync(file, 0o600);
+      if (byPlugin.size) {
+        mkdirSync(mcpRoot, { recursive: true, mode: 0o700 });
+        const desiredFiles = new Set<string>();
+        for (const [plugin, mcpServers] of byPlugin) {
+          const filename = `${plugin}.json`;
+          desiredFiles.add(filename);
+          const file = join(mcpRoot, filename);
+          const content = `${JSON.stringify({ mcpServers }, null, 2)}\n`;
+          let existing: string | undefined;
+          try { existing = readFileSync(file, "utf8"); } catch { /* file does not exist yet */ }
+          if (existing !== content) {
+            const temporary = join(mcpRoot, `.${plugin}.${randomUUID()}.tmp`);
+            writeFileSync(temporary, content, { mode: 0o600 });
+            chmodSync(temporary, 0o600);
+            renameSync(temporary, file);
+          }
+        }
+        for (const entry of readdirSync(mcpRoot)) {
+          if (!desiredFiles.has(entry)) rmSync(join(mcpRoot, entry), { recursive: true, force: true });
+        }
+      } else {
+        rmSync(mcpRoot, { recursive: true, force: true });
       }
       servers = next;
     }

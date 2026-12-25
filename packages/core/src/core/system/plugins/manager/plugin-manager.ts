@@ -49,6 +49,8 @@ export class NativePluginManager extends PluginManagerMutations {
     const { hidden } = this.toolSelection();
     return { tools: tools.filter(t => !hidden.has(t.name)), modelTools: modelTools.filter(t => !hidden.has(t.name)) };
   }
+  /** Tool names owned by managed plugins that must stay hidden from ordinary chat calls. */
+  hostToolNames(): readonly string[] { return [...this.toolSelection().hidden]; }
   toolExposure(): { direct: string[]; pinned: string[] } {
     const { ordinary: actual } = this.toolSelection(), enabled = this.enabled();
     const direct = new Set(enabled.flatMap(p => p.definition.tools?.direct ?? []).filter(n => actual.has(n)));

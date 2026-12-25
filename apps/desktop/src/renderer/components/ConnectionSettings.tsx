@@ -51,7 +51,7 @@ export function connectionIndicatorStatus(
 }
 
 const labels = {
-  connected: "Connected", disabled: "Disabled", blocked: "Blocked", failed: "Connection failed",
+  connected: "Connected", disabled: "Disabled", blocked: "Blocked by a saved Vault credential", failed: "Connection failed",
   "needs-auth": "Sign in required", "not-connected": "Not connected",
 };
 
@@ -151,7 +151,7 @@ export function ConnectionSettings({ searchable = false }: { searchable?: boolea
   const { data, error } = useQuery({ ...settingsStateOptions(connection), select: selectConnections });
   if (error && !data) return <p className="settings-card-empty error" role="alert">{error.message}</p>;
   if (!data) return <p className="settings-card-empty">Loading services…</p>;
-  if (!data.length) return <p className="settings-card-empty">No services yet. Add one to your MCP configuration, then reload.</p>;
+  if (!data.length) return <p className="settings-card-empty">No services yet. Add one to your service configuration, then reload.</p>;
   const query = search.trim().toLowerCase();
   const rows = !query ? data : data.filter(row =>
     [row.displayName, row.pluginName, row.name, connectionSubtitle(row)].some(value => value?.toLowerCase().includes(query)));
