@@ -1,18 +1,12 @@
+import { formatSentPicks, MAX_PICKS, sentPickSchema } from "@promi/protocol";
 import { useCallback, useSyncExternalStore } from "react";
 import { z } from "zod";
 import { registerRefreshDraftSaver } from "../refresh-drafts.js";
 import { SessionDraftStore } from "../session-memory-cache.js";
 
-export const MAX_PICKS = 12;
-export const MAX_EXCERPT = 4000;
-export const MAX_COMMENT = 2000;
-export const excerptSchema = z.object({
-  location: z.string().min(1).max(512),
-  text: z.string().max(MAX_EXCERPT),
-});
-const pickSchema = excerptSchema.extend({
-  id: z.string().min(1), source: z.string().min(1).max(4096), comment: z.string().max(MAX_COMMENT),
-});
+export { MAX_PICKS, MAX_PICK_EXCERPT as MAX_EXCERPT, MAX_PICK_COMMENT as MAX_COMMENT } from "@promi/protocol";
+export const excerptSchema = sentPickSchema.pick({ location: true, text: true });
+const pickSchema = sentPickSchema.extend({ id: z.string().min(1) });
 export type Excerpt = z.infer<typeof excerptSchema>;
 export type DraftPick = z.infer<typeof pickSchema>;
 
@@ -61,11 +55,5 @@ export function removePicks(sessionId: string, removed: readonly DraftPick[]) {
 
 /** Quote excerpts as data, not markup, slash commands, or a reply form. */
 export function formatPicks(picks: readonly DraftPick[]) {
-  return picks.map(({ source, location, text, comment }, index) => {
-    const label = `Pick ${index + 1} · ${source} · ${location}`.replace(/[\r\n]/g, " ");
-    const body = text ? `${label}\n${text}` : label;
-    // Even an excerpt containing a fence, image or native UI must remain literal text.
-    const fence = "`".repeat(Math.max(2, ...(body.match(/`+/g) ?? []).map(run => run.length)) + 1);
-    return [fence + "text", body, fence, comment && `Comment: ${comment}`].filter(Boolean).join("\n");
-  }).join("\n\n");
+  return formatSentPicks(picks);
 }

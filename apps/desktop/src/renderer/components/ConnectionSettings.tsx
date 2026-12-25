@@ -81,7 +81,7 @@ type ConnectionRow = ReturnType<typeof selectConnections>[number];
 function connectionSubtitle(row: ConnectionRow): string {
   const state = row.pending === "disconnecting" ? "Turning off…"
     : row.pending === "connecting" ? "Connecting…"
-    : row.pending === "publishing" ? "Waiting to make tools available…"
+    : row.pending === "publishing" ? "Waiting for a pause in chat activity to make tools available…"
     : row.retryAt ? `Retrying at ${new Date(row.retryAt).toLocaleTimeString()}`
     : row.status === "connected" ? `Connected · ${row.toolCount} ${row.toolCount === 1 ? "tool" : "tools"}`
     : row.status === "disabled" ? (row.plugin || row.switchable ? "Off" : labels.disabled)

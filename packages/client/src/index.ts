@@ -1,7 +1,7 @@
 import { VOXNEXUS_FILES, VOXNEXUS_PATH, VOXNEXUS_DOWNLOAD_PATH, voxNexusDownloadSchema, voxNexusProgressSchema, type VoxNexusDownload, chatUploadSchema, type ChatUpload } from "@promi/protocol";
 import {
   messageUiAnswerSchema, messageUiRegistrySchema, messageUiSubmissionSchema,
-  pageHttp, pluginPagePermissionSchema, securityHttp,
+  pageHttp, pluginPagePermissionSchema, securityHttp, runtimeAppHttp, runtimeLibraryPath, type RuntimeApp, type RuntimeToolCall,
   type PluginPageOpen, type PluginPageToolCall,
 } from "@promi/protocol";
 export { ChatClient, ChatSession, type ChatSessionState, type ClientOptions, type ConnectionStateChange } from "./chat.js";
@@ -509,6 +509,39 @@ export async function readSessionFile(
   signal?: AbortSignal,
 ): Promise<CanvasFileContent> {
   return requestJson(connection, fileHttp.read, [sessionId], { path }, "Could not read file", { signal });
+}
+
+// A page shares in-flight reads and the browser retains immutable build bytes
+// across visits. No app data, user files or credentials belong in the cache key.
+const libraryRequests = new Map<string, Promise<string>>();
+export function fetchRuntimeLibrary(connection: CoreConnection, digest: string): Promise<string> {
+  const url = new URL(runtimeLibraryPath(digest), connection.httpOrigin);
+  const existing = libraryRequests.get(url.href);
+  if (existing) return existing;
+  const integrity = `sha256-${btoa(digest.replace(/../gu, hex => String.fromCharCode(parseInt(hex, 16))))}`;
+  // Cross-origin Electron and development connections use the existing core
+  // transport, without ever allowing a URL carrying authority into HTTP cache.
+  const sameOrigin = Reflect.get(globalThis, "location")?.origin === url.origin;
+  const request = coreFetch(sameOrigin ? url : authenticatedUrl(url.href, connection.token), {
+    integrity, redirect: "error", cache: sameOrigin ? "default" : "no-store",
+    ...(sameOrigin ? { headers: { Authorization: `Bearer ${connection.token}` } } : {}),
+  }).then(async response => {
+    if (!response.ok) throw new Error("Could not load app libraries. Reload the app to try again.");
+    return response.text();
+  }).finally(() => libraryRequests.delete(url.href));
+  libraryRequests.set(url.href, request);
+  return request;
+}
+
+export async function openRuntimeApp(connection: CoreConnection, id: string, app: RuntimeApp, theme: "light" | "dark", signal?: AbortSignal) {
+  const view = await requestJson(connection, runtimeAppHttp.open, [id], { app, theme }, "Could not open app", { signal });
+  return { ...view, url: new URL(view.path, connection.httpOrigin).href };
+}
+export function invokeRuntimeApp(connection: CoreConnection, id: string, token: string, call: RuntimeToolCall, signal: AbortSignal) {
+  return requestJson(connection, runtimeAppHttp.invoke, [id], { token, call }, "App request failed", { signal });
+}
+export function closeRuntimeApp(connection: CoreConnection, id: string, token: string) {
+  return requestJson(connection, runtimeAppHttp.close, [id], { token }, "Could not close app");
 }
 
 export async function createHtmlPreview(

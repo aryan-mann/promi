@@ -6,6 +6,7 @@ import { motion } from "motion/react";
 import { type ReactElement, useEffect, useState } from "react";
 
 import { activityStateOptions, chatStateOptions, useCoreConnection } from "../app-state-query.js";
+import { isBackground } from "../chat-organization.js";
 import { recentChatAvatar } from "./recent-chat-rail.js";
 import { AgentMark } from "./AgentMark.js";
 
@@ -52,8 +53,9 @@ export function ChatPeekCard({ chat }: { chat: ChatMetadata }) {
     ...chatStateOptions(connection),
     select: (envelope: Extract<CoreStateEnvelope, { section: "chats" }>) => envelope.state.workingSessionIds.includes(chat.id),
   });
-  const now = useNow(working || Boolean(activity?.operation) || Boolean(activity?.deferred));
-  const status = activity?.waiting ? "waiting" : working ? "working" : chat.needsAttention ? "attention" : "idle";
+  const background = isBackground(chat);
+  const now = useNow(!background && (working || Boolean(activity?.operation) || Boolean(activity?.deferred)));
+  const status = activity?.waiting ? "waiting" : background ? "background" : working ? "working" : chat.needsAttention ? "attention" : "idle";
   const percent = activity?.context?.percent ?? null;
 
   return <div className="chat-peek" data-status={status} data-semantic-id="chat-peek">
@@ -64,13 +66,14 @@ export function ChatPeekCard({ chat }: { chat: ChatMetadata }) {
         <span className="chat-peek-status">
           {status === "working" ? <><AgentMark state="working" size={14} />Working</>
             : status === "waiting" ? <><Clock3 aria-hidden="true" />Waiting for you</>
+            : status === "background" ? "Background thread"
             : status === "attention" ? <><CircleAlert aria-hidden="true" />New reply{chat.unreadCount && chat.unreadCount > 1 ? `s · ${chat.unreadCount}` : ""}</>
             : <>Last message {ago(now - chat.lastMessageAt)} ago</>}
         </span>
       </div>
     </div>
 
-    {activity?.operation ? <motion.div className="chat-peek-now" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
+    {!background && activity?.operation ? <motion.div className="chat-peek-now" initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }}>
       <span className="chat-peek-pulse" aria-hidden="true" />
       <span className="chat-peek-now-label">{activity.operation.label}</span>
       <span className="chat-peek-now-time">{ago(now - activity.operation.startedAt)}</span>
@@ -78,9 +81,9 @@ export function ChatPeekCard({ chat }: { chat: ChatMetadata }) {
 
     {chat.description ? <p className="chat-peek-description">{chat.description}</p> : null}
 
-    {chat.messageCount > 0 || activity?.deferred || activity?.cost || percent !== null ? <div className="chat-peek-meta">
+    {chat.messageCount > 0 || (!background && activity?.deferred) || activity?.cost || percent !== null ? <div className="chat-peek-meta">
       {chat.messageCount > 0 ? <span><MessageSquare aria-hidden="true" />{chat.messageCount}</span> : null}
-      {activity?.deferred ? <span><Timer aria-hidden="true" />Back in {ago(activity.deferred.nextDueAt - now)}</span> : null}
+      {!background && activity?.deferred ? <span><Timer aria-hidden="true" />Back in {ago(activity.deferred.nextDueAt - now)}</span> : null}
       {activity?.cost ? <span>${activity.cost.toFixed(2)}</span> : null}
       {percent !== null ? <span className="chat-peek-context" title={`${Math.round(percent)}% of context used`}>
         <span className="chat-peek-context-bar"><motion.span initial={{ width: 0 }} animate={{ width: `${Math.min(100, percent)}%` }}

@@ -6,7 +6,9 @@ import { queryOptions, skipToken, useQuery, useQueryClient } from "@tanstack/rea
 import { RefreshCw } from "lucide-react";
 import { useId, useState, type FormEvent } from "react";
 
-import { bootstrapStateOptions, chatStateOptions, invalidateCoreState, useCoreConnection } from "../app-state-query.js";
+import { isBackground, selectWaitingChatIds } from "../chat-organization.js";
+import { BACKGROUND_SECTION } from "../project-navigation.js";
+import { activityStateOptions, bootstrapStateOptions, chatStateOptions, invalidateCoreState, useCoreConnection } from "../app-state-query.js";
 import { ChatImageSession } from "../components/ChatImage.js";
 import { ChatEmoji } from "../components/ChatEmoji.js";
 import { chatMeta } from "../components/ChatList.js";
@@ -58,6 +60,11 @@ function ProjectOverview({ project, threads, chats }: {
   chats: readonly ChatMetadata[];
 }) {
   const [renameOpen, setRenameOpen] = useState(false);
+  const connection = useCoreConnection();
+  const { data: waiting } = useQuery({ ...activityStateOptions(connection), select: selectWaitingChatIds });
+  const quiet = new Set(chats.filter(chat => isBackground(chat) && !waiting?.includes(chat.id)).map(chat => chat.id));
+  const visible = threads.filter(thread => !quiet.has(thread.chatId));
+  const background = threads.filter(thread => quiet.has(thread.chatId));
   return (
     <div className="project-overview" data-semantic-id="project-overview" aria-label={`${project.name} overview`}>
       <ProjectHeading name={project.name} onRename={() => setRenameOpen(true)} />
@@ -65,11 +72,18 @@ function ProjectOverview({ project, threads, chats }: {
         <TabsList variant="line" className="project-tab-list">
           <TabsTrigger value="info">Info</TabsTrigger>
           <TabsTrigger value="setup">Setup</TabsTrigger>
-          <TabsTrigger value="threads">Threads{threads.length > 0 ? <span className="project-tab-count">{threads.length}</span> : null}</TabsTrigger>
+          <TabsTrigger value="threads">Threads{visible.length > 0 ? <span className="project-tab-count">{visible.length}</span> : null}</TabsTrigger>
         </TabsList>
         <TabsContent value="info" className="project-tab-panel"><PlanPanel project={project} /></TabsContent>
         <TabsContent value="setup" className="project-tab-panel"><InstructionsPanel key={project.id} project={project} /></TabsContent>
-        <TabsContent value="threads" className="project-tab-panel"><ThreadsPanel threads={threads} chats={chats} /></TabsContent>
+        <TabsContent value="threads" className="project-tab-panel">
+          {threads.length === 0 ? <p>No threads yet. Ask the project chat to start one.</p> : null}
+          {visible.length > 0 ? <ThreadsPanel threads={visible} chats={chats} /> : null}
+          {background.length > 0 ? <details>
+            <summary className="cursor-pointer py-2 text-sm">{BACKGROUND_SECTION} ({background.length})</summary>
+            <ThreadsPanel threads={background} chats={chats} />
+          </details> : null}
+        </TabsContent>
       </Tabs>
       {renameOpen ? <RenameProjectDialog project={project} onClose={() => setRenameOpen(false)} /> : null}
     </div>
@@ -163,7 +177,6 @@ function InstructionsEditor({ project, initial, onSaved, onRefresh }: {
 
 function ThreadsPanel({ threads, chats }: { threads: readonly ProjectThread[]; chats: readonly ChatMetadata[] }) {
   const navigate = useNavigate();
-  if (threads.length === 0) return <p>No threads yet. Ask the project chat to start one.</p>;
   return <ul className="project-home-threads">{threads.map((thread) => {
     const chat = chats.find((entry) => entry.id === thread.chatId);
     return <li key={thread.chatId}>

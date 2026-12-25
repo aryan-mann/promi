@@ -1,4 +1,4 @@
-import { escapeMessageMarkup, renderMessageContext, type MessageRenderRules } from "@promi/protocol";
+import { parseQuickMessage, type QuickMessage, escapeMessageMarkup, renderMessageContext, type MessageRenderRules } from "@promi/protocol";
 
 export const WRAP_UP_DELAY_MS = 3 * 60 * 1_000;
 export const CATCH_UP_DELAY_MS = 6 * 60 * 60 * 1_000;
@@ -9,23 +9,7 @@ export const WRAP_UP_QUICK_MESSAGE =
 export const CATCH_UP_QUICK_MESSAGE =
   '<quick-message kind="catch-up">The user clicked a button called Catch me up. Give them a concise refresher on what was being worked on, the purpose of the current goal and this conversation, and any remaining decisions or important context. They have likely forgotten the context, so focus on the high-level story and the details they need to remember rather than going very in-depth.</quick-message>';
 
-/**
- * A user turn wrapped in `<quick-message kind="…">`. Promi's own buttons use the built-in kinds;
- * any prompt template can produce one too, naming its chip with a `label` attribute.
- */
-export interface QuickMessage {
-  kind: string;
-  /** Chip title: the template's `label`, or a built-in kind's own. */
-  label: string;
-  text: string;
-  /** What the user typed into the template's `<user-note>`, if anything. */
-  note?: string;
-}
-
-const BUILT_IN_LABELS: Readonly<Record<string, string>> = {
-  "wrap-up": "Wrap up requested",
-  "catch-up": "Catch me up requested",
-};
+export { parseQuickMessage, type QuickMessage } from "@promi/protocol";
 
 interface SteerableSession {
   steer(text: string): Promise<void>;
@@ -34,30 +18,6 @@ interface SteerableSession {
 /** Deliver Wrap up into the active turn instead of the ordinary message queue. */
 export function deliverWrapUpQuickMessage(session: SteerableSession): Promise<void> {
   return session.steer(WRAP_UP_QUICK_MESSAGE);
-}
-
-const QUICK_MESSAGE_PATTERN =
-  /^\s*<quick-message((?:\s+[a-z][a-z-]*=(?:"[^"]*"|'[^']*'))+)\s*>([\s\S]*?)<\/quick-message>\s*$/;
-const ATTRIBUTE_PATTERN = /\s+([a-z][a-z-]*)=(?:"([^"]*)"|'([^']*)')/g;
-const KIND_PATTERN = /^[a-z][a-z0-9-]{0,39}$/;
-const MAX_LABEL_LENGTH = 80;
-const USER_NOTE_PATTERN = /<user-note>([\s\S]*?)<\/user-note>/;
-
-export function parseQuickMessage(value: string): QuickMessage | undefined {
-  const match = QUICK_MESSAGE_PATTERN.exec(value);
-  const text = match?.[2]?.trim();
-  if (!match?.[1] || !text) return undefined;
-  const attributes = new Map<string, string>();
-  for (const [, name, double, single] of match[1].matchAll(ATTRIBUTE_PATTERN)) {
-    if (!name || attributes.has(name) || (name !== "kind" && name !== "label")) return undefined;
-    attributes.set(name, decodeXmlText(double ?? single ?? ""));
-  }
-  const kind = attributes.get("kind");
-  if (!kind || !KIND_PATTERN.test(kind)) return undefined;
-  const label = attributes.get("label")?.trim() || BUILT_IN_LABELS[kind];
-  if (!label || label.length > MAX_LABEL_LENGTH) return undefined;
-  const note = decodeXmlText(USER_NOTE_PATTERN.exec(text)?.[1]?.trim() ?? "");
-  return note ? { kind, label, text, note } : { kind, label, text };
 }
 
 const quickMessageRules = {
@@ -76,10 +36,6 @@ export function presentQuickMessage(value: string): Pick<QuickMessage, "kind" | 
   const rendered = parseQuickMessage(body);
   if (!rendered) return undefined;
   return { kind: rendered.kind, label: rendered.label, ...(rendered.note ? { note: rendered.note } : {}) };
-}
-
-function decodeXmlText(value: string): string {
-  return value.replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&quot;", "\"").replaceAll("&amp;", "&");
 }
 
 export function shouldOfferWrapUp(

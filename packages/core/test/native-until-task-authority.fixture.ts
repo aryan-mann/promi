@@ -209,9 +209,11 @@ export async function fixture(inference = false, ruleKind?: "ask" | "judge", lim
   const checkpoint = async (id = task) => (await runtime.engine.getTask(id, bg))?.state.checkpoint;
   const tick = () => { clock.advance(1000); runtime.resume(); };
   const waitCheck = async (id = task) => {
+    // This runs for 1,001 real lifetimes. Observe completion promptly without
+    // weakening the deadline or simulating completion of the underlying task.
     await expect.poll(async () => {
       const cp = await checkpoint(id); return cp && typeof cp === "object" && !Array.isArray(cp) ? cp.checks : undefined;
-    }, { timeout: 15000 }).toBe(1); return checkpoint(id);
+    }, { timeout: 15000, interval: 10 }).toBe(1); return checkpoint(id);
   };
   async function cancel(id: TaskId) { const job = jobs.get(id); if (job) { await schedules.cancel(job.source, job.request); jobs.delete(id); } }
   return { runtime, schedules, until, authority, privateAuthority, native, config, trust, sql, paths, selectedCwd, row, source, selected,

@@ -164,12 +164,18 @@ WebSocket overrides cannot acquire the private transport. See the host policy an
 integration in `packages/core/src/core/vault/private-authority.ts` and
 `packages/core/src/core/chats/compaction-model.ts`.
 
-Connections blocks saved MCP Vault selectors before opening a transport. The selector and Vault entry remain on disk.
+The encrypted auto-lock setting defaults to five minutes. Metadata reads and service rotations never extend the deadline; interactive credential use can. The restart option has no timer. Manual lock also works after idle expiry. The private status exposes a count, not service credentials.
+
+MCP OAuth shares the Vault file, age worker and serialized writer. The private `mcpOAuth` directory is separate from named keys. Each entry binds a service scope (name, resolved URL, definition and source) to a random ID and an independent age identity. The envelope exposes random IDs and ciphertext sizes/count only. Each service ciphertext authenticates the vault ID, service ID and scope inside. Older inline records migrate on write or successful authentication while unlocked. Older strict readers cannot open Vaults using these fields; back up before upgrade.
+
+Only a live authenticated service may keep its own key and login in Core memory across idle expiry. It cannot open the general payload, enroll another service or extend the deadline while locked. Rotation replaces only that encrypted record under the source, signal, grant and previous-byte guards; it does not advance the named-key revision. Sign-out clears the login with an encrypted empty record. Source retirement, manual lock, replacement of the file, faults and shutdown revoke grants. A new owner must unlock again. No adapter cache, second credential file, or OS fallback.
+
+Connections still blocks saved MCP API-key selectors before opening a transport. The selector and Vault entry remain on disk.
 
 ## Explicit limits and migration
 
 Existing provider keys, OAuth/MCP stores and external password-manager values are not automatically
-migrated or erased. OAuth, unsupported providers/operations and arbitrary independently constructed
+migrated or erased. Model-provider OAuth, unsupported providers/operations and arbitrary independently constructed
 unbound runtimes do not gain Vault access: every embedding root must install the policy, then use
 the child seam. Same-process extensions remain trusted code and can still use their own legacy
 capabilities; this boundary is not a Node sandbox. There is no live 1Password integration here.

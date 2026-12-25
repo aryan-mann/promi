@@ -1,6 +1,7 @@
 import type { AppCommand } from "@promi/protocol";
 import type { NativeSkillCatalog, SkillExpansion } from "../prompts/skills.js";
 import type { NativePromptTemplateCatalog, TemplateExpansion } from "../prompts/prompt-templates.js";
+import { templateInput, type TemplateInput } from "./template-message.js";
 
 /** Host resolves these from the ACTUAL caller principal each request; paths grant no file access. */
 export interface NativeResourceSelection {
@@ -23,29 +24,30 @@ export function nativeResourceCommands(catalogues: NativeResourceCatalogues, sel
   }
   return [...commands.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
-export type NativeResourceExpansion = { kind: "unhandled" } | SkillExpansion | TemplateExpansion;
+export type NativeResourceExpansion = { kind: "unhandled" } | SkillExpansion | (TemplateExpansion & TemplateInput);
 /** Run AFTER native command claiming, BEFORE enqueue/steer. Expand once, never redispatch output. */
 export function expandNativeResource(text: string, catalogues: NativeResourceCatalogues, selection: NativeResourceSelection): NativeResourceExpansion {
   if (text.length > 128 * 1024) throw new Error("Resource input exceeds limit");
   const match = /^\/([^\s]+)(?:\s+([\s\S]*))?$/u.exec(text);
   const name = match?.[1];
   if (!name || selection.reservedCommands.has(name)) return { kind: "unhandled" };
-  const args = match?.[2] ?? "";
-  let result: SkillExpansion | TemplateExpansion;
+  let result: NativeResourceExpansion;
   if (name.startsWith("skill:")) {
     const skillName = name.slice(6);
     const skill = catalogues.skills.promptSkills().find(s => s.name === skillName);
     if (!skill || skill.disabled || !selection.allowedSkillFiles.has(skill.filePath)) throw new Error(`Skill ${skillName} is unavailable or disabled`);
-    result = catalogues.skills.expand(skillName, args);
+    result = catalogues.skills.expand(skillName, match?.[2] ?? "");
     if (!selection.allowedSkillFiles.has(result.filePath)) throw new Error("Skill source is not authorized");
   } else {
     const template = catalogues.templates.snapshot().find(t => t.name === name);
     if (!template) return { kind: "unhandled" };
     if (!template.enabled || !selection.allowedTemplateFiles.has(template.filePath)) throw new Error(`Template ${name} is unavailable or disabled`);
-    result = catalogues.templates.expand(name, args);
+    const input = templateInput(text, name);
+    result = { ...catalogues.templates.expand(name, input.note), ...input };
     if (!selection.allowedTemplateFiles.has(result.filePath)) throw new Error("Template source is not authorized");
   }
-  if (result.text.length > 1024 * 1024) throw new Error("Expanded resource exceeds limit");
+  const length = result.text.length + (result.kind === "prompt" ? result.context.length : 0);
+  if (length > 1024 * 1024) throw new Error("Expanded resource exceeds limit");
   return result;
 }
 

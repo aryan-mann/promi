@@ -3,8 +3,6 @@ import { dirname, join } from "node:path";
 
 import { readUserInfoFile, writeUserInfoFile } from "../prompts/user-info-file.js";
 
-export const PROJECT_PLAN_TEMPLATE = "# Project plan\n\n## Goal\n\n## Threads\n\n## Handoffs and outcomes\n";
-
 export function projectDirectory(root: string, name: string, id: string): string {
   const slug = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 48) || "project";
   return join(root, `${slug}-${id}`);
@@ -16,7 +14,6 @@ export function createProjectFiles(directory: string, instructions: string): voi
   try {
     mkdirSync(join(directory, "threads"));
     writeFileSync(join(directory, "instructions.md"), instructions, { encoding: "utf8", flag: "wx" });
-    writeFileSync(join(directory, "plan.md"), PROJECT_PLAN_TEMPLATE, { encoding: "utf8", flag: "wx" });
   } catch (error) {
     rmSync(directory, { recursive: true, force: true });
     throw error;
@@ -27,6 +24,7 @@ export function projectFile(directory: string, name: "instructions.md" | "plan.m
   content: string;
   revision: string;
 } {
+  // A plan is optional. Never treat a broken symlink as an absent plan.
   assertRegularProjectFile(directory, name);
   return readUserInfoFile(join(directory, name), "");
 }
@@ -54,7 +52,9 @@ function assertRegularProjectFile(directory: string, name: string): void {
     throw new Error("Project folder is missing or invalid");
   }
   const file = join(directory, name);
-  if (!existsSync(file) || lstatSync(file).isSymbolicLink() || !lstatSync(file).isFile()) {
+  const entry = lstatSync(file, { throwIfNoEntry: false });
+  if (!entry && name === "plan.md") return;
+  if (!entry?.isFile()) {
     throw new Error(`Project ${name} is missing or invalid`);
   }
 }

@@ -41,6 +41,11 @@ export const credentialConsumerContextSchema = z.object({
 }).strict();
 export type CredentialConsumerContext = z.infer<typeof credentialConsumerContextSchema>;
 
+export const vaultAutoLockSchema = z.enum(["5m", "30m", "1h", "8h", "restart"]);
+export type VaultAutoLock = z.infer<typeof vaultAutoLockSchema>;
+export const vaultLockPolicySchema = z.object({
+  autoLock: vaultAutoLockSchema, expectedRevision: z.number().int().nonnegative(), epoch: z.number().int().nonnegative(),
+}).strict();
 export const vaultStatusSchema = z.object({
   state: z.enum(["not-configured", "locked", "unlocked"]),
   vaultId: z.string().uuid().optional(),
@@ -48,6 +53,8 @@ export const vaultStatusSchema = z.object({
   epoch: z.number().int().nonnegative(),
   expiresAt: z.number().int().nonnegative().optional(),
   hardwareEnrolled: z.boolean(),
+  autoLock: vaultAutoLockSchema.optional(),
+  activeServices: z.number().int().nonnegative().optional(),
 }).strict();
 export type VaultStatus = z.infer<typeof vaultStatusSchema>;
 

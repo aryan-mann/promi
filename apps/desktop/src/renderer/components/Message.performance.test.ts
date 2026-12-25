@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { collectAssistantRenderBlocks, type ToolWorkEntry } from "../assistant-work.js";
 import type { AssistantWorkItem } from "../transcript-groups.js";
+import { SimpleAssistantTurn } from "./SimpleAssistantTurn.js";
 import {
   AssistantGroup,
   AssistantTurnMenu,
@@ -129,14 +130,55 @@ describe("Message streaming memoization and Work collapse performance", () => {
     )).toBe(true);
 
     expect(sameAssistantTextProps(
-      { parts: textA.parts, messageId: textA.messageId, streaming: true },
-      { parts: textB.parts, messageId: textB.messageId, streaming: true },
+      { parts: textA.parts, messageId: textA.messageId },
+      { parts: textB.parts, messageId: textB.messageId },
     )).toBe(true);
 
     expect(sameAssistantTextProps(
-      { parts: streamingA.parts, messageId: streamingA.messageId, streaming: true },
-      { parts: streamingB.parts, messageId: streamingB.messageId, streaming: true },
+      { parts: streamingA.parts, messageId: streamingA.messageId },
+      { parts: streamingB.parts, messageId: streamingB.messageId },
     )).toBe(false);
+  });
+
+  it.each(["normal", "simple"])("keeps one display in place across work toggles and text deltas (%s)", (mode) => {
+    const Turn = mode === "normal" ? AssistantGroup : SimpleAssistantTurn;
+    const call = {
+      type: "toolCall" as const, toolName: "promi_ui", toolCallId: "display",
+      input: { type: "markdown", text: "**Display**" },
+    };
+    const turn: AssistantWorkItem[] = [{
+      id: "assistant", role: "assistant", status: "complete", stopReason: "toolUse",
+      timestamp: 2000, model: { provider: "test", id: "test" },
+      content: [
+        { type: "text", text: "Before" }, { type: "thinking", thinking: "Plan" },
+        call, { type: "thinking", thinking: "Check" },
+      ],
+    }, {
+      id: "result", role: "tool", status: "complete", isError: false, timestamp: 3000,
+      toolCallId: call.toolCallId, toolName: call.toolName, input: {}, content: [], details: { presented: true },
+    }];
+    const render = (text: string) => act(() => {
+      root.render(createElement(Turn, {
+        items: [...turn, { role: "assistant", id: "continuation", timestamp: 4000, status: "streaming",
+          model: { provider: "test", id: "test" }, content: [{ type: "text", text }] }],
+        sessionId: "chat", responseState: "active", startedAt: 1000, models: [], branchActionsDisabled: false,
+        onCopy: () => {}, onReplay: () => {}, uiInteractions: [], onRespond: async () => {},
+      }));
+    });
+    render("After");
+    const display = container.querySelector("strong");
+    expect(display?.textContent).toBe("Display");
+    expect(display?.closest(".work")).toBeNull();
+    expect(container.textContent).toMatch(/Before.*Display.*After/);
+    const toggles = container.querySelectorAll<HTMLButtonElement>(".work-summary");
+    expect(toggles).toHaveLength(mode === "normal" ? 2 : 0);
+    act(() => { toggles.forEach(button => button.click()); });
+    if (mode === "normal") expect(container.textContent).toMatch(/Plan.*Display.*Check/);
+    expect(container.textContent?.match(/Display/g)).toHaveLength(1);
+    expect(container.querySelector(".tool-detail")).toBeNull();
+    act(() => { toggles.forEach(button => button.click()); });
+    render("After another delta");
+    expect(container.querySelector("strong")).toBe(display);
   });
 
   it("avoids mounting non-interactive collapsed work details and ticks elapsed time in a leaf", () => {

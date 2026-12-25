@@ -39,8 +39,14 @@ In the packaged Mac app, **Create Vault with Keychain** generates a recovery cod
 
 The recovery password decrypts the vault; Promi cannot recover a forgotten password. Keep it safe
 and back up the encrypted vault with your private profile. No environment variable is needed.
-The vault locks after five minutes without a private change or approved credential use (background metadata reads do not renew it); **Lock** stops new credential use
-immediately. An external request already started cannot be undone by locking. Changing the Vault
+
+### When Vault locks
+
+Unlock Vault and open **Auto-lock** to choose **5 minutes** (default), **30 minutes**, **1 hour**, **8 hours**, or **Until Promi restarts**. The setting applies to this server across devices. Private changes and interactive credential use restart the timer. Reading metadata, ordinary chat and background OAuth refresh do not. Closing a browser tab does not lock the server.
+
+Auto-lock blocks named keys and new sign-ins, but already connected OAuth services can still use and refresh their own credentials in memory. To stop them too, choose **Lock all**, even if Vault already says **Locked**. Without an active service the button says **Lock**. Restarting Promi always locks Vault and stops these authorizations.
+
+Manual lock stops new credential use immediately. An external request already started cannot be undone by locking. Changing the Vault
 while a request is in flight may withhold its result and require a manual retry; reapproving a key
 never restores an older revoked request.
 
@@ -82,7 +88,7 @@ classification. Review the displayed provider and exact destinations before choo
 Unsupported models, custom endpoints/transports and subscription/OAuth paths do not gain Vault
 access. A selected locked, missing or revoked key never falls back to the previous credential.
 
-MCP connections with a saved Vault selection stay blocked while the upstream adapter handles ordinary tool calls.
+[Connections](promi://connections.md) stores MCP OAuth sign-ins privately in the same Vault. These are not named keys: use **Sign out** on the connection to remove its saved login. An older sign-in in the OS keychain or an adapter file stays there, unused. After restarting Promi, unlock Vault in your browser to resume enabled OAuth services. Manual lock withdraws their tools. Older Promi builds may not open Vault after you change auto-lock or save an OAuth sign-in. Keep a secure backup before upgrading. An unrelated, previously saved MCP API-key selector still blocks that connection.
 
 A reference is not permission or a template language. Ordinary prompts, text fields, JSON, legacy
 API-key inputs and model-facing MCP arguments do **not** expand it. Choose a key through the

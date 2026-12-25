@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
-  parseVaultReference, vaultKeySchema, vaultReferenceSchema, vaultDescriptionSchema, vaultKeyHintsSchema, vaultKeyHostsSchema,
+  vaultAutoLockSchema, type VaultAutoLock, parseVaultReference, vaultKeySchema, vaultReferenceSchema, vaultDescriptionSchema, vaultKeyHintsSchema, vaultKeyHostsSchema,
   type VaultEntryMetadata, type VaultKeyList, type VaultStatus,
 } from "@promi/protocol";
 
@@ -30,13 +30,28 @@ const hardwareInput = z.string().min(1).max(16384);
 const keyCapsuleSchema = z.object({ version: z.literal(1), vaultId: uuid, identity: identityInput }).strict();
 const entrySchema = z.object({ id: uuid, key: vaultKeySchema, value: valueInput, description: vaultDescriptionSchema.default(""), hints: vaultKeyHintsSchema.default([]), hosts: vaultKeyHostsSchema.default([]), updatedAt: integer }).strict();
 const bindingSchema = z.object({ consumer: consumerInput, reference: vaultReferenceSchema, entryId: uuid, label: z.string().min(1).max(2048).optional() }).strict();
+// Not a named key: neither reference expansion nor key listing can address OAuth.
+const oauthScope = z.string().regex(/^[a-f0-9]{64}$/);
+const oauthPayload = z.string().min(1).max(256 * 1024);
+const oauthKey = z.object({ scope: oauthScope, id: uuid, identity: identityInput }).strict();
+const oauthRecord = z.union([oauthKey, z.object({ scope: oauthScope, payload: oauthPayload }).strict()]);
+const oauthContent = z.object({ vaultId: uuid, scope: oauthScope, id: uuid, payload: oauthPayload.nullable() }).strict();
+const lockDuration: Record<VaultAutoLock, number> = { "5m": 300_000, "30m": 1_800_000, "1h": 3_600_000, "8h": 28_800_000, restart: Infinity };
+// Only this scope's material can outlive idle expiry. Never retain Session or Payload here.
+type ServiceGrant = {
+  scope: string; controller: AbortController; authorized: boolean;
+  key: z.infer<typeof oauthKey> | undefined; payload: string | undefined;
+};
 const payloadSchema = z.object({
   version: z.literal(1), vaultId: uuid, revision: integer, epoch: integer,
+  autoLock: vaultAutoLockSchema.optional(),
+  mcpOAuth: z.array(oauthRecord).max(MAX_ENTRIES).optional(),
   entries: z.array(entrySchema).max(MAX_ENTRIES),
   bindings: z.array(bindingSchema).max(MAX_BINDINGS),
   hardware: z.object({ capsule: hardwareInput, credentialId: z.string().max(2048).optional() }).strict().optional(),
 }).strict().superRefine((data, context) => {
-  if (new Set(data.entries.map((e) => e.id)).size !== data.entries.length
+  if ((data.mcpOAuth && new Set(data.mcpOAuth.map(e => e.scope)).size !== data.mcpOAuth.length)
+    || new Set(data.entries.map((e) => e.id)).size !== data.entries.length
     || new Set(data.entries.map((e) => e.key)).size !== data.entries.length
     || new Set(data.bindings.map((b) => JSON.stringify([b.consumer, b.reference]))).size !== data.bindings.length) {
     context.addIssue({ code: "custom", message: "CORRUPT" });
@@ -54,7 +69,7 @@ type Payload = z.infer<typeof payloadSchema>;
 type Entry = z.infer<typeof entrySchema>;
 type Session = { identity: string; data: Payload; expiresAt: number };
 type Lease = { id: string; vaultId: string; revision: number; epoch: number; expiresAt: number };
-type Operation = { generation: number; signal?: AbortSignal };
+type Operation = { generation: number; signal?: AbortSignal; service?: ServiceGrant };
 
 /** Host-only authority. Keep this and all secret-taking callbacks inside trusted Core. */
 export interface VaultBoundUse {
@@ -99,6 +114,7 @@ export interface CredentialVaultOptions {
   sessionMs?: number;
   /** No-argument invalidation signal only. Listener failures never enter diagnostics or abort storage. */
   onChange?: () => void;
+  onUnlock?: () => void;
   /** For isolated units only; never inject from transport or configuration. */
   codec?: VaultCodec;
 }
@@ -127,6 +143,8 @@ export class CredentialVault {
   private readonly sessionMs: number;
   private readonly codec: VaultCodec;
   private readonly onChange: (() => void) | undefined;
+  private readonly onUnlock: (() => void) | undefined;
+  private readonly services = new Map<string, ServiceGrant>();
   private initialized: Promise<void> | undefined;
   private loaded = false;
   private raw: string | undefined;
@@ -152,6 +170,7 @@ export class CredentialVault {
     this.path = options.path;
     this.now = options.now ?? Date.now;
     this.onChange = options.onChange;
+    this.onUnlock = options.onUnlock;
     this.sessionMs = options.sessionMs ?? 5 * 60_000;
     if (!Number.isSafeInteger(this.sessionMs) || this.sessionMs < 1 || this.sessionMs > 24 * 60 * 60_000) {
       throw new VaultError("INVALID_INPUT");
@@ -175,11 +194,23 @@ export class CredentialVault {
       catch { /* Never leak a listener diagnostic. */ }
     });
   }
-  private invalidate(): void {
+  private revokeService(grant: ServiceGrant): void {
+    if (this.services.get(grant.scope) !== grant) return;
+    this.services.delete(grant.scope);
+    grant.payload = undefined;
+    grant.key = undefined;
+    grant.authorized = false;
+    grant.controller.abort();
+    this.notify();
+  }
+  private invalidate(idle = false): void {
     this.epoch += 1;
     this.generation += 1;
     this.abortBoundUses();
     this.session = undefined;
+    for (const service of [...this.services.values()]) {
+      if (!idle || !service.authorized) this.revokeService(service);
+    }
     this.lease = undefined;
     if (this.timer) clearTimeout(this.timer);
     this.timer = undefined;
@@ -187,33 +218,31 @@ export class CredentialVault {
   }
   private failClosed(code: VaultErrorCode): void {
     if (!["CORRUPT", "UNSUPPORTED_VERSION", "UNSAFE_PATH", "IO", "CRYPTO", "LIMIT_EXCEEDED"].includes(code)) return;
-    if (!this.faulted || this.session || this.lease) {
+    if (!this.faulted || this.session || this.lease || this.services.size) {
       this.faulted = true;
       this.invalidate();
     }
   }
   private expire(): void {
-    if (this.session && this.time() >= this.session.expiresAt) this.invalidate();
+    if (this.session && this.time() >= this.session.expiresAt) this.invalidate(true);
     if (this.lease && this.time() >= this.lease.expiresAt) this.lease = undefined;
   }
   private guard(operation: Operation): void {
     if (this.closed) throw new VaultError("CLOSED");
     this.expire();
-    if (operation.generation !== this.generation) throw new VaultError("STALE_EPOCH");
+    const grant = operation.service;
+    if (grant && this.services.get(grant.scope) !== grant) throw new VaultError("ABORTED");
+    if (operation.generation !== this.generation && !grant?.authorized) throw new VaultError("STALE_EPOCH");
     if (operation.signal?.aborted) throw new VaultError("ABORTED");
   }
   private touch(session: Session): void {
-    session.expiresAt = this.time() + this.sessionMs;
+    session.expiresAt = this.time() + (session.data.autoLock ? lockDuration[session.data.autoLock] : this.sessionMs);
     if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => {
-      this.timer = undefined;
-      this.expire();
-      if (this.session) this.armRemaining();
-    }, this.sessionMs);
-    this.timer.unref();
+    this.timer = undefined;
+    this.armRemaining();
   }
   private armRemaining(): void {
-    if (!this.session) return;
+    if (!this.session || !Number.isFinite(this.session.expiresAt)) return;
     this.timer = setTimeout(() => {
       this.timer = undefined;
       this.expire();
@@ -270,11 +299,11 @@ export class CredentialVault {
     this.notify();
     throw new VaultError("STALE_REVISION");
   }
-  private run<T>(work: (generation: Operation) => Promise<T>, options?: VaultOperationOptions): Promise<T> {
+  private run<T>(work: (generation: Operation) => Promise<T>, options?: VaultOperationOptions, service?: ServiceGrant): Promise<T> {
     if (this.closed) return Promise.reject(new VaultError("CLOSED"));
     if (options?.signal?.aborted) return Promise.reject(new VaultError("ABORTED"));
     if (this.queued >= 64) return Promise.reject(new VaultError("LIMIT_EXCEEDED"));
-    const generation: Operation = { generation: this.generation, signal: options?.signal };
+    const generation: Operation = { generation: this.generation, signal: options?.signal, service };
     this.queued += 1;
     const previous = paths.get(this.path) ?? Promise.resolve();
     const result = previous.then(async () => {
@@ -301,7 +330,9 @@ export class CredentialVault {
   private snapshot(): VaultStatus {
     return { state: !this.file ? "not-configured" : this.session ? "unlocked" : "locked",
       ...(this.file ? { vaultId: this.file.vaultId } : {}), revision: this.file?.revision ?? 0,
-      epoch: this.epoch, ...(this.session ? { expiresAt: this.session.expiresAt } : {}),
+      epoch: this.epoch, ...(this.session ? { autoLock: this.session.data.autoLock ?? "5m" } : {}),
+      ...(this.session && Number.isFinite(this.session.expiresAt) ? { expiresAt: this.session.expiresAt } : {}),
+      activeServices: [...this.services.values()].filter(grant => grant.authorized).length,
       hardwareEnrolled: this.file?.hardwareCapsule !== undefined };
   }
 
@@ -315,6 +346,18 @@ export class CredentialVault {
       if (error instanceof VaultError && error.code === "STALE_EPOCH") return read();
       throw error;
     }
+  }
+
+  setAutoLock(autoLock: VaultAutoLock, expectedRevision: number, epoch: number): Promise<VaultStatus> {
+    return this.run(async op => {
+      const session = this.active(op, false);
+      this.expectedEpoch(epoch);
+      this.revision(expectedRevision);
+      const data = this.next(session.data);
+      data.autoLock = input(vaultAutoLockSchema, autoLock);
+      await this.commit(op, session.identity, data, this.requireFile().keyCapsule);
+      return this.snapshot();
+    });
   }
 
   /** Invalidation is synchronous, including while a worker KDF or an atomic write is pending. */
@@ -342,16 +385,29 @@ export class CredentialVault {
       || parsed.data.epoch !== file.epoch || parsed.data.hardware?.capsule !== file.hardwareCapsule) {
       throw new VaultError("CORRUPT");
     }
+    const ids = (parsed.data.mcpOAuth ?? []).flatMap(row => "id" in row ? [row.id] : []);
+    if (new Set(ids).size !== ids.length || ids.length !== Object.keys(file.oauthCapsules ?? {}).length
+      || ids.some(id => !file.oauthCapsules?.[id])) throw new VaultError("CORRUPT");
     return parsed.data;
   }
-  private install(identity: string, data: Payload): void {
-    this.session = { identity, data, expiresAt: 0 };
-    this.touch(this.session);
+  private install(identity: string, data: Payload, preserveDeadline = false): void {
+    const opening = !this.session;
+    const expiresAt = preserveDeadline ? this.session?.expiresAt : undefined;
+    this.session = { identity, data, expiresAt: expiresAt ?? 0 };
+    if (expiresAt === undefined) this.touch(this.session);
+    if (opening) {
+      const generation = this.generation;
+      queueMicrotask(() => {
+        if (generation === this.generation && this.session) {
+          try { this.onUnlock?.(); } catch { /* Notification only. */ }
+        }
+      });
+    }
     this.notify();
   }
   private async commit(
     generation: Operation, identity: string, data: Payload, keyCapsule: string,
-    rotate = false, extraGuard: () => void = () => undefined,
+    rotate = false, extraGuard: () => void = () => undefined, serviceCapsules?: Record<string, string>,
   ): Promise<void> {
     this.guard(generation);
     extraGuard();
@@ -362,20 +418,28 @@ export class CredentialVault {
     const encrypted = await this.crypto(() => this.codec.sealWithIdentity(identity, text));
     this.guard(generation);
     extraGuard();
-    const next: Envelope = { version: 1, vaultId: data.vaultId, revision: data.revision, epoch: data.epoch,
+    const capsules = serviceCapsules ?? this.file?.oauthCapsules;
+    const next: Envelope = { ...(capsules && Object.keys(capsules).length ? { oauthCapsules: capsules } : {}),
+      version: 1, vaultId: data.vaultId, revision: data.revision, epoch: data.epoch,
       keyCapsule, dataCapsule: encrypted, ...(data.hardware ? { hardwareCapsule: data.hardware.capsule } : {}) };
     parseVaultEnvelopeValue(next, "LIMIT_EXCEEDED");
-    const raw = JSON.stringify(next);
-    await writePrivateFile(this.path, raw, this.raw, () => { this.guard(generation); extraGuard(); this.assertFileAdmission(this.file?.vaultId); }, () => {
+    await this.publishCiphertext(generation, next, extraGuard, () => {
       if (rotate) {
         this.invalidate();
         generation.generation = this.generation;
       }
       // Publication is the revocation point, including unrelated metadata/binding commits.
       this.abortBoundUses();
+      this.install(identity, parsed.data, serviceCapsules !== undefined);
+    });
+  }
+
+  private async publishCiphertext(generation: Operation, next: Envelope, extraGuard: () => void, publish: () => void) {
+    const raw = JSON.stringify(next);
+    await writePrivateFile(this.path, raw, this.raw, () => { this.guard(generation); extraGuard(); this.assertFileAdmission(this.file?.vaultId); }, () => {
       this.raw = raw;
       this.file = next;
-      this.install(identity, parsed.data);
+      publish();
     });
     // A lock during asynchronous temp-file cleanup cannot publish new session state.
     this.guard(generation);
@@ -475,6 +539,119 @@ export class CredentialVault {
       this.guard(generation);
       return this.snapshot();
     }, options);
+  }
+
+  /** Only an unlocked Vault can open a service. The returned closures capture a
+   * single record, not the master identity, named entries or other services. */
+  async openMcpOAuth(scope: string) {
+    input(oauthScope, scope);
+    const grant: ServiceGrant = { scope, controller: new AbortController(), authorized: false, key: undefined, payload: undefined };
+    try {
+      const opened = await this.run(async op => {
+        if (!this.session) return false;
+        if (this.services.has(scope)) throw new VaultError("ALREADY_EXISTS");
+        const saved = this.session.data.mcpOAuth?.find(row => row.scope === scope);
+        if (saved && "id" in saved) {
+          grant.key = { ...saved };
+          grant.payload = await this.servicePayload(saved);
+        } else grant.payload = saved?.payload; // Original inline Vault record, never OS/file fallback.
+        this.guard(op);
+        this.services.set(scope, grant);
+        return true;
+      });
+      return opened ? this.serviceHandle(grant) : undefined;
+    } catch (error) { this.revokeService(grant); throw error; }
+  }
+
+  private async servicePayload(key: z.infer<typeof oauthKey>) {
+    const file = this.requireFile(), ciphertext = file.oauthCapsules?.[key.id];
+    if (!ciphertext) throw new VaultError("CORRUPT");
+    const text = await this.crypto(() => this.codec.openWithIdentity(key.identity, ciphertext), "CORRUPT");
+    const decoded = oauthContent.safeParse(json(text));
+    if (!decoded.success || decoded.data.vaultId !== file.vaultId || decoded.data.scope !== key.scope || decoded.data.id !== key.id)
+      throw new VaultError("CORRUPT");
+    return decoded.data.payload ?? undefined;
+  }
+
+  private serviceHandle(grant: ServiceGrant) {
+    const read = () => {
+      this.expire();
+      if (this.services.get(grant.scope) !== grant) throw new VaultError("ABORTED");
+      return grant.payload;
+    };
+    const write = (payload: string | undefined, options: VaultKeyWriteOptions, authorize = false) => {
+      const previous = read();
+      const check = () => {
+        if (read() !== previous) throw new VaultError("STALE_REVISION");
+        try { options.assertCurrent?.(); } catch { throw new VaultError("ABORTED"); }
+      };
+      return this.run(async op => {
+        check();
+        if (payload !== undefined) input(oauthPayload, payload);
+        if (payload !== previous || (authorize && !grant.key)) {
+          await this.saveService(op, grant, payload, check);
+        }
+        if (authorize && !grant.authorized) {
+          this.guard(op);
+          grant.authorized = true;
+          this.notify();
+        }
+      }, options, grant);
+    };
+    return {
+      signal: grant.controller.signal, read, dispose: () => this.revokeService(grant),
+      write: async (payload: string | undefined, options: VaultKeyWriteOptions) => {
+        try { await write(payload, options); }
+        finally { if (payload === undefined && grant.authorized) this.revokeService(grant); }
+      },
+      authorize: (options: VaultKeyWriteOptions) => {
+        const payload = read();
+        if (!payload) throw new VaultError("NOT_FOUND");
+        return write(payload, options, true);
+      },
+      beforeUse: (renew: boolean) => this.run(async op => {
+        if (this.session && renew) this.active(op);
+        else if (!this.session && !grant.authorized) throw new VaultError("LOCKED");
+      }, undefined, grant),
+    };
+  }
+
+  /** Existing services rotate only their own ciphertext. Changing the private
+   * directory (new service or legacy inline record) requires the master session. */
+  private async saveService(op: Operation, grant: ServiceGrant, payload: string | undefined, check: () => void) {
+    const file = this.requireFile(), scope = grant.scope;
+    const capsules = { ...file.oauthCapsules };
+    const key = grant.key ?? { scope, id: randomUUID(), identity: await this.crypto(() => this.codec.generateIdentity()) };
+    this.guard(op); check();
+    const body = JSON.stringify({ vaultId: file.vaultId, scope, id: key.id, payload: payload ?? null });
+    capsules[key.id] = await this.crypto(() => this.codec.sealWithIdentity(key.identity, body));
+    this.guard(op); check();
+    if (grant.key) {
+      // Includes an encrypted empty record on sign-out. No access to dataCapsule
+      // is required, and the general Vault deadline and revision are unchanged.
+      const next = parseVaultEnvelopeValue({ ...file, oauthCapsules: capsules }, "LIMIT_EXCEEDED");
+      await this.publishCiphertext(op, next, check, () => { grant.payload = payload; });
+    } else {
+      const session = this.active(op, false), data = this.next(session.data);
+      const rows = (data.mcpOAuth ?? []).filter(row => row.scope !== scope);
+      // A locked sign-out cannot rewrite the private directory. Reclaim an
+      // authenticated empty slot if this unlocked enrolment needs the space.
+      if (rows.length >= MAX_ENTRIES) {
+        for (const row of rows) {
+          if (!("id" in row) || this.services.has(row.scope)) continue;
+          const saved = await this.servicePayload(row);
+          this.guard(op); check();
+          if (saved !== undefined) continue;
+          delete capsules[row.id];
+          rows.splice(rows.indexOf(row), 1);
+          break;
+        }
+      }
+      data.mcpOAuth = [...rows, key];
+      await this.commit(op, session.identity, data, file.keyCapsule, false, check, capsules);
+      grant.key = key;
+      grant.payload = payload;
+    }
   }
 
   list(): Promise<VaultKeyList> {

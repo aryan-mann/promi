@@ -52,7 +52,9 @@ a wrong change through an operation, for example:
 Adding a new endpoint or a new socket event that old clients never call or ignore does not need a
 bump. Do not bump for internal changes.
 
-The current version is 9. Connection rows include revision and progress fields, and Reconnect retains the saved login.
+Version 11 adds Vault auto-lock and active service information to strict Vault status. Manual lock also ends continued OAuth access after automatic locking.
+
+Version 10 adds the `ready` notification event and chat visibility. Older clients reject the new event.
 
 ## Profile data from a newer Promi
 

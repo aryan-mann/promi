@@ -95,9 +95,15 @@ try {
   await assert.rejects(completeComposerSuggestion(app.connection, chat.id, { text: draft, cursor: draft.length, prefix: suggestions.prefix, generation: suggestions.generation, item: { value: "/reload", label: "/reload" } }));
   assert.deepEqual(await fetchSessionTrajectory(app.connection, chat.id), trajectoryBefore, "Completion must not execute or append a message");
   faux.setResponses([fauxAssistantMessage("TEMPLATE_EXPANDED_DONE")]);
-  await chat.submit(`${insertion.text}"quoted topic"`); await settled("TEMPLATE_EXPANDED_DONE");
+  const picks = '<promi:picks>\n[{"source":"draft.md","location":"line 5","text":"$1","comment":"check this"}]\n</promi:picks>';
+  const attached = '<promi:attachment name="draft.txt" kind="text" size="5" untrusted="true">\na   b\n</promi:attachment>';
+  const context = `\n\n${picks}\n\n${attached}`;
+  await chat.submit(`${insertion.text}"quoted topic"${context}`); await settled("TEMPLATE_EXPANDED_DONE");
   const templateTrajectory = await fetchSessionTrajectory(app.connection, chat.id);
-  assert.ok(templateTrajectory.items.some(i => i.role === "user" && i.content.some(c => c.type === "text" && c.text.includes("TEMPLATE_BODY quoted topic quoted topic"))), "Real admitted user input must contain template substitution");
+  const admitted = templateTrajectory.items.findLast(i => i.role === "user")?.content.find(c => c.type === "text")?.text;
+  const start = '<promi:prompt name="workflow-template">', end = `</promi:prompt>${context}`;
+  assert.ok(admitted?.startsWith(start) && admitted.endsWith(end), "Admit template and unchanged standalone context together");
+  assert.deepEqual(JSON.parse(admitted.slice(start.length, -end.length)), { prompt: "TEMPLATE_BODY quoted topic quoted topic", note: '"quoted topic"' });
   const skillDraft = "/skill:work";
   const skillSuggestions = await listComposerSuggestions(app.connection, chat.id, { text: skillDraft, cursor: skillDraft.length });
   const skillItem = skillSuggestions.items.find(i => i.value === "/skill:workflow"); assert.ok(skillItem);

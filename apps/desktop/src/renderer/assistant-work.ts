@@ -1,5 +1,5 @@
-import type { TranscriptItem } from "@promi/protocol";
-import { uiToolInputSchema } from "@promi/protocol";
+import type { PromiUiNode, TranscriptItem } from "@promi/protocol";
+import { promiUiNodeSchema, uiToolInputSchema } from "@promi/protocol";
 
 import {
   normalizeToolActivity,
@@ -29,13 +29,33 @@ export type WorkEntry = ReasoningWorkEntry | ToolWorkEntry;
 
 type AssistantTextContent = Extract<AssistantContent, { type: "text" }>;
 
+type DisplayBlock = { kind: "display"; id: string; timestamp: number; node: PromiUiNode };
+
+// Chord retains immutable call parts between deltas. Keep the validated node (including app
+// inputs) stable too: a fresh schema clone on every text delta would reload a mounted frame.
+const displays = new WeakMap<ToolWorkEntry["content"], PromiUiNode | null>();
+
+function presentedNode(call: ToolWorkEntry["content"], result: ToolItem): PromiUiNode | null {
+  // Do not unwrap discovery gateways or infer success from tool output text. Only a direct
+  // completed presentation belongs in the answer. List/describe aren't display nodes.
+  if (call.toolName !== "promi_ui" || result.toolName !== "promi_ui" || result.status !== "complete") return null;
+  const receipt = result.details;
+  if (!receipt || typeof receipt !== "object" || Array.isArray(receipt) || receipt.presented !== true) return null;
+  const cached = displays.get(call);
+  if (cached !== undefined) return cached;
+  const parsed = promiUiNodeSchema.safeParse(call.input);
+  const node = parsed.success ? parsed.data : null;
+  displays.set(call, node);
+  return node;
+}
+
 export type AssistantRenderBlock =
+  | DisplayBlock
   | {
       kind: "text";
       id: string;
       messageId: string;
       parts: AssistantTextContent[];
-      answeredMessageUi?: readonly string[];
     }
   | { kind: "work"; id: string; entries: WorkEntry[] };
 
@@ -70,19 +90,19 @@ export function selectAssistantMessages(messages: readonly AssistantItem[]): Ass
 
 /** What a texting-style turn shows: the model's words, user-facing inline UI, and a typing cue. */
 export type SimpleTurnBlock =
+  | DisplayBlock
   | {
       kind: "text";
       id: string;
       messageId: string;
       timestamp: number;
       parts: AssistantTextContent[];
-      answeredMessageUi?: readonly string[];
     }
   | { kind: "ui"; id: string; timestamp: number; entry: ToolWorkEntry }
   | { kind: "typing"; id: string };
 
 /**
- * Hide reasoning and tool work, keeping intermediate and final text in protocol order. Of the
+ * Hide reasoning and tool work, keeping text and successful displays in protocol order. Of the
  * inline `ui` tool, only what the user must see stays: display-only HTML, and an interactive HTML
  * form while it awaits an answer. Question forms appear as their own card while pending and leave
  * nothing behind once answered. While the turn is active and the model is neither visibly writing
@@ -94,7 +114,12 @@ export function simpleTurnBlocks(
 ): SimpleTurnBlock[] {
   const timestamps = new Map(items.map((item) => [item.id, item.timestamp]));
   const blocks: SimpleTurnBlock[] = [];
-  for (const block of collectAssistantRenderBlocks(items)) {
+  const renderBlocks = collectAssistantRenderBlocks(items);
+  for (const block of renderBlocks) {
+    if (block.kind === "display") {
+      blocks.push(block);
+      continue;
+    }
     if (block.kind === "text") {
       const parts = block.parts.filter((part) => part.text.trim().length > 0);
       if (parts.length === 0) continue;
@@ -104,7 +129,6 @@ export function simpleTurnBlocks(
         messageId: block.messageId,
         timestamp: timestamps.get(block.messageId) ?? 0,
         parts,
-        ...(block.answeredMessageUi ? { answeredMessageUi: block.answeredMessageUi } : {}),
       });
       continue;
     }
@@ -118,7 +142,7 @@ export function simpleTurnBlocks(
       });
     }
   }
-  if (active && !simpleTurnShowsProgress(items, blocks)) {
+  if (active && !simpleTurnShowsProgress(renderBlocks.at(-1), blocks)) {
     blocks.push({ kind: "typing", id: "typing" });
   }
   return blocks;
@@ -139,11 +163,10 @@ function simpleTurnShowsUi(entry: ToolWorkEntry): boolean {
 
 /** Streaming text, or any inline form awaiting the user, already says what is happening. */
 function simpleTurnShowsProgress(
-  items: readonly AssistantWorkItem[],
+  latestWork: AssistantRenderBlock | undefined,
   blocks: readonly SimpleTurnBlock[],
 ): boolean {
-  const latestWork = collectAssistantRenderBlocks(items).at(-1);
-  if (!latestWork) return false;
+  if (!latestWork || latestWork.kind === "display") return false;
   if (latestWork.kind === "text") {
     const last = blocks.at(-1);
     return last?.kind === "text" && last.id === latestWork.id;
@@ -184,7 +207,6 @@ export function collectAssistantRenderBlocks(
             id: `${item.id}-text-${index}`,
             messageId: item.id,
             parts: [part],
-            ...(item.answeredMessageUi?.length ? { answeredMessageUi: item.answeredMessageUi } : {}),
           });
         }
       } else if (part.type === "thinking" && part.thinking.trim()) {
@@ -194,11 +216,19 @@ export function collectAssistantRenderBlocks(
           text: part.thinking,
         });
       } else if (part.type === "toolCall") {
+        const result = results.get(part.toolCallId);
+        if (item.status === "complete" && result) {
+          const node = presentedNode(part, result);
+          if (node) {
+            blocks.push({ kind: "display", id: `display-${part.toolCallId}`, timestamp: result.timestamp, node });
+            continue;
+          }
+        }
         appendWork({
           kind: "tool",
           id: part.toolCallId,
           content: part,
-          result: results.get(part.toolCallId),
+          result,
           status: item.status,
         });
       }
@@ -213,9 +243,8 @@ export interface WorkBlockSpan {
 }
 
 /**
- * Each work block's own time, so "Worked for" differs per block. Text the user can read splits a
- * turn: a work block runs from the turn's start, or from the message that wrote the text before it,
- * until the message that writes the next text, or the turn's end for the last block.
+ * Visible text and completed displays split the turn into separate spans of work. Adjacent
+ * work is already grouped, so the next block, if present, is the next visible boundary.
  */
 export function workBlockSpans(
   blocks: readonly AssistantRenderBlock[],
@@ -224,23 +253,22 @@ export function workBlockSpans(
   endedAt: number,
 ): ReadonlyMap<string, WorkBlockSpan> {
   const messageTimes = new Map(items.map((item) => [item.id, item.timestamp]));
-  const textTime = (block: AssistantRenderBlock | undefined) =>
-    block?.kind === "text" ? messageTimes.get(block.messageId) : undefined;
+  const visibleTime = (block: AssistantRenderBlock | undefined) =>
+    block?.kind === "text" ? messageTimes.get(block.messageId) : block?.kind === "display" ? block.timestamp : undefined;
   const spans = new Map<string, WorkBlockSpan>();
   let cursor = startedAt;
   for (const [index, block] of blocks.entries()) {
-    if (block.kind === "text") {
-      cursor = Math.max(cursor, textTime(block) ?? cursor);
+    if (block.kind !== "work") {
+      cursor = Math.max(cursor, visibleTime(block) ?? cursor);
       continue;
     }
-    const next = blocks.slice(index + 1).find((candidate) => candidate.kind === "text");
-    const end = textTime(next) ?? endedAt;
+    const end = visibleTime(blocks[index + 1]) ?? endedAt;
     spans.set(block.id, { startedAt: cursor, endedAt: Math.max(cursor, end) });
   }
   return spans;
 }
 
-/** Keep only the latest tool visible during active work, until text follows that work.
+/** Keep only the latest tool visible during active work, until text or a display follows.
  * Earlier commentary does not hide a subsequent tool; empty streaming text is not an answer.
  */
 export function latestAssistantToolPreview(
@@ -250,6 +278,7 @@ export function latestAssistantToolPreview(
   if (!active) return undefined;
   for (let index = blocks.length - 1; index >= 0; index -= 1) {
     const block = blocks[index];
+    if (block?.kind === "display") return undefined;
     if (block?.kind === "text") {
       if (block.parts.some((part) => part.text.trim().length > 0)) return undefined;
     } else if (block?.kind === "work") {

@@ -107,7 +107,26 @@ export const computerCommandResultSchema = z.discriminatedUnion("operation", [
 export type ComputerCommandResult = z.infer<typeof computerCommandResultSchema>;
 /** Request accepted only from a genuine source-bound plugin tool; the host sets actor/chat identity. */
 export const computerCanvasConfigSchema = z.object({ plugin: computerProviderSchema.shape.plugin, provider: computerProviderSchema.shape.id }).strict();
+// Agent-only typed views. These never extend the viewer HTTP input union. A ref is
+// tied to a single driver observation; the host never guesses its pixel position.
+const controlRef = z.string().regex(/^[a-zA-Z0-9_.:-]{1,100}$/u);
+export const computerStepSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("inspect"), screenshot: z.boolean() }).strict(),
+  z.object({ kind: z.literal("click"), view: z.uuid(), ref: controlRef }).strict(),
+  z.object({ kind: z.literal("type"), view: z.uuid(), ref: controlRef, text: z.string().min(1).max(1000) }).strict(),
+  z.object({ kind: z.literal("scroll"), view: z.uuid(), ref: controlRef, direction: z.enum(["up", "down"]) }).strict(),
+  z.object({ kind: z.literal("key"), view: z.uuid(), key: z.enum(["return", "tab", "escape", "up", "down", "left", "right"]) }).strict(),
+]);
+export type ComputerStep = z.infer<typeof computerStepSchema>;
+export const computerViewSchema = z.object({
+  view: z.uuid(), text: z.string().max(32000),
+  controls: z.array(z.object({ ref: controlRef, label: z.string().max(180) }).strict()).max(200),
+  image: z.object({ mimeType: z.enum(["image/png", "image/jpeg"]), data: z.string().min(4).max(2800000) }).strict().optional(),
+}).strict();
 export const computerHostRequestSchema = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("context") }).strict(),
+  z.object({ operation: z.literal("start"), request: computerOpenSchema }).strict(),
+  z.object({ operation: z.literal("step"), sessionId, step: computerStepSchema }).strict(),
   z.object({ operation: z.literal("providers") }).strict(),
   z.object({ operation: z.literal("targets"), request: computerTargetRequestSchema }).strict(),
   z.object({ operation: z.literal("present"), provider: computerProviderSchema.shape.id, plugin: computerProviderSchema.shape.plugin.optional() }).strict(),
@@ -115,6 +134,8 @@ export const computerHostRequestSchema = z.discriminatedUnion("operation", [
   z.object({ operation: z.literal("call"), sessionId, command: computerCommandSchema }).strict(),
 ]);
 export const computerBackendRequestSchema = z.discriminatedUnion("operation", [
+  z.object({ operation: z.literal("resolve"), targetId: computerIdSchema }).strict(),
+  z.object({ operation: z.literal("step"), session: computerSessionSchema, step: computerStepSchema }).strict(),
   z.object({ operation: z.literal("targets") }).strict(),
   z.object({ operation: z.literal("open"), session: computerSessionSchema }).strict(),
   ...computerCommandSchema.options.map((schema) => schema.extend({ session: computerSessionSchema })),

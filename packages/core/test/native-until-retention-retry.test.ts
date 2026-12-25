@@ -15,14 +15,14 @@ describe("native until active retention / genuine preparation retry (UNRUN)", ()
     try {
       f.release.resolve(); f.start();
       expect(await f.waitCheck()).toMatchObject({ checks: 1, errors: 0 });
-      await expect.poll(() => f.authority.retainedCounts()).toEqual(zero); await f.cancel(f.task);
+      await expect.poll(() => f.authority.retainedCounts(), { interval: 10 }).toEqual(zero); await f.cancel(f.task);
       // Clear transparent spy result Promises too: the fixture must not itself
       // keep a historical list of full handles while measuring owner retention.
       f.acquisition.mockClear(); f.lease.mockClear();
       for (let i = 1; i < count; i++) {
         const id = await f.scheduleNext(`lifetime-${i}`); f.tick();
         expect(await f.waitCheck(id)).toMatchObject({ checks: 1, errors: 0 });
-        await expect.poll(() => f.authority.retainedCounts()).toEqual(zero);
+        await expect.poll(() => f.authority.retainedCounts(), { interval: 10 }).toEqual(zero);
         await f.cancel(id); // no second check/delivery as the fake clock advances
         f.acquisition.mockClear(); f.lease.mockClear();
       }

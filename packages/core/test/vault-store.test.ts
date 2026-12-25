@@ -361,6 +361,85 @@ async function lifecycle(options: Omit<CredentialVaultOptions, "path" | "codec">
   return { root, path, codec, vault };
 }
 
+describe("Vault auto-lock and scoped service continuity", () => {
+  const scope = "1".repeat(64), other = "2".repeat(64);
+  it("persists every deadline, rejects stale settings and always locks on restart", async () => {
+    let now = 1;
+    const { vault, path, codec } = await lifecycle({ now: () => now });
+    let status = await vault.status();
+    expect(status.autoLock).toBe("5m");
+    for (const [choice, minutes] of [["5m", 5], ["30m", 30], ["1h", 60], ["8h", 480]] as const) {
+      status = await vault.setAutoLock(choice, status.revision, status.epoch);
+      now += minutes * 60_000 - 1;
+      expect((await vault.status()).expiresAt).toBe(now + 1);
+      now++;
+      const expired = await vault.status();
+      expect(expired.state).toBe("locked");
+      await errorCode(vault.setAutoLock("restart", expired.revision, expired.epoch), "LOCKED");
+      status = await vault.unlockWithPassword(PASSWORD, expired.epoch);
+      expect(status.autoLock).toBe(choice);
+    }
+    await errorCode(vault.setAutoLock("restart", status.revision, status.epoch - 1), "STALE_EPOCH");
+    await vault.setAutoLock("restart", status.revision, status.epoch);
+    now += 86_400_000;
+    expect((await vault.status()).expiresAt).toBeUndefined();
+    expect((await vault.status()).state).toBe("unlocked");
+    vault.close();
+    const fresh = owner(path, { codec, now: () => now });
+    const locked = await fresh.status();
+    expect(locked.state).toBe("locked");
+    expect((await fresh.unlockWithPassword(PASSWORD, locked.epoch)).autoLock).toBe("restart");
+  });
+  it("isolates two rotations, refuses new access while locked and discards a cleared grant", async () => {
+    let now = 1;
+    const { vault, path } = await lifecycle({ now: () => now, sessionMs: 100 });
+    const first = (await vault.openMcpOAuth(scope))!, second = (await vault.openMcpOAuth(other))!;
+    const pending = (await vault.openMcpOAuth("3".repeat(64)))!;
+    await first.write("first", {}); await second.write("second", {});
+    await first.authorize({}); await second.authorize({});
+    const before = JSON.parse(await readFile(path, "utf8"));
+    now = 101;
+    expect(await vault.status()).toMatchObject({ state: "locked", activeServices: 2 });
+    expect(pending.signal.aborted).toBe(true);
+    expect(await vault.openMcpOAuth("4".repeat(64))).toBeUndefined();
+    await errorCode(vault.list(), "LOCKED");
+    await Promise.all([first.write("rotated", {}), second.write("different", {}),
+      errorCode(first.write("stale", {}), "STALE_REVISION")]);
+    expect(JSON.parse(await readFile(path, "utf8")).dataCapsule).toBe(before.dataCapsule);
+    await first.write(undefined, {});
+    expect(first.signal.aborted).toBe(true);
+    await errorCode(first.write("resurrect", {}), "ABORTED");
+    expect(second.read()).toBe("different");
+    const manual = await vault.lock();
+    expect(second.signal.aborted).toBe(true);
+    await vault.unlockWithPassword(PASSWORD, manual.epoch);
+    expect((await vault.openMcpOAuth(scope))?.read()).toBeUndefined();
+    expect((await vault.openMcpOAuth(other))?.read()).toBe("different");
+  });
+  it.each(["manual", "dispose", "abort", "source", "close"] as const)("%s fences a rotation during encryption", async reason => {
+    let now = 1;
+    const { vault, path, codec } = await lifecycle({ now: () => now, sessionMs: 100 });
+    const grant = (await vault.openMcpOAuth(scope))!;
+    await grant.write("initial", {}); await grant.authorize({});
+    const before = await readFile(path, "utf8");
+    now = 101;
+    const controller = new AbortController(), gate = codec.pause("sealIdentity");
+    let current = true;
+    const stopped = errorCode(grant.write("replacement", { signal: controller.signal,
+      assertCurrent() { if (!current) throw new Error("stale"); },
+    }), reason === "close" ? "CLOSED" : "ABORTED");
+    await gate.started;
+    if (reason === "manual") await vault.lock();
+    if (reason === "dispose") grant.dispose();
+    if (reason === "abort") controller.abort();
+    if (reason === "source") current = false;
+    if (reason === "close") vault.close();
+    gate.release();
+    await stopped;
+    expect(await readFile(path, "utf8")).toBe(before);
+  });
+});
+
 describe("CredentialVault atomic multi-destination host approvals", () => {
   const prefix = "unit:provider:";
   const targets = [{ consumer: `${prefix}responses`, label: "Responses" }, { consumer: `${prefix}chat`, label: "Chat" }];

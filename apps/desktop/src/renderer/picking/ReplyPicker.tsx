@@ -44,15 +44,18 @@ function describe(block: HTMLElement, sessionId: string) {
 }
 
 // Locate by session, message and the original block, never by an arbitrary selector from storage.
-function findBlock(sessionId: string, source: string, excerpt?: Excerpt) {
-  const match = /^(\w+) (\d+)( · selection)?$/.exec(excerpt?.location ?? "");
-  if (!match?.[1] || !blocks.split(",").includes(match[1])) return;
-  for (const reply of document.querySelectorAll<HTMLElement>("[data-pick-message]")) {
+export function findReplyBlock(sessionId: string, source: string, excerpt?: Excerpt, view: ParentNode = document) {
+  if (!excerpt?.text.trim()) return;
+  const match = /^(\w+) ([1-9]\d*)( · selection)?$/.exec(excerpt.location);
+  if (!match) return;
+  const tag = blocks.split(",").find(name => name === match[1]);
+  if (!tag) return;
+  for (const reply of view.querySelectorAll<HTMLElement>("[data-pick-message]")) {
     if (`Assistant reply ${reply.dataset.pickMessage}` !== source) continue;
-    const block = reply.querySelectorAll<HTMLElement>(match[1])[Number(match[2]) - 1];
+    const block = reply.querySelectorAll<HTMLElement>(tag)[Number(match[2]) - 1];
     if (!block || replyTarget(block, sessionId) !== block || !block.getClientRects().length) continue;
     const text = blockText(block);
-    const snapshot = excerpt?.text ?? "";
+    const snapshot = excerpt.text;
     const bounded = text.length > MAX_EXCERPT ? text.slice(0, MAX_EXCERPT - 1) + "…" : text;
     if (match[3] ? text.includes(snapshot) : bounded === snapshot) return block;
   }
@@ -86,10 +89,10 @@ export function ReplyPicker({ sessionId }: { sessionId: string }) {
     const update = () => {
       const byBlock = new Map<HTMLElement, DraftPick[]>();
       for (const pick of picks) {
-        const block = findBlock(sessionId, pick.source, pick);
+        const block = findReplyBlock(sessionId, pick.source, pick);
         if (block) byBlock.set(block, [...(byBlock.get(block) ?? []), pick]);
       }
-      setAnchors({ byBlock, first, active: source ? findBlock(sessionId, source, first) : undefined });
+      setAnchors({ byBlock, first, active: source ? findReplyBlock(sessionId, source, first) : undefined });
     };
     update();
     if (!picks.length && !first) return;

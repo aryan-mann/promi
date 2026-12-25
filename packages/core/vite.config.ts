@@ -3,6 +3,8 @@ import { builtinModules } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { libraryGroups } from "./src/core/apps/libraries.js";
+import { buildAppRuntime } from "../../apps/desktop/scripts/build-app-runtime.mjs";
 import { defineConfig } from "vite";
 import { nativeBuildGraph } from "./native-build-graph.js";
 import { nativeDistributionBuild } from "./native-distribution-build.js";
@@ -24,6 +26,7 @@ const external = [
   "socket.io",
   "ws",
   "age-encryption",
+  "promi-typescript",
 ];
 
 // Emptying `dist` on every rebuild would leave a window in which the core has been
@@ -45,12 +48,18 @@ export default defineConfig({
     {
       name: "copy-product-documentation",
       buildStart() {
+        this.addWatchFile(resolve(sourceDirectory, "app-presets"));
+        this.addWatchFile(resolve(sourceDirectory, "../../apps/desktop/src/app-runtime"));
         this.addWatchFile(productDocumentationSource);
         this.addWatchFile(developmentDocumentationSource);
         this.addWatchFile(promptTemplatesSource);
         this.addWatchFile(builtInPluginsSource);
       },
-      closeBundle() {
+      async closeBundle() {
+        await buildAppRuntime(resolve(sourceDirectory, "dist"), libraryGroups);
+        const presets = resolve(sourceDirectory, "dist/app-presets");
+        rmSync(presets, { recursive: true, force: true });
+        cpSync(resolve(sourceDirectory, "app-presets"), presets, { recursive: true });
         for (const name of ["crypto-worker.mjs", "age-operations.mjs"]) {
           cpSync(resolve(sourceDirectory, "src/core/vault", name), resolve(sourceDirectory, "dist", name));
         }

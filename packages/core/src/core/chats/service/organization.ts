@@ -33,15 +33,20 @@ export class ChatOrganization {
   async createProjectThread(projectId: string, input: P.ProjectThreadCreate, model?: P.ModelRef) {
     return this.options.lifecycle.fresh(() => this.createThread(projectId, input, model));
   }
-  private async createThread(projectId: string, input: P.ProjectThreadCreate, model?: P.ModelRef, effort?: P.ThinkingLevel, authorize: () => Promise<void> = async () => {}, deferHandoff = false, check: () => void = () => {}) {
+  private async createThread(projectId: string, input: P.ProjectThreadCreate, model?: P.ModelRef, delegation?: {
+    effort?: P.ThinkingLevel; visibility: P.ChatVisibility; authorize(): Promise<void>; check(): void;
+  }) {
+    const { authorize = async () => {}, check = () => {}, effort } = delegation ?? {};
     const request = P.projectThreadCreateSchema.parse(input), project = this.host.project(projectId);
     if (project.archived || this.options.store.threads().some(t => t.projectId === projectId && t.name === request.name)) throw new Error("Project is archived or thread name is already used");
     await authorize(); check(); const directory = createThreadDirectory(project.directory, request.name), chatId = randomUUID();
-    await this.host.createStored({ id: chatId, name: request.title, cwd: directory, ...(model ? { model } : {}) }, {}, directory, effort, check);
+    await this.host.createStored({ id: chatId, name: request.title, cwd: directory, ...(model ? { model } : {}) },
+      delegation ? { visibility: delegation.visibility, visibilitySetBy: "model" } : {}, directory, effort, check);
     await authorize(); check();
     const thread = this.options.store.createThread(P.projectThreadSchema.parse({ projectId, chatId, name: request.name, goal: request.goal, createdAt: this.host.now() }));
     this.host.changed("bootstrap", "chats");
-    if (request.goal && !deferHandoff) await this.handoff(chatId, request.goal, request.autostart);
+    // The delegated path performs its attributed handoff after revalidating the caller.
+    if (request.goal && !delegation) await this.handoff(chatId, request.goal, request.autostart);
     return thread;
   }
   async moveChatToProject(id: string, projectId: string | null, check: () => void = () => {}) {
@@ -82,6 +87,7 @@ export class ChatOrganization {
   async prepareOrganizedChats(actor: NativeProductActor, requests: readonly ChatCreationRequest[], scope: { revalidate(): Promise<void>; assertCurrent(): void }) {
     if (!requests.length || requests.length > 5) throw new Error("Create between one and five chats");
     const frozen: ChatCreationRequest[] = JSON.parse(canonical(requests));
+    for (const request of frozen) request.visibility = P.chatVisibilitySchema.parse(request.visibility ?? "background");
     let source = await this.host.source(actor);
     const callingConversation = await this.options.native.engine.conversation(actor.conversationId, bg);
     if (!callingConversation) throw new Error("Native source conversation unavailable");
@@ -110,8 +116,19 @@ export class ChatOrganization {
     for (const request of frozen) {
       await authorize(); const model = request.model ?? inherited;
       let id: string;
-      if (request.projectId) { const thread = await this.createThread(request.projectId, { name: slug(request.title), title: request.title, goal: request.initialUserMessage, autostart: false }, model, request.thinkingLevel ?? callingAgent.thinkingLevel, authorize, true, scope.assertCurrent); id = thread.chatId; }
-      else id = await this.host.createStored({ name: request.title, parentChatId: source.row.id, ...(request.parentChatId ? { parentRelation: "subthread" as const } : {}), ...(model ? { model } : {}) }, {}, undefined, request.thinkingLevel ?? callingAgent.thinkingLevel, scope.assertCurrent);
+      const effort = request.thinkingLevel ?? callingAgent.thinkingLevel;
+      const visibility = request.visibility ?? "background";
+      if (request.projectId) {
+        const thread = await this.createThread(request.projectId, {
+          name: slug(request.title), title: request.title, goal: request.initialUserMessage, autostart: false,
+        }, model, { effort, visibility, authorize, check: scope.assertCurrent });
+        id = thread.chatId;
+      } else {
+        id = await this.host.createStored({
+          name: request.title, parentChatId: source.row.id,
+          ...(request.parentChatId ? { parentRelation: "subthread" as const } : {}), ...(model ? { model } : {}),
+        }, { visibility, visibilitySetBy: "model" }, undefined, effort, scope.assertCurrent);
+      }
       await authorize();
       scope.assertCurrent();
       if (request.initialUserMessage) await this.handoff(id, request.initialUserMessage, request.autostart, scope.assertCurrent, { chatId: source.row.id, title: source.row.title });
@@ -124,7 +141,11 @@ export class ChatOrganization {
   async updateChat(id: string, input: P.ChatUpdate): Promise<StoredSession> {
     const row = this.host.require(id);
     if (row.kind === "profile") throw new AppError("invalid_request", "Main Chat cannot be organized");
+    if (input.visibility !== undefined && (row.temporary || this.options.automations.isRunChat(id) || this.options.store.projectForChat(id)?.role === "coordinator")) {
+      throw new AppError("invalid_request", "Only lasting chats and project workers have a visibility choice");
+    }
     this.options.store.patch(id, {
+      ...(input.visibility === undefined ? {} : { visibility: input.visibility, visibilitySetBy: "user" }),
       ...(input.pinned === undefined ? {} : { pinned: input.pinned }),
       ...(input.emoji === undefined ? {} : { emoji: { value: input.emoji, setBy: "user" } }),
       ...(input.snoozedTill === undefined ? {} : { snoozedTill: input.snoozedTill ?? undefined, snoozeSetBy: input.snoozedTill === null ? undefined : "user" }),
@@ -166,11 +187,27 @@ export class ChatOrganization {
   async updateOrganization(actor: NativeProductActor, id: string, changes: ChatOrganizationChanges, check: () => void = () => {}) {
     const source = await this.host.source(actor);
     check();
+    if (changes.visibility !== undefined) {
+      const target = this.host.require(id), membership = this.options.store.projectForChat(id);
+      if (source.child || target.kind !== "chat" || target.temporary || this.options.automations.isRunChat(id) || membership?.role === "coordinator" ||
+          target.visibilitySetBy !== "model" || target.pinned) {
+        throw new Error("Only unpinned delegated threads without a human visibility choice can be changed by Promi");
+      }
+      if (source.row.id !== id && source.row.id !== this.options.store.profile()?.id) {
+        const owns = membership ? !membership.project.archived && membership.project.coordinatorChatId === source.row.id
+          : target.parentChatId === source.row.id && !this.options.store.projectForChat(source.row.id);
+        if (!owns || source.row.temporary || this.options.automations.isRunChat(source.row.id) || Object.keys(changes).length !== 1) {
+          throw new Error("Only the parent or project coordinator can change their delegated thread’s visibility");
+        }
+      }
+      if (changes.projectId !== undefined) throw new Error("Move a thread separately from changing visibility");
+    }
     if (changes.projectId !== undefined) await this.moveChatToProject(id, changes.projectId, check);
     check();
     const row = this.host.require(id); if (row.kind !== "chat" || row.temporary) throw new Error("This chat cannot be organized");
     const userSnoozed = row.snoozeSetBy === "user" && (row.snoozedTill ?? 0) > this.host.now();
     this.options.store.patch(id, {
+      ...(changes.visibility === undefined ? {} : { visibility: changes.visibility, visibilitySetBy: "model" }),
       ...(changes.emoji !== undefined && row.emoji?.setBy !== "user" ? { emoji: P.chatEmojiSchema.parse({ value: changes.emoji, setBy: "model" }) } : {}),
       ...(changes.snoozedTill !== undefined && !userSnoozed ? { snoozedTill: changes.snoozedTill ?? undefined, snoozeSetBy: changes.snoozedTill === null ? undefined : "model" as const } : {}),
     });

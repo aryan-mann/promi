@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { canonical, type PermissionPolicy, type PromiRuntime } from "@promi/runtime";
-import { context, NestedCallDoc, ToolTask, type Conversation, type JsonObject, type TaskId, type ToolTaskResult } from "@promi/runtime/native";
+import { context, NestedCallDoc, ToolTask, type Conversation, type Extension, type JsonObject, type TaskId, type ToolTaskResult } from "@promi/runtime/native";
+import { consumeRuntimeAppApproval, type RuntimeAppTarget, type RuntimeOperation } from "../../apps/access.js";
+import type { LifecycleGate } from "../../lifecycle/gate.js";
 import type { NativePluginInvocation, NativeContext } from "./contract.js";
 import type { NativeRootCallAuthority } from "../product-tools/root-call-authority.js";
 import type { NativePrivateAuthority } from "../../vault/private-authority.js";
@@ -13,6 +15,7 @@ type Page = { parent: TaskId; task: TaskId; conversation: Conversation["id"]; ca
 
 export interface NativePluginCaller {
   readonly chatId: string | null;
+  readonly rootTaskId?: Root["principal"]["rootTaskId"];
   readonly fromPage: boolean;
   /** A person can answer a prompt in this chat now (not in an unattended run). */
   readonly interactive: boolean;
@@ -26,6 +29,14 @@ export function createNativePluginCallers(options: {
   runtime(): PromiRuntime; roots(): NativeRootCallAuthority; privateAuthority: NativePrivateAuthority;
   hostOperations: NativeHostOperations; plugins(): NativePluginManager;
 }) {
+  // Dedicated host roots. An app never receives a plugin caller, a page grant,
+  // or the ability to delegate its approved operation to a second ToolTask.
+  const apps = new Map<Root["principal"]["rootTaskId"], {
+    task: TaskId; payload: string; input: string; signal: AbortSignal;
+    assertCurrent(): void; revalidate(): void;
+  }>();
+  const unavailable = () => new Error("Original runtime app admission unavailable");
+  let sources: Map<RuntimeOperation["name"], Extension> | undefined;
   const roots = new Map<TaskId, Root>();
   const pages = new Map<TaskId, Page>();
   const pageCallers = new Map<TaskId, Page>();
@@ -46,8 +57,25 @@ export function createNativePluginCallers(options: {
      * delegating to the unchanged durableSecurity verdict. Never fabricate ToolExecutionApi.
      * Hidden host actions use hostOperations.provePolicy instead and must NOT call this. */
     async observeRootPolicy(conversation: Parameters<PermissionPolicy>[1], ctx: Parameters<PermissionPolicy>[2],
-      taskId: Parameters<PermissionPolicy>[4], models: Parameters<PermissionPolicy>[5]) {
+      taskId: Parameters<PermissionPolicy>[4], models: Parameters<PermissionPolicy>[5], call: Parameters<PermissionPolicy>[0]) {
       const pin = await options.roots().proveRoot(taskId, conversation, models, ctx);
+      const parent = pin.principal.rootTaskId, app = apps.get(parent);
+      // A stale nested receipt can only deny, never fall back to root attribution.
+      if (!app && call.parent?.callId === `runtime-app-${parent}`) throw unavailable();
+      if (app) {
+        // Compare the effective call AFTER prepareArguments and all rewrite hooks,
+        // including the actual secure execution wrapper's final payload.
+        const task = await options.runtime().engine.getTask(taskId, ctx);
+        if (taskId !== app.task || task?.owner !== parent || task.kind !== ToolTask.definition.name ||
+          canonical(task.input) !== app.input || canonical(call) !== app.payload) throw unavailable();
+        app.revalidate();
+        options.privateAuthority.retainSource(taskId, "promi.runtime-app-result", owner =>
+          new NativeHostActionFence([owner, app.signal], () => {
+            pin.assertCurrent(); app.assertCurrent();
+            if (apps.get(parent) !== app || canonical(call) !== app.payload) throw unavailable();
+          }));
+        return;
+      }
       const existing = roots.get(taskId);
       if (existing) { existing.assertCurrent(); if (existing.principal.chatId !== pin.principal.chatId) throw new Error("Root caller changed"); }
       else {
@@ -82,7 +110,63 @@ export function createNativePluginCallers(options: {
             call: { type: "toolCall", id: page.callId, name: page.name, arguments: page.arguments } })) throw new Error("Page caller does not match its original native task");
       }
       const check = () => { invocation.assertCurrent(); pin.assertCurrent(); page?.check(); if (page && pages.get(page.task) !== page) throw new Error("Original page call expired"); options.privateAuthority.assertTask(invocation.taskId); ctx.abortSignal?.throwIfAborted(); };
-      check(); return { chatId: pin.principal.chatId, fromPage: !!page, interactive: pin.principal.interactive && !pin.principal.unattended, assertCurrent: check };
+      check(); return { chatId: pin.principal.chatId, rootTaskId: pin.principal.rootTaskId, fromPage: !!page, interactive: pin.principal.interactive && !pin.principal.unattended, assertCurrent: check };
+    },
+    /** Called once at native initialization, after built-in registration and before
+     * plugin publication. Never rediscover a replacement by a matching tool name. */
+    bindRuntimeAppTools() {
+      if (sources) return;
+      const registry = options.runtime().pluginBindings().registry.snapshot();
+      sources = new Map();
+      const product = registry.extension("promi.product-tools"), waits = registry.extension("promi.wait-compat");
+      if (product) sources.set("this_thread", product);
+      if (waits) sources.set("schedule", waits);
+    },
+    async runtimeAppTarget(conversation: Conversation, publicId: string, identity: string,
+      operation: RuntimeOperation, lifecycle: LifecycleGate): Promise<RuntimeAppTarget> {
+      const runtime = options.runtime(), extension = sources?.get(operation.name);
+      const original = extension?.tools?.find(t => t.name === operation.name);
+      const agent = await conversation.agent(bg), selected = agent.extensions.at(-1);
+      const effective = agent.callable.find(t => t.name === operation.name);
+      if (!extension || !original || !effective || !selected || !agent.extensions.includes(extension)) throw unavailable();
+      const guard = runtime.capturePermissionRegistration(selected);
+      const tool = runtime.captureCoreRecoveryTool(extension, original, effective);
+      const target: RuntimeAppTarget = {
+        signal: AbortSignal.any([guard.signal, tool.signal]),
+        invoke(approval) {
+          consumeRuntimeAppApproval(target, approval);
+          const check = () => { approval.assertCurrent(); guard.assertCurrent(); tool.assertCurrent(); };
+          return lifecycle.fresh(() => options.hostOperations.run(conversation, publicId, identity, async (r, ctx) => {
+            const root = await options.roots().proveRoot(r.taskId, r.conversationId, r.models, ctx);
+            const actor = root.principal;
+            if (actor.chatId !== publicId || actor.rootTaskId !== r.taskId || actor.automation || actor.unattended || !actor.interactive) throw unavailable();
+            const assertCurrent = () => { check(); root.assertCurrent(); };
+            options.privateAuthority.retainSource(r.taskId, "promi.runtime-app", owner =>
+              new NativeHostActionFence([owner, approval.signal], assertCurrent));
+            const call = { type: "toolCall" as const, id: randomUUID(), name: operation.name, arguments: operation.args };
+            const parentCallId = `runtime-app-${r.taskId}`;
+            const input = { kind: "nested", parent: r.taskId, parentCallId, key: "runtime-app", progress: false, call } as const;
+            let task: TaskId<ToolTaskResult> | undefined;
+            try {
+              await r.commit(async tx => {
+                const slot = await tx.doc(NestedCallDoc, r.taskId, input.key, null);
+                assertCurrent();
+                task = await tx.createTask(ToolTask, input, { ownership: { kind: "task", taskId: r.taskId }, abandonOnRestart: true });
+                slot.taskId = task;
+                apps.set(r.taskId, { task, input: canonical(input), signal: approval.signal, assertCurrent,
+                  revalidate: approval.revalidate, payload: canonical({ ...call, parent: { taskId: r.taskId, callId: parentCallId } }) });
+              }, ctx, { beforeCommit: assertCurrent });
+              if (!task) throw unavailable();
+              await r.waitForTask(task, ctx);
+              const slot = await r.snapshot(NestedCallDoc, r.taskId, input.key, ctx);
+              assertCurrent();
+              if (slot?.taskId !== task || slot.result?.taskId !== task) throw unavailable();
+              return slot.result;
+            } finally { apps.delete(r.taskId); }
+          }, check, approval.signal), "runtime app tool");
+        },
+      };
+      return target;
     },
     /** NativeProductDomain has already checked its session-bound bridge token, source
      * fingerprint, tools.call approval and allowlist. Preserve that exact `check` closure

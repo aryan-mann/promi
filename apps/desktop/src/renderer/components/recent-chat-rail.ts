@@ -1,5 +1,6 @@
 import type { ChatMetadata, Project, ProjectThread } from "@promi/protocol";
 
+import { fallbackChats } from "../chat-organization.js";
 import { isChatSnoozed } from "../chat-snooze.js";
 
 export type RecentChatStatus = "idle" | "running" | "waiting" | "attention";
@@ -23,8 +24,8 @@ export function selectRecentChats(
     ...hiddenProjects.map((project) => project.coordinatorChatId),
     ...threads.filter((thread) => hiddenProjectIds.has(thread.projectId)).map((thread) => thread.chatId),
   ]);
-  return chats
-    .filter((chat) => chat.kind === "chat" && !chat.archived && !isChatSnoozed(chat, now) && !hiddenChatIds.has(chat.id))
+  return fallbackChats(chats)
+    .filter((chat) => !isChatSnoozed(chat, now) && !hiddenChatIds.has(chat.id))
     .sort((left, right) => right.lastMessageAt - left.lastMessageAt || left.id.localeCompare(right.id))
     .slice(0, 5);
 }

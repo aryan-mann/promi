@@ -13,12 +13,13 @@ import {
 } from "lucide-react";
 import { memo, type FormEvent, type ReactNode, useEffect, useMemo, useState } from "react";
 
+import { isBackground, selectWaitingChatIds } from "../chat-organization.js";
 import { isChatSnoozed, scheduleSnoozeExpiry } from "../chat-snooze.js";
 import { SnoozeActionsProvider, SnoozeError, SnoozeMenu } from "./SnoozeActions.js";
 import { ChatActionRow, ChatActionSheet, ChatActionTile } from "./ChatActionSheet.js";
 import { SnoozeTime, snoozedUntilLabel } from "./SnoozeTime.js";
 import {
-  collapseProjectEntries, collapseSections, collapseSubthreadEntries, organizedSidebarEntries, projectThreadCounts,
+  BACKGROUND_SECTION, collapseProjectEntries, collapseSections, collapseSubthreadEntries, organizedSidebarEntries, projectThreadCounts,
   chatPresentationStatus, lastActivity, nextFocusExpiry, subthreadsByParent,
 } from "../project-navigation.js";
 import type { ThreadState } from "../project-thread-state.js";
@@ -31,6 +32,7 @@ import {
 } from "./ui/context-menu.js";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog.js";
 import { ChatEmoji } from "./ChatEmoji.js";
+import { ChatVisibilityAction } from "./ChatVisibilityAction.js";
 import { ChatPeek } from "./ChatPeek.js";
 import { ProjectThreadRing } from "./ProjectThreadRing.js";
 import { Input } from "./ui/input.js";
@@ -63,7 +65,10 @@ type EditDialog =
 
 const EMPTY_WORKING_SESSION_IDS: string[] = [];
 const EMPTY_WAITING_SESSION_IDS: string[] = [];
-const SNOOZED_EXPANDED_STORAGE_KEY = "promi-snoozed-expanded";
+const EXPANDED_SECTION_KEYS = new Map([
+  ["Snoozed", "promi-snoozed-expanded"],
+  [BACKGROUND_SECTION, "promi-background-threads-expanded"],
+]);
 const COLLAPSED_PROJECTS_STORAGE_KEY = "promi-collapsed-projects";
 const COLLAPSED_SECTIONS_STORAGE_KEY = "promi-collapsed-sidebar-sections";
 const COLLAPSED_PARENT_CHATS_STORAGE_KEY = "promi-collapsed-parent-chats";
@@ -90,10 +95,6 @@ const selectChatListState = (
   workingSessionIds: envelope.state.workingSessionIds,
 });
 
-const selectWaitingSessionIds = (
-  envelope: Extract<CoreStateEnvelope, { section: "activity" }>,
-): string[] => envelope.state.interactions.map((interaction) => interaction.sessionId);
-
 /** The most urgent state among a collapsed chat's hidden sub-threads; the open one stays listed. */
 export function hiddenSubthreadStatus(
   children: readonly ChatMetadata[],
@@ -102,6 +103,7 @@ export function hiddenSubthreadStatus(
   activeChatId: string | undefined,
 ): "working" | "attention" | undefined {
   const statuses = children.filter((child) => child.id !== activeChatId).map((child) => chatPresentationStatus({
+    background: isBackground(child),
     working: working.has(child.id),
     waitingForUser: waiting.has(child.id),
     needsAttention: child.needsAttention,
@@ -177,7 +179,7 @@ export const ChatList = memo(function ChatList({
   });
   const { data: waitingSessionIds = EMPTY_WAITING_SESSION_IDS } = useQuery({
     ...activityStateOptions(connection),
-    select: selectWaitingSessionIds,
+    select: selectWaitingChatIds,
   });
   const workingSessionIds = chatListState?.workingSessionIds ?? EMPTY_WORKING_SESSION_IDS;
   const [dialog, setDialog] = useState<EditDialog>();
@@ -204,8 +206,10 @@ export const ChatList = memo(function ChatList({
   const [collapsedProjects, setCollapsedProjects] = useState(() => readStoredIds(COLLAPSED_PROJECTS_STORAGE_KEY));
   const [collapsedSections, setCollapsedSections] = useState(() => {
     const stored = readStoredIds(COLLAPSED_SECTIONS_STORAGE_KEY);
-    if (localStorage.getItem(SNOOZED_EXPANDED_STORAGE_KEY) !== "true") stored.add("Snoozed");
-    else stored.delete("Snoozed");
+    for (const [label, key] of EXPANDED_SECTION_KEYS) {
+      if (localStorage.getItem(key) === "true") stored.delete(label);
+      else stored.add(label);
+    }
     return stored;
   });
   const [collapsedParents, setCollapsedParents] = useState(() => readStoredIds(COLLAPSED_PARENT_CHATS_STORAGE_KEY));
@@ -216,7 +220,8 @@ export const ChatList = memo(function ChatList({
     setCollapsedProjects((current) => toggleStoredId(COLLAPSED_PROJECTS_STORAGE_KEY, current, projectId));
   };
   const toggleSectionCollapsed = (label: string): void => {
-    if (label === "Snoozed") localStorage.setItem(SNOOZED_EXPANDED_STORAGE_KEY, String(collapsedSections.has(label)));
+    const expandedKey = EXPANDED_SECTION_KEYS.get(label);
+    if (expandedKey) localStorage.setItem(expandedKey, String(collapsedSections.has(label)));
     setCollapsedSections((current) => toggleStoredId(COLLAPSED_SECTIONS_STORAGE_KEY, current, label));
   };
   const [mobileActionsProject, setMobileActionsProject] = useState<Project>();
@@ -237,17 +242,16 @@ export const ChatList = memo(function ChatList({
   const threadCounts = useMemo(() => projectThreadCounts(allSidebarEntries), [allSidebarEntries]);
   const subthreads = useMemo(() => subthreadsByParent(allSidebarEntries), [allSidebarEntries]);
   const firstActiveProjectId = projects.find((project) => !project.archived && !isChatSnoozed(project, snoozeNow))?.id;
-  // Every non-archived thread gets a segment; threads the sidebar isn't listing (snooze)
-  // are grayed out rather than dropped, so the ring still reflects the project's full size.
-  // Snoozed projects still show real activity when their section is expanded.
+  // Quiet background work contributes no segments, even hidden ones. A request
+  // for input still lights the ring as well as its own row above the sections.
   const projectThreadStates = useMemo(() => {
     const listed = new Set(allSidebarEntries.flatMap((entry) => entry.kind === "chat" && entry.nested ? [entry.chat.id] : []));
     const byId = new Map(chats.map((chat) => [chat.id, chat]));
     const states = new Map<string, ThreadState[]>();
     for (const thread of projectThreads) {
       const chat = byId.get(thread.chatId);
-      if (!chat || chat.archived) continue;
-      const status = listed.has(chat.id) || view !== "default"
+      if (!chat || chat.archived || (isBackground(chat) && !waitingSessions.has(chat.id))) continue;
+      const status = listed.has(chat.id) || view !== "default" || waitingSessions.has(chat.id)
         ? chatPresentationStatus({
           working: workingSessions.has(chat.id),
           waitingForUser: waitingSessions.has(chat.id),
@@ -433,10 +437,14 @@ export const ChatList = memo(function ChatList({
           // Project-owned snooze applies to children, but a longer independent child snooze wins.
           const projectSnoozedTill = projectId === undefined
             ? 0 : projects.find((project) => project.id === projectId)?.snoozedTill ?? 0;
-          const snoozedTill = Math.max(chat.snoozedTill ?? 0, projectSnoozedTill);
+          const inherited = entry.kind === "chat" && !entry.nested ? entry.inheritedSnoozedTill : undefined;
+          const snoozedTill = Math.max(chat.snoozedTill ?? 0, projectSnoozedTill, inherited ?? 0);
+          const waitingForUser = waitingSessions.has(chat.id);
+          const attentionLabel = waitingForUser ? "Waiting for you" : "Needs attention";
           const status = chatPresentationStatus({
+            background: isBackground(chat),
             working: workingSessions.has(chat.id),
-            waitingForUser: waitingSessions.has(chat.id),
+            waitingForUser,
             needsAttention: chat.needsAttention,
           });
           return (
@@ -457,7 +465,7 @@ export const ChatList = memo(function ChatList({
                       data-kind={chat.kind}
                       data-selected={chat.id === activeChatId}
                       data-snoozed={snoozedTill > snoozeNow}
-                      data-status={waitingSessions.has(chat.id) ? "waiting" : status === "working" ? "running" : status ?? "idle"}
+                      data-status={waitingForUser ? "waiting" : status === "working" ? "running" : status ?? "idle"}
                       onClick={() => selectChat(chat.id)}
                       aria-current={chat.id === activeChatId ? "page" : undefined}
                     />
@@ -472,8 +480,8 @@ export const ChatList = memo(function ChatList({
                       <span
                         className="chat-status attention"
                         role="img"
-                        aria-label="Needs attention"
-                        title="Needs attention"
+                        aria-label={attentionLabel}
+                        title={attentionLabel}
                       >
                         <CircleAlert aria-hidden="true" />
                       </span>
@@ -488,7 +496,7 @@ export const ChatList = memo(function ChatList({
                     </> : <span className="chat-meta">{chatMeta(view === "default" ? chat.lastMessageAt : lastActivity(chat))}</span>}
                   </span>
                 </ContextMenuTrigger>
-                <ContextMenuContent className="w-44">
+                <ContextMenuContent className="w-52">
                   <ContextMenuItem
                     onClick={() => openDialog({ kind: "rename", chat })}
                   >
@@ -508,6 +516,7 @@ export const ChatList = memo(function ChatList({
                     <Pin />
                     {chat.pinned ? "Unpin" : "Pin"}
                   </ContextMenuItem>
+                  <ChatVisibilityAction chatId={chat.id} surface="context" />
                   <SnoozeMenu target={{ ...chat, kind: "chat" }} />
                   <ContextMenuItem onClick={() => onArchive(chat.id)}>
                     <Archive />
@@ -563,7 +572,10 @@ export const ChatList = memo(function ChatList({
             <ChatActionTile icon={Mail} label="Mark unread" disabled={chat.needsAttention || chat.lastCompletedAt === undefined}
               onClick={run(() => onMarkUnread(chat.id))} />
           </>}
-          rows={<ChatActionRow icon={Archive} label="Archive" onClick={run(() => onArchive(chat.id))} />}
+          rows={<>
+            <ChatVisibilityAction chatId={chat.id} surface="sheet" onClose={close} />
+            <ChatActionRow icon={Archive} label="Archive" onClick={run(() => onArchive(chat.id))} />
+          </>}
           danger={<ChatActionRow icon={Trash2} label="Delete chat" destructive onClick={run(() => openDialog({ kind: "delete", chat }))} />} />;
       })() : null}
 

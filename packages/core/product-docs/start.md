@@ -15,6 +15,8 @@ Settings and the live tools show which capabilities are available and which appr
 
 ## Where to go
 
+- [Inline displays](promi://ui.md) and [React apps](promi://apps.md) — choosing a surface, presets, components and permissions.
+
 - [Chats](promi://features/chats.md) — Main Chat, regular, temporary, and automation-run contexts; links to the chat list, sub-threads, voice mode, commands and check-ins.
 - [Getting to know the user](promi://onboarding.md) — the short first conversation in Main Chat and how it saves `user-info.md`.
 - [Projects](promi://features/projects.md) — a coordinator chat, named threads, and file-backed planning.

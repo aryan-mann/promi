@@ -9,7 +9,7 @@ export class NativeMcpSignIn {
 
   constructor(private readonly guard: NativeSourceGuard,
     private readonly authenticate: (hooks: AuthHooks) => Promise<void>,
-    private readonly reconnect: () => Promise<void>, private readonly changed: () => void) {}
+    private readonly reconnect: (signal: AbortSignal) => Promise<void>, private readonly changed: () => void) {}
 
   status(): "available" | "pending" | "failed" { return this.active ? "pending" : this.failed ? "failed" : "available"; }
 
@@ -81,7 +81,8 @@ export class NativeMcpSignIn {
       });
       signal.throwIfAborted();
       this.guard.assertCurrent();
-      await this.reconnect();
+      await this.reconnect(signal);
+      signal.throwIfAborted();
       reveal({ status: "finished" });
     }).catch(() => {
       this.failed = !signal.aborted;

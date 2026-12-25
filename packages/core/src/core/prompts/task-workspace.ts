@@ -54,16 +54,16 @@ Use the shared tasks directory, normally \`~/.agents/workspace/tasks\`.
 
 ## In a project
 
-If your system prompt has a **Project Thread** or **Project Coordinator** section, do not create a
-task under \`tasks/\`. The project already gives the work a durable home:
+Do not create a second task under \`tasks/\`. Keep durable project conventions in
+\`instructions.md\` under human direction, not in a running log.
 
-- **Project thread:** your thread folder (your working directory) is your task. Keep your own
-  \`plan.md\` there, using \`tasks/template.md\` as the format, and put the thread's deliverables in
-  that folder too. Treat the project's \`plan.md\` and sibling thread folders as read-only.
-- **Project coordinator:** the project's \`plan.md\` is the task plan; keep it current instead.
+- Coordinators can use \`plan.md\` for work spanning threads, handoffs or interruptions.
+  Keep the current goal, owners, blockers, next actions and essential links. Replace obsolete
+  status when these change; preserve useful decisions. Don't log each turn, test or notification.
+- Workers put deliverables in their thread folder. A local plan is optional, only for continuity.
+  Leave the project plan and sibling folders alone.
 
-The rest of this skill (keeping the plan current, resuming from it, and recording outcomes) applies
-the same way to those files.
+Skip the rest of this skill for project work. Never record secrets or hidden reasoning.
 
 ## When to create a task
 

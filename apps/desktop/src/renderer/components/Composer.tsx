@@ -327,7 +327,8 @@ export const Composer = memo(function Composer({
 
   const showStop = streaming && text.trim().length === 0 && !hasAttachments;
   const submittedCommandName = /^\/([^\s]+)/u.exec(text.trim())?.[1];
-  const submittedCommand = submittedCommandName !== undefined && allCommands.some((command) => command.source === "command" && command.name === submittedCommandName);
+  const submittedCommand = submittedCommandName !== undefined && allCommands.some(command =>
+    command.name === submittedCommandName && (command.source === "command" || command.source === "prompt" || command.source === "skill"));
   const submitActions = composerSubmitActions({ streaming, command: submittedCommand, canSteer: onSteer !== undefined && !mobile, hasQueue: hasQueuedMessage });
   const sendDisabled = disabled || (text.trim().length === 0 && !hasAttachments);
   const attachmentPicker = (

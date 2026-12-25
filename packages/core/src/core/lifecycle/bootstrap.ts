@@ -13,7 +13,7 @@ import { context, resolveUntilOwner, type AgentChange, type Extension, type Task
 import { builtinProviders, type Provider } from "@promi/runtime/models";
 import { AppStateService } from "../state/app-state.js";
 import { BashSupervisor } from "../bash/supervisor.js";
-import { toolGroup } from "../system/product-tools/tool-groups.js";
+import { STANDARD_ROOT_MODEL_TOOLS, toolGroup } from "../system/product-tools/tool-groups.js";
 import { createChatServer } from "../transport/chat-server.js";
 import { DurableConsentBridge } from "../security/durable-consent.js";
 import { durableFilesystem } from "../filesystem/durable-filesystem.js";
@@ -34,6 +34,7 @@ import { NativePluginManager } from "../system/plugins/manager.js";
 import { NativeProductBindings } from "../system/product-tools/bindings.js";
 import { NATIVE_PRODUCT_TOOL_NAMES } from "../system/product-tools/tools.js";
 import { ensureStartOfChatSkill } from "../prompts/start-of-chat.js";
+import { ensureDevelopmentProjectSkill } from "../prompts/development-project.js";
 import { ensureCliPartnersSkill } from "../prompts/cli-partners.js";
 import { ensureBackgroundProcessesSkill } from "../prompts/background-processes.js";
 import { ensureTaskWorkspace } from "../prompts/task-workspace.js";
@@ -63,6 +64,7 @@ import { PromiWebSocketListener } from "../transport/websocket-listener.js";
 import { nativeApplicationCatalogue, NATIVE_HOST_INGRESS_ACCEPTED } from "../system/plugins/catalogue.js";
 import { composeNativePlugins, nativePluginPublicationBarrier, refreshNativePluginResources, NORMAL_NATIVE_CAPABILITIES } from "../system/plugins/composition.js";
 import { createNativePluginCallers } from "../system/plugins/callers.js";
+import { computerService } from "../system/plugins/computer-service.js";
 import { nativePluginServices } from "../system/plugins/services.js";
 import { createNativePluginResources } from "../system/plugins/resources.js";
 import { createNativeApplicationCommands } from "../system/plugins/application-commands.js";
@@ -82,7 +84,7 @@ import { createRebuildReports } from "./rebuild-reports.js";
 import { createNativePlatformLifecycle, supervisorClient } from "./platform-lifecycle.js";
 import { approveUntilCheck } from "../scheduling/until-approval.js";
 import { createNativeSecurityJudge } from "../security/judge-binding.js";
-import { describeMessageUiComponents, effectiveJudgeSettings } from "@promi/protocol";
+import { effectiveJudgeSettings } from "@promi/protocol";
 import { createNativePlatformUntil } from "../scheduling/until-platform.js";
 import { createNativeUntilReadSources } from "../scheduling/until-read-sources.js";
 import { createUpdateDrain } from "./update-drain.js";
@@ -102,8 +104,8 @@ import { todoBoardMetadataService } from "../../features/todo-board/host.js";
 
 const bg = context.BACKGROUND_CONTEXT;
 // Root chats can search with bash. Directory listing is available through codemode and until checks.
-const ALWAYS_VISIBLE_MODEL_TOOLS: ReadonlySet<string> = new Set(["bash", "read", "write", "edit", "codemode", "search_tools", "read_tools", "call_tools", "wait", "schedule", SUBAGENTS_TOOL]);
-const baseProducts = ["ask_questions", "threads", "this_thread", "present", "settings", "classify"];
+const ALWAYS_VISIBLE_MODEL_TOOLS: ReadonlySet<string> = new Set([...STANDARD_ROOT_MODEL_TOOLS, "promi_ui"]);
+const baseProducts = ["ask_questions", "promi_ui", "threads", "this_thread", "present", "settings", "classify"];
 const disabled = () => { throw new Error("Unavailable in restricted native fixture; no action was performed"); };
 /** How long startup keeps waiting for work left from the previous run to drain before plugins load. */
 const STARTUP_PLUGIN_PATIENCE_MS = 15 * 60_000;
@@ -168,7 +170,8 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     const supervisor = new BashSupervisor(); cleanup.push(() => supervisor.close());
     let appState: AppStateService | undefined;
     let voice: ReturnType<typeof createNativeVoice> | undefined;
-    const vault = new NativeVault({ path: paths.vaultFile, onChange: () => { appState?.invalidateSettings(); void voice?.migrateKey(); } }); cleanup.push(() => vault.close());
+    const vault = new NativeVault({ path: paths.vaultFile, onUnlock: () => connections?.vaultUnlocked(),
+      onChange: () => { appState?.invalidateSettings(); void voice?.migrateKey(); } }); cleanup.push(() => vault.close());
     const slots = new PrivateCredentialSlots(config); slots.attach(vault);
     let modelHost: NativeModels | undefined;
     const resolver = createPrivateCredentialResolver();
@@ -209,6 +212,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     const callers = createNativePluginCallers({ runtime: () => runtime, roots: () => roots, privateAuthority, hostOperations, plugins: () => plugins });
     // Promi-owned skills and the shared task template are refreshed from the bundled copies on every start.
     ensureStartOfChatSkill(paths); ensureBackgroundProcessesSkill(paths); ensureCliPartnersSkill(paths); ensureTaskWorkspace(paths);
+    const developmentSkill = ensureDevelopmentProjectSkill(paths);
     // Skills and MCP servers plugins bring at runtime: copied under the profile, removed when they unload.
     const pluginResources = restricted ? undefined : bindNativePluginRuntimeResources({ paths, plugins: () => plugins,
       onSkillsChanged: () => { void skills.refresh().catch(() => {}); },
@@ -218,7 +222,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       onDiagnostic: message => appState?.addDiagnostic({ level: "warning", source: "plugin", message }) });
     if (pluginResources) cleanup.push(() => pluginResources.close());
     const skills = new NativeSkillCatalog(paths.skillsDir, { sharedSkillsDir: paths.sharedSkillsDir, sharedSkillsBoundary: paths.sharedAgentsDir,
-      ownedSkills: [paths.startOfChatSkillFile, paths.backgroundProcessesSkillFile, paths.cliPartnersSkillFile, paths.taskWorkspaceSkillFile]
+      ownedSkills: [paths.startOfChatSkillFile, paths.backgroundProcessesSkillFile, paths.cliPartnersSkillFile, paths.taskWorkspaceSkillFile, ...(developmentSkill ? [developmentSkill] : [])]
         .map(filePath => ({ filePath, core: true })),
       agentPluginSkillPaths: () => plugins?.agentPluginSkillPaths() ?? [] }); cleanup.push(() => skills.close());
     const templates = new NativePromptTemplateCatalog({ profileRoots: [{ path: paths.promptsDir }],
@@ -260,7 +264,6 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
         coordinatorChatId: membership.project.coordinatorChatId, role: membership.role,
         ...(membership.thread ? { threadName: membership.thread.name, threadDirectory: row.cwd ?? paths.workspaceDir } : {}) } : undefined;
       const parent = row.parentChatId && row.parentRelation ? { chatId: row.id, parentChatId: row.parentChatId, relation: row.parentRelation } : undefined;
-      const messageComponents = plugins?.messageUiRegistry().components;
       // Prompt bytes must not depend on the order a policy happened to list its roots.
       const roots = [...new Set(policy.readRoots())].sort((a, b) => a < b ? -1 : a > b ? 1 : 0)
         .map(path => ({ path, access: writes.has(path) ? "read-write" as const : "read" as const }));
@@ -268,7 +271,6 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
         ...(project ? { project } : {}), ...(parent ? { parent } : {}) },
         environment: electronCallback ? "electron" : "web", skills: skills.promptSkills(), resources: [], userInformation: service.getUserInfo().content,
         reviewDatabaseFile: paths.reviewsDatabaseFile,
-        ...(messageComponents ? { messageUiGuide: describeMessageUiComponents(messageComponents) } : {}),
         sandbox: config.snapshot().value.sandbox.enabled ? "protected" : "unprotected",
         roots, authenticationEntry: "Settings → Models" };
     } }, { unavailableTool: name => name === "desktop" && !electronCallback
@@ -288,7 +290,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       attendance: async (input, ctx) => {
         try {
           const proof = await roots.proveRoot(input.taskId, input.conversationId, input.models, ctx);
-          if (!restricted) await callers.observeRootPolicy(input.conversationId, ctx, input.taskId, input.models);
+          if (!restricted) await callers.observeRootPolicy(input.conversationId, ctx, input.taskId, input.models, input.call);
           interactionProofs.set(input.taskId, proof);
           privateAuthority.assertTask(input.taskId, input.models).addEventListener("abort", () => interactionProofs.delete(input.taskId), { once: true });
           return proof.principal.interactive ? "interactive" : "unattended";
@@ -452,6 +454,8 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     }
     let credentialFetch: ReturnType<typeof createPluginCredentialFetch> | undefined;
     const services: Record<string, NativePluginService> = { ...nativePluginServices({ plugins: () => plugins, callers, interactions, captureActionChat, reportAction }), ...modelAuthority?.services,
+      "promi.computers.v1": computerService({ callers, runtime, cache: paths.cacheDir, broker: () => service.agentComputerBroker(),
+        present: (id, p) => appState?.presentItem(id, { kind: "computer", config: { plugin: p.plugin, provider: p.id } }) }),
       "todo-board.metadata": todoBoardMetadataService({ paths, source: () => plugins.source("todo-board"), resolveCaller: callers.resolve }) };
     plugins = restricted ? new NativePluginManager(paths, config, { mode: "disabled", ...runtime.pluginBindings(), withIdleRebind: async () => disabled(), privateAuthority })
       : composeNativePlugins({ paths, config, runtime, manager: { withIdleRebind, privateAuthority, services,
@@ -535,7 +539,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     const products = new NativeProductBindings({ service, store, interactions, config, modelSettings, automations, appState, home: paths.home, ownership: roots,
       privateAuthority, enabled, supportedTools: [...supported], classifierAllowed: (_principal, provider) => modelSettings.isProviderAllowedForNonChat(provider), subagents: () => children,
       abortBash: () => supervisor.abortAll() });
-    const productExtension = products.extension(); runtime.install({ ...productExtension, tools: productExtension.tools?.map(tool => ({ ...tool, deferred: true })) });
+    const productExtension = products.extension(); runtime.install({ ...productExtension, tools: productExtension.tools?.map(tool => ALWAYS_VISIBLE_MODEL_TOOLS.has(tool.name) ? tool : { ...tool, deferred: true }) });
     if (!restricted) {
       // No synthetic IDs/Models or child-to-parent alias. Bind the actual ToolTask's
       // retained root principal, SQL role tombstones and exact installed host registration.
@@ -647,7 +651,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     } }); cleanup.push(() => consent.close());
     if (!restricted) {
       if (!children || !appState) throw new Error("Native normal owners are not bound");
-      connections = createNativeApplicationConnections({ activity: appState, paths, runtime, privateAuthority, roots, children, slots, interactions,
+      connections = createNativeApplicationConnections({ vault, activity: appState, paths, runtime, privateAuthority, roots, children, slots, interactions,
         hostOperations, service, store, trustedDirectories, withIdleRebind, ready: () => httpReady, changed: () => appState?.invalidateSettings(), pluginResources });
     }
     const token = randomBytes(32).toString("base64url"), server = createChatServer(service, { serverId: randomUUID(),

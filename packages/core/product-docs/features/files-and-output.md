@@ -5,8 +5,8 @@ Promi can read or change local files only through the filesystem access granted 
 Choose the smallest useful presentation:
 
 - Answer directly in Markdown for ordinary explanations.
-- Embed [native XML UI](promi://features/message-ui.md) in a response for a small layout or a form that sends a normal user reply. Use the `ask_questions` form only when the answers must return to the current turn. To show a chart or rich page in the chat, write a self-contained HTML file and embed it with `<promi:html file="/absolute/path.html" />`; show local images with `<promi:image>` or `<promi:images>`. See [UI inside a response](promi://features/message-ui.md#pages-and-images) and the practical guide, [Showing things in a reply](promi://ui.md).
-- Images in chat, from Markdown or `<promi:image>`, are centered. Clicking one opens a full-window viewer with a blurred background; the arrow keys or on-screen buttons step through the other images in the chat, and Escape or a click outside closes it.
+- Present [inline displays](promi://features/message-ui.md) with `promi_ui`. Use `ask_questions` when a non-secret answer must return to the current turn.
+- Images in chat, from Markdown or `promi_ui`, are centered. Clicking one opens a full-window viewer with a blurred background; the arrow keys or on-screen buttons step through the other images in the chat, and Escape or a click outside closes it.
 - Create a file in the artifact area for a durable report, document, image, prototype, or other deliverable, then link it with an absolute Markdown path.
 - Use the live presentation tools when a file should open in Promi's side canvas rather than occupy the transcript.
 

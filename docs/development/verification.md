@@ -10,21 +10,40 @@ Isolated test builds and launches in a temporary home and disposable profile are
 
 ## Edit loop versus final gate
 
-Use **one check per iteration**. From the repository root:
+From the Git root, choose **one check per iteration**:
 
 ```sh
-pnpm test packages/runtime/src/models.ts packages/core/test/native-models.test.ts
-pnpm test --plan                  # preview all local changes without running
-pnpm test                         # staged + unstaged + untracked, relative to HEAD
+pnpm verify --plan                  # preview selection; add --full to preview the gate
+pnpm verify packages/runtime/src/models.ts packages/core/test/native-models.test.ts
+pnpm verify                         # staged + unstaged + untracked, relative to HEAD
+pnpm verify --status                # latest edit and full results, current source vs HEAD
+pnpm verify --full                  # entire checkout; no path filters
 ```
 
-In a shared tree pass the complete paths for **this edit** (not just a test) to avoid picking up other work. For deleted or renamed paths use automatic discovery. The runner (`scripts/test-cycle.mjs`) combines affected behavior groups and directly changed tests. Shared, unrecognized, clean or exported trees fall back to broad development coverage. This is a heuristic, not proof of exhaustive impact: inspect `--plan` and add relevant test files explicitly when a change crosses boundaries. Plain public guide edits only check relative link targets; packaged guides still build. For code it runs workspace typecheck alongside the core build, then selected units alongside relevant scratch-core workflows. No desktop build or live launch. On macOS the runner uses `/private/tmp`.
+`verify [paths]` runs strict source notices, public doc links and Pi version checks before
+delegating to `pnpm test [paths]` in the installed checkout. Use `pnpm test` directly for the
+development check alone. Pass all files for **this edit** in a shared tree; use automatic
+discovery for renames/deletions. Selection is heuristic: `scripts/test-cycle.mjs` combines
+behavior groups and directly changed tests; unknown, shared or clean inputs broaden coverage.
+Inspect the plan and add relevant tests across boundaries. Plain public guides need link checks;
+packaged guides still build. Code runs typecheck alongside the core build, then selected units
+alongside scratch workflows. Three-minute timeout means **incomplete**. Investigate or focus
+the next check, don't automatically escalate to a long suite.
 
-The three-minute allowance is for an installed checkout. Timeout means **incomplete**, never green: investigate the bottleneck or focus the next check. Do not automatically rerun a 20-minute suite. Stress-tagged tests, the wall-clock scheduled wake and real supervisor rebuild/recovery stay in the full gate. For work on those guarantees, verify the relevant long cases separately in the background before claiming acceptance. `pnpm test:unit` and `pnpm test:e2e:core` still run their complete stages. Standalone `.e2e.mjs` scripts require an explicit Vitest wrapper or separate invocation; not all are part of the gate.
+**Before pushing to main or releasing**, require passing `pnpm typecheck` and `pnpm test:full`
+on the exact clean candidate. Run [full verification](verification-cli.md) in the background.
+Check that the reusable full result matches the intended commit, not merely an earlier edit.
+Failure or incomplete coverage blocks the push. If checks are prohibited, report **not run**.
 
-**Before pushing to main or releasing**, run `pnpm typecheck` and `pnpm test:full` on the exact clean candidate. CI runs the same comprehensive gate. Do not substitute an edit check, assume an earlier snapshot covers new edits, or repeat a passing gate for an identical candidate and environment. On macOS use `TMPDIR=/private/tmp` for canonical short paths. Respect narrower task permissions: when checks are prohibited, report them **not run**, never passed.
+`test:full` builds once then runs all units and core workflows in one Vitest pool, including
+stress, real scheduled wake and supervisor recovery. Check long cases separately when changing
+those guarantees. `pnpm test:unit` and `pnpm test:e2e:core` remain separate complete stages.
+Standalone `.e2e.mjs` scripts need a Vitest wrapper or separate invocation.
 
-Use Node >=22.19.0 and the exact root `packageManager` pin (currently pnpm 12.17.0). Record actual versions. Do not repair a live checkout's dependencies without approval. Production supervisors still depend on checkout bootstrap packages; use an approved isolated installation with independent files for verification. Preserve `verifyDepsBeforeRun: false` so running scripts does not silently install into the checkout. An install/peer-layout failure needs dependency repair, not weakened or skipped tests.
+Use Node >=22.19.0 and the exact root `packageManager` pin. Record actual versions. On macOS
+use `TMPDIR=/private/tmp`. Keep `verifyDepsBeforeRun: false`; never repair a live supervisor's
+bootstrap dependencies to verify changes. Fix install/peer-layout failures in isolation,
+not by weakening or skipping tests.
 
 The production-supervisor E2E makes real isolated application copies. Use focused tests when they answer the question; run the full lifecycle scenario only with room for multiple private installs. Its teardown closes the scratch supervisors before deleting their files, even if another cleanup step fails. A killed test worker can still leave `promi-supervisor-e2e-*` under the temporary root. Remove only confirmed inactive test directories, never live supervisor slots or profiles, and do not use a broad wildcard cleanup.
 

@@ -7,8 +7,10 @@ import { AgentDoc, configure, defineDoc, type Conversation, type ConversationId,
 import { assertLegacySealed } from "@promi/runtime/history";
 import { AppError } from "../../transport/errors.js";
 import { assertNativePublicationQuiescence, type NativePublicationQuiescence } from "../../system/product-tools/publication-quiescence-proof.js";
+import { includeDirectUi } from "../../system/product-tools/tool-groups.js";
 import { bg, ProductChat, hash, ready, rowIdentity } from "../../system/product-tools/state.js";
 import { readableHistoricalGap } from "../historical-gap.js";
+import { isContextEntry } from "../projection.js";
 import { HistoryImports } from "../history-intent.js";
 import { SessionStore, type StoredSession } from "../session-store.js";
 import type { NativePromiServiceOptions } from "./options.js";
@@ -80,7 +82,15 @@ export class ChatConversations {
   }
   /** Call before native.resume(). Imported rows never get an implicit fresh-chat grant. */
   async initialize() {
-    for (const row of this.options.store.list()) {
+    const { store } = this.options;
+    const backfill = store.needsVisibilityBackfill();
+    const workers = new Set<string>();
+    if (backfill) {
+      const active = new Set(store.projects().filter(p => !p.archived && !p.snoozedTill).map(p => p.id));
+      for (const thread of store.threads()) if (active.has(thread.projectId)) workers.add(thread.chatId);
+    }
+    const delegated: string[] = [];
+    for (const row of store.list()) {
       if (row.sessionFile) {
         const imported = (await this.options.native.engine.snapshot(HistoryImports, bg))?.items.find(i => i.publicId === row.id);
         if (imported?.phase === "reconciled") await this.reconcileRow(row.id);
@@ -108,7 +118,19 @@ export class ChatConversations {
         continue;
       }
       await this.reconcileRow(row.id);
+      // Old project workers had no parent ID. A project fork, however, inherits the
+      // source history, so never infer its authorship from a copied first entry.
+      if (backfill && !row.visibility && !row.archived && !row.pinned && !row.temporary && !row.userManagedTitle &&
+          !row.snoozedTill && row.kind === "chat" && !this.options.automations.isRunChat(row.id) &&
+          (row.parentRelation === "subthread" || (!row.parentChatId && workers.has(row.id)))) {
+        try {
+          if (await hasDelegatedHandoff(conversation, row)) delegated.push(row.id);
+        } catch {
+          this.host.diagnostic("storage", "Could not verify an older thread’s origin; it remains in the foreground.");
+        }
+      }
     }
+    if (backfill) store.finishVisibilityBackfill(delegated);
     await this.host.reconcileEvents();
     await this.host.recoverChatChanges();
   }
@@ -122,10 +144,12 @@ export class ChatConversations {
       if (state.phase === "deleted" || state.publicId !== id || state.rowIdentity !== identity || state.phase === "unbound") throw new Error("Native and product metadata identities disagree; no execution is authorized");
       if (state.legacy) await assertLegacySealed(tx, conversation.id);
       if (state.phase === "preparing" && this.options.pluginAgentChange) {
-        const selected = (await tx.doc(AgentDoc, conversation.id)).model;
+        const agent = await tx.doc(AgentDoc, conversation.id);
+        const change = this.options.pluginAgentChange(agent.model);
         // Keep the parent preparing -> ready SAME-transaction host publication.
         // Creation already set its modelTools; forks retain their as-of learned filter.
-        await configure(tx, conversation.id, { ...this.options.pluginAgentChange(selected), modelTools: undefined });
+        includeDirectUi(agent, change);
+        await configure(tx, conversation.id, { ...change, modelTools: undefined });
       }
       state.phase = "ready";
       if (migration) migration.phase = "reconciled";
@@ -145,6 +169,7 @@ export class ChatConversations {
     const state = await tx.doc(AgentDoc, nativeId);
     const change = selection(state.model);
     if (!agentChangeNeedsWrite(state, change)) return;
+    includeDirectUi(state, change);
     await configure(tx, nativeId, { ...change, modelTools: undefined });
   }
   /** Called ONLY by the all-drained publication owner. Never widens a child.
@@ -174,9 +199,11 @@ export class ChatConversations {
       check();
       for (const { nativeId, row } of dirty) {
         check(); await ready(tx, nativeId, row.id, rowIdentity(row)); check();
-        const selected = (await tx.doc(AgentDoc, nativeId)).model;
+        const agent = await tx.doc(AgentDoc, nativeId);
+        const change = selection(agent.model);
+        includeDirectUi(agent, change);
         // Preserve learned/deferred/model-tool preferences during resource publication.
-        await configure(tx, nativeId, { ...selection(selected), modelTools: undefined }); check();
+        await configure(tx, nativeId, { ...change, modelTools: undefined }); check();
       }
       tx.addBeforeCommit(check);
     }, bg, { beforeCommit: check })); check();
@@ -336,4 +363,16 @@ export class ChatConversations {
       }
     }
   }
+}
+
+/** No history scan or title heuristics. An unknown origin stays foreground. */
+async function hasDelegatedHandoff(conversation: Conversation, row: StoredSession): Promise<boolean> {
+  const page = await conversation.entries({ order: "ascending" }, 4, undefined, bg);
+  const first = page.items.find(entry => !isContextEntry(entry));
+  if (first?.kind !== "promi.handoff") return false;
+  const data = first.data;
+  if (!data || typeof data !== "object" || Array.isArray(data) || data.author !== "assistant") return false;
+  const source = data.source;
+  return !!source && typeof source === "object" && !Array.isArray(source) && typeof source.chatId === "string" &&
+    !!source.chatId && source.chatId !== row.id && (!row.parentChatId || row.parentChatId === source.chatId);
 }

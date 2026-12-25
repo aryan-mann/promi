@@ -42,7 +42,7 @@ export interface ProductChange {
   commit(call: ProductCall): Promise<ProductJson>;
 }
 export interface CreationInput {
-  title: string; initial_user_message: string; autostart: boolean;
+  title: string; initial_user_message: string; autostart: boolean; visibility?: import("@promi/protocol").ChatVisibility;
   projectId?: string; parentChatId?: string; model?: string;
   thinkingLevel?: "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 }
@@ -50,9 +50,7 @@ export interface CreationInput {
 export interface ProductPlan {
   execute(call: ProductCall, declined: ProductJson): Promise<ProductJson>;
 }
-export type NotifyInput = {
-  title: string; content: string; urgent?: boolean;
-} & ({ kind: "chat"; chatId: string } | { kind: "project" | "parent"; event: "progress" | "completion" | "blocker" | "info" });
+export type NotifyInput = import("./contract.js").NotificationRequest;
 export interface NotificationDelivery {
   chatId: string; status: "inserted" | "queued" | "deduplicated"; notificationId?: string;
 }
@@ -66,6 +64,7 @@ export type ConfigRead = {} | { action: "search"; query?: string } | { action: "
 export interface ConfigMutation { config: string; operation: string; expectedRevision?: number; input: unknown }
 export interface ProductDomains {
   ui: {
+    inspect(call: ProductCall, input: import("@promi/protocol").PromiUiInput): Promise<ProductObject>;
     questions(call: ProductCall, questions: Question[], title?: string): Promise<{ status: "cancelled" } | { status: "answered"; value: unknown }>;
   };
   vault: {

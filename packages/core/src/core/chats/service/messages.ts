@@ -9,6 +9,7 @@ import { interruptNativeWaits } from "../../scheduling/wait-tools.js";
 import { bg, admitProduct, rowIdentity } from "../../system/product-tools/state.js";
 import { prepareMessageUiAnswer } from "../../system/product-tools/message-ui.js";
 import { productQueue } from "../queue.js";
+import { templateMessageText } from "../template-message.js";
 import { content } from "./chat-values.js";
 import type { NativePromiServiceOptions } from "./options.js";
 import type { StoredSession } from "../session-store.js";
@@ -54,7 +55,7 @@ export class ChatMessages {
       const row = this.host.require(id), c = await this.options.native.conversation(id);
       const expansion = this.options.pluginResources?.expand(id, input.text);
       const expanded = expansion && expansion.kind !== "unhandled" ? expansion : undefined;
-      if (expanded) input = { ...input, text: expanded.text };
+      if (expanded) input = { ...input, text: expanded.kind === "prompt" ? templateMessageText(expanded) : expanded.text };
       const steer = expanded?.kind === "prompt" && expanded.interrupt && conversationExecution(await this.options.native.engine.snapshot(LiveDoc, c.id, bg)).running;
       const { admitted } = await this.admitHuman(row, c, { type: "input", content: content(input), ...this.messageClock(input), requestId, whenBusy: steer ? "steer" : "followUp" });
       if (!admitted) return;

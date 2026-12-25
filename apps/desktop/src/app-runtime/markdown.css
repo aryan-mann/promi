@@ -1,0 +1,61 @@
+@import "katex/dist/katex.min.css" layer(components);
+
+@layer components {
+  [data-ui="markdown"] {
+    min-width: 0;
+    line-height: 1.65;
+    overflow-wrap: anywhere;
+  }
+  [data-ui="markdown"] :is(h1, h2, h3, h4, h5, h6) {
+    margin: 1.25em 0 .5em;
+    line-height: 1.25;
+    font-weight: 650;
+    letter-spacing: -.012em;
+    text-wrap: balance;
+  }
+  [data-ui="markdown"] h1 { font-size: 1.4em; }
+  [data-ui="markdown"] h2 { font-size: 1.22em; }
+  [data-ui="markdown"] :is(h3, h4) { font-size: 1.06em; }
+  [data-ui="markdown"] strong { font-weight: 650; }
+  [data-ui="markdown"] p { margin-bottom: .75em; }
+  [data-ui="markdown"] :is(ul, ol) { margin: .65em 0 .8em; padding-inline-start: 1.5em; }
+  [data-ui="markdown"] ul { list-style: disc; }
+  [data-ui="markdown"] ul ul { list-style: circle; }
+  [data-ui="markdown"] ol { list-style: decimal; }
+  [data-ui="markdown"] li { margin: .22em 0; padding-inline-start: .12em; }
+  [data-ui="markdown"] li::marker { color: var(--text-dim); }
+  [data-ui="markdown"] li > p { margin: .25em 0; }
+  [data-ui="markdown"] .task-list-item { list-style: none; }
+  [data-ui="markdown"] input[type="checkbox"] { margin-inline: -1.5em .25em; opacity: 1; cursor: default; }
+  [data-ui="markdown"] hr { margin: 1.25em 0; border-color: var(--border); }
+  [data-ui="markdown"] blockquote {
+    margin: .9em 0;
+    padding-inline-start: 1em;
+    border-inline-start: 3px solid var(--border);
+    color: var(--text-dim);
+  }
+  [data-ui="markdown"] :not(pre) > code {
+    background: var(--muted);
+    border-radius: .35em;
+    padding: .1em .32em;
+    font-size: .9em;
+  }
+  [data-ui="markdown"] :is(pre, .md-table, div.md-math) {
+    margin: .85em 0;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  [data-ui="markdown"] :is(pre, .md-table) { border: 1px solid var(--border); border-radius: 10px; }
+  [data-ui="markdown"] pre { padding: .85em 1em; font-size: .9em; line-height: 1.5; background: var(--muted); tab-size: 2; }
+  [data-ui="markdown"] table { width: 100%; font-variant-numeric: tabular-nums; }
+  [data-ui="markdown"] :is(th, td) { padding: .45em .8em; text-align: start; overflow-wrap: normal; }
+  [data-ui="markdown"] th { font-weight: 600; background: var(--muted); }
+  [data-ui="markdown"] td { border-top: 1px solid var(--border); }
+  [data-ui="markdown"] .md-alt { color: var(--text-dim); font-style: italic; }
+  [data-ui="markdown"] .md-math { overflow-wrap: normal; }
+  [data-ui="markdown"] span.md-math .katex { font-size: 1.05em; }
+  [data-ui="markdown"] div.md-math .katex-display { margin: .2em 0; }
+  [data-ui="markdown"] > :first-child { margin-top: 0; }
+  [data-ui="markdown"] > :last-child { margin-bottom: 0; }
+}

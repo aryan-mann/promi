@@ -5,6 +5,7 @@ import { useCallback, useMemo, type Dispatch, type SetStateAction } from "react"
 
 import { errorMessage } from "../api.js";
 import { invalidateCoreState } from "../app-state-query.js";
+import { fallbackChats } from "../chat-organization.js";
 import { nestedDescendantIds } from "../project-navigation.js";
 import type { NavigateToChat } from "./helpers.js";
 import type { ChatRuntime } from "./use-chat-runtime.js";
@@ -74,7 +75,7 @@ export function useChatOrganization({
     ) ?? [],
     [allChats],
   );
-  const listedSessions = useMemo(() => chatRecords.filter((chat) => !chat.archived), [chatRecords]);
+  const listedSessions = useMemo(() => fallbackChats(chatRecords), [chatRecords]);
   const updateChatMetadata = useCallback(
     async (sessionId: string, update: ChatUpdate) => {
       try {

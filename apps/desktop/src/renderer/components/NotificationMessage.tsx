@@ -18,6 +18,7 @@ export function NotificationMessage({ notification, currentChatId }: { notificat
   const urgent = notification.urgent === true;
   const signal = urgent ? { label: "Urgent", Icon: BellRing, tone: "attention" }
     : event === "blocker" ? { label: "Blocked", Icon: CircleAlert, tone: "attention" }
+    : event === "ready" ? { label: "Ready for review", Icon: CornerDownRight, tone: "quiet" }
     : event === "completion" ? { label: "Completed", Icon: CircleCheck, tone: "success" }
     : scheduled ? { label: "Scheduled return", Icon: Clock3, tone: "quiet" }
     : automationStart ? { label: "Automation started", Icon: Play, tone: "quiet" }

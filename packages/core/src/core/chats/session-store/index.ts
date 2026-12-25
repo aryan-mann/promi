@@ -96,6 +96,23 @@ export class SessionStore {
     }));
   }
 
+  needsVisibilityBackfill(): boolean {
+    return !this.state.database.prepare("SELECT 1 FROM app_metadata WHERE key = 'thread_visibility_v1'").get();
+  }
+
+  /** Commit the one-time defaults together. A choice made during inspection always wins. */
+  finishVisibilityBackfill(ids: readonly string[]): void {
+    this.state.write(database => {
+      if (!this.needsVisibilityBackfill()) return;
+      const insert = database.prepare(`INSERT INTO chat_visibility (chat_id, visibility, set_by)
+        SELECT id, 'background', 'model' FROM chats WHERE id = ? AND kind = 'chat' AND temporary = 0
+          AND archived = 0 AND pinned = 0 AND user_managed_title = 0 AND snoozed_till IS NULL
+        ON CONFLICT(chat_id) DO NOTHING`);
+      for (const id of ids) insert.run(id);
+      database.exec("INSERT INTO app_metadata (key, value) VALUES ('thread_visibility_v1', 'done')");
+    }, ids.length ? "all" : "none");
+  }
+
   productMetadata(): ChatMetadata[] {
     return this.list()
       .filter((session) => !session.temporary)

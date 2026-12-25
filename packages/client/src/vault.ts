@@ -2,7 +2,7 @@ import {
   PROMI_APP_CONTRACT_VERSION,
   vaultStatusSchema, vaultKeyListSchema, vaultEntryMetadataSchema,
   vaultHardwarePreparationSchema, vaultHardwareCapsuleSchema,
-  type CoreConnection, type VaultStatus, type VaultKeyList, type VaultEntryMetadata,
+  type VaultAutoLock, type CoreConnection, type VaultStatus, type VaultKeyList, type VaultEntryMetadata,
 } from "@promi/protocol";
 import { coreFetch } from "./index.js";
 
@@ -47,6 +47,11 @@ export async function unlockVault(connection: CoreConnection, password: string, 
 }
 export async function unlockVaultWithIdentity(connection: CoreConnection, identity: string, epoch: number): Promise<VaultStatus> {
   return vaultStatusSchema.parse(await privateVaultRequest(connection, "/unlock", "POST", { method: "identity", identity, epoch }));
+}
+export async function setVaultAutoLock(connection: CoreConnection, autoLock: VaultAutoLock, status: VaultStatus): Promise<VaultStatus> {
+  return vaultStatusSchema.parse(await privateVaultRequest(connection, "/auto-lock", "POST", {
+    autoLock, expectedRevision: status.revision, epoch: status.epoch,
+  }));
 }
 export async function lockVault(connection: CoreConnection): Promise<VaultStatus> {
   return vaultStatusSchema.parse(await privateVaultRequest(connection, "/lock", "POST", {}));

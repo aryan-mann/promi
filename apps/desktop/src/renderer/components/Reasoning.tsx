@@ -3,7 +3,7 @@ import { memo } from "react";
 
 import { Button } from "./ui/button.js";
 import { useWorkDisclosure } from "./WorkExpansion.js";
-import { ChatMarkdown } from "./ChatMarkdown.js";
+import { ChatMarkdownSource } from "./ChatMarkdownSource.js";
 
 export const Reasoning = memo(function Reasoning({ text }: { text: string }) {
   const [open, setOpen] = useWorkDisclosure(false);
@@ -12,7 +12,7 @@ export const Reasoning = memo(function Reasoning({ text }: { text: string }) {
   if (Array.from(content).length < 200) {
     return (
       <div className="reasoning reasoning-inline markdown" data-semantic-id="short-reasoning">
-        <ChatMarkdown>{content}</ChatMarkdown>
+        <ChatMarkdownSource>{content}</ChatMarkdownSource>
       </div>
     );
   }
@@ -23,7 +23,7 @@ export const Reasoning = memo(function Reasoning({ text }: { text: string }) {
         <ChevronRight className={open ? "tool-caret open" : "tool-caret"} aria-hidden="true" />
         Reasoning
       </Button>
-      {open ? <div className="reasoning-body markdown"><ChatMarkdown>{content}</ChatMarkdown></div> : null}
+      {open ? <div className="reasoning-body markdown"><ChatMarkdownSource>{content}</ChatMarkdownSource></div> : null}
     </div>
   );
 });

@@ -1,12 +1,14 @@
 import type { ChatMetadata, Project, ProjectThread } from "@promi/protocol";
 import { isChatSnoozed } from "./chat-snooze.js";
-import { activeChats } from "./chat-organization.js";
+import { activeChats, isBackground } from "./chat-organization.js";
+
+export const BACKGROUND_SECTION = "Background threads";
 
 export type ProjectSidebarEntry =
   | { kind: "project"; project: Project }
   | { kind: "section"; label: string; count: number }
   | { kind: "chat"; chat: ChatMetadata; nested: true; projectId: string; pinned?: false }
-  | { kind: "chat"; chat: ChatMetadata; nested: false; pinned?: true; projectName?: string; parentTitle?: string }
+  | { kind: "chat"; chat: ChatMetadata; nested: false; pinned?: true; projectName?: string; parentTitle?: string; inheritedSnoozedTill?: number }
   /** A sub-thread or fork listed beneath the top-level chat it descends from. */
   | { kind: "subthread"; chat: ChatMetadata; parentChatId: string };
 
@@ -58,15 +60,18 @@ export function nestedDescendantIds(chats: readonly ChatMetadata[], chatId: stri
 }
 
 export function chatPresentationStatus({
+  background,
   working,
   waitingForUser,
   needsAttention,
 }: {
+  background?: boolean;
   working: boolean;
   waitingForUser: boolean;
   needsAttention: boolean;
 }): "working" | "attention" | undefined {
   if (waitingForUser) return "attention";
+  if (background) return undefined;
   if (working) return "working";
   return needsAttention ? "attention" : undefined;
 }
@@ -98,7 +103,7 @@ function activityEntries(chats: readonly ChatMetadata[], projects: readonly Proj
   const names = new Map(projects.map(project => [project.id, project.name]));
   const owners = new Map(threads.map(thread => [thread.chatId, names.get(thread.projectId)]));
   const cutoff = view === "activity" ? -Infinity : now - (chats.some(chat => lastActivity(chat) >= now - SIX_HOURS) ? SIX_HOURS : ONE_DAY);
-  return chats.filter(chat => lastActivity(chat) >= cutoff).map(chat => {
+  return chats.filter(chat => waiting.has(chat.id) || lastActivity(chat) >= cutoff).map(chat => {
     const status = chatPresentationStatus({ working: working.has(chat.id), waitingForUser: waiting.has(chat.id), needsAttention: chat.needsAttention });
     return { chat, rank: status === "attention" ? 0 : status === "working" ? 1 : 2, at: lastActivity(chat) };
   }).sort((a, b) => a.rank - b.rank || b.at - a.at).map(({ chat }): ProjectSidebarEntry => {
@@ -114,6 +119,7 @@ export function projectSidebarEntries(
   threads: readonly ProjectThread[],
   visibleChats: readonly ChatMetadata[],
   families: ChatFamilies = NO_FAMILIES,
+  backgroundPins: readonly ProjectSidebarEntry[] = [],
 ): ProjectSidebarEntry[] {
   const visible = new Map(visibleChats.map((chat) => [chat.id, chat]));
   const withChildren = (chat: ChatMetadata): ProjectSidebarEntry[] => (families.get(chat.id) ?? [])
@@ -143,12 +149,14 @@ export function projectSidebarEntries(
   const pinnedChildren = [...families].flatMap(([parentId, children]) => visible.has(parentId)
     ? children.filter((child) => child.pinned).map((child) => ({ child, parentTitle: visible.get(parentId)!.title }))
     : []);
-  if (pinnedChats.length + pinnedChildren.length > 0) {
+  const pinCount = pinnedChats.length + pinnedChildren.length + backgroundPins.length;
+  if (pinCount > 0) {
     result.push(
-      { kind: "section", label: "Pinned", count: pinnedChats.length + pinnedChildren.length },
+      { kind: "section", label: "Pinned", count: pinCount },
       ...pinnedChats.flatMap((chat) => [{ kind: "chat" as const, chat, nested: false as const, pinned: true as const }, ...withChildren(chat)]),
       ...pinnedChildren.map(({ child, parentTitle }) => ({ kind: "chat" as const, chat: child, nested: false as const,
         pinned: true as const, parentTitle })),
+      ...backgroundPins,
     );
   }
   const visibleGroups = groups.filter(({ project }) => !project.archived);
@@ -178,10 +186,49 @@ export function organizedSidebarEntries(
   working: ReadonlySet<string> = new Set(),
   waiting: ReadonlySet<string> = new Set(),
 ): ProjectSidebarEntry[] {
-  const eligibleChats = activeChats(chats).filter((chat) => chat.kind === "chat");
+  const active = activeChats(chats).filter(chat => chat.kind === "chat");
+  const roots = nestingRoots(chats, projects, threads);
+  const activeById = new Map(active.map(chat => [chat.id, chat]));
+  const projectsById = new Map(projects.map(project => [project.id, project]));
+  const owners = new Map(threads.map(thread => [thread.chatId, projectsById.get(thread.projectId)]));
+  const requests: ProjectSidebarEntry[] = [];
+  const background: ProjectSidebarEntry[] = [];
+  const backgroundPins: ProjectSidebarEntry[] = [];
+  const snoozedGroups: { until: number; entries: ProjectSidebarEntry[] }[] = [];
+  const eligibleChats: ChatMetadata[] = [];
+  for (const chat of active) {
+    const project = owners.get(chat.id);
+    if (project?.archived) continue;
+    const root = roots.get(chat.id);
+    const parent = root ? activeById.get(root) : undefined;
+    const quiet = isBackground(chat);
+    // Real interactions sit above every disclosure. Resolving one restores the stored
+    // placement without a write, even for an old, pinned or snoozed worker.
+    if (quiet && waiting.has(chat.id)) {
+      requests.push({ kind: "chat", chat, nested: false, projectName: project?.name, parentTitle: parent?.title });
+      continue;
+    }
+    if (quiet && view !== "default") continue;
+    // A snoozed root can itself be absent (flat views or a surfaced request).
+    // Its children must not leak into normal placement or lose the inherited deadline.
+    if (parent && isBackground(parent) && (view !== "default" || waiting.has(parent.id)) &&
+        parent.snoozedTill !== undefined && isChatSnoozed(parent, now) && !isChatSnoozed(chat, now)) {
+      snoozedGroups.push({ until: parent.snoozedTill, entries: [
+        { kind: "chat", chat, nested: false, parentTitle: parent.title, inheritedSnoozedTill: parent.snoozedTill },
+      ] });
+      continue;
+    }
+    if (!quiet || isChatSnoozed(chat, now) || (project && isChatSnoozed(project, now)) || (parent && isChatSnoozed(parent, now))) {
+      eligibleChats.push(chat);
+      continue;
+    }
+    const source = parent ?? (chat.parentChatId ? activeById.get(chat.parentChatId) : undefined);
+    const row = { kind: "chat", chat, nested: false, projectName: project?.name, parentTitle: source?.title } as const;
+    background.push(row);
+    if (chat.pinned) backgroundPins.push({ ...row, pinned: true });
+  }
   const byId = new Map(eligibleChats.map((chat) => [chat.id, chat]));
   // Sub-threads and forks follow their listed top-level chat; one snoozed on its own goes to Snoozed.
-  const roots = nestingRoots(chats, projects, threads);
   const parentFor = (chat: ChatMetadata): string | undefined => {
     const root = roots.get(chat.id);
     return root !== undefined && byId.has(root) ? root : undefined;
@@ -212,9 +259,10 @@ export function organizedSidebarEntries(
     return true;
   });
   const normal = view === "default"
-    ? projectSidebarEntries(projects.filter(project => !snoozedProjects.has(project.id)), threads, normalChats, childrenOf)
+    ? projectSidebarEntries(projects.filter(project => !snoozedProjects.has(project.id)), threads, normalChats, childrenOf, backgroundPins)
     : activityEntries(normalChats, projects, threads, parentTitles, view, now, working, waiting);
-  const snoozedGroups: { until: number; entries: ProjectSidebarEntry[] }[] = [];
+  if (background.length) normal.push({ kind: "section", label: BACKGROUND_SECTION, count: background.length }, ...background);
+  if (requests.length) normal.unshift(...requests);
   for (const project of projects) {
     if (!snoozedProjects.has(project.id) || project.snoozedTill === undefined) continue;
     const entries: ProjectSidebarEntry[] = [{ kind: "project", project }];
@@ -227,10 +275,9 @@ export function organizedSidebarEntries(
   }
   for (const chat of eligibleChats) {
     if (hiddenMembers.has(chat.id) || !isChatSnoozed(chat, now) || chat.snoozedTill === undefined) continue;
-    const thread = threads.find((candidate) => candidate.chatId === chat.id);
-    const project = projects.find((candidate) => candidate.id === thread?.projectId || candidate.coordinatorChatId === chat.id);
-    const parent = parentFor(chat);
-    const parentTitle = parent === undefined ? undefined : byId.get(parent)?.title;
+    const project = owners.get(chat.id) ?? projects.find(candidate => candidate.coordinatorChatId === chat.id);
+    const parent = roots.get(chat.id);
+    const parentTitle = parent === undefined ? undefined : activeById.get(parent)?.title;
     snoozedGroups.push({ until: chat.snoozedTill,
       entries: [{ kind: "chat", chat, nested: false, ...(project ? { projectName: project.name } : {}),
         ...(parentTitle ? { parentTitle } : {}) },

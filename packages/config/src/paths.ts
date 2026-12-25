@@ -48,6 +48,7 @@ export interface AppPaths {
   readonly backgroundProcessesSkillDir: string;
   readonly backgroundProcessesSkillFile: string;
   readonly cliPartnersSkillDir: string;
+  readonly developmentProjectSkillFile: string;
   readonly cliPartnersSkillFile: string;
   /** Retired built-in skill location, retained only for migration to promi://dev/. */
   readonly promiDevSkillDir: string;
@@ -150,6 +151,8 @@ export interface AppPaths {
   readonly agentPluginMaterializationFile: string;
   /** Persisted additional directories the user has explicitly trusted. */
   readonly trustedDirectoriesFile: string;
+  /** User-owned sandbox app source. Not a general write grant or a plugin discovery root. */
+  readonly appsDir: string;
   /** Latest-state manifests for launcher-managed Promi instances. */
   readonly runtimeDir: string;
   readonly runtimeInstancesDir: string;
@@ -256,6 +259,7 @@ export function createAppPaths(options: CreateAppPathsOptions = {}): AppPaths {
     backgroundProcessesSkillDir,
     backgroundProcessesSkillFile: join(backgroundProcessesSkillDir, "SKILL.md"),
     cliPartnersSkillDir,
+    developmentProjectSkillFile: join(skillsDir, "development-project", "SKILL.md"),
     cliPartnersSkillFile: join(cliPartnersSkillDir, "SKILL.md"),
     promiDevSkillDir,
     promiDevSkillFile: join(promiDevSkillDir, "SKILL.md"),
@@ -303,6 +307,7 @@ export function createAppPaths(options: CreateAppPathsOptions = {}): AppPaths {
     pluginMaterializationFile: join(root, "plugin-materialization.json"),
     agentPluginMaterializationFile: join(root, "agent-plugin-materialization.json"),
     trustedDirectoriesFile: join(root, "trusted-directories.json"),
+    appsDir: join(root, "apps"),
     runtimeDir: dirname(runtimeInstancesDir),
     runtimeInstancesDir,
     temporaryToolsDir: join(root, "temporary-tools"),

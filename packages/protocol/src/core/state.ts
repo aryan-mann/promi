@@ -151,7 +151,7 @@ export type CoreAutomationState = z.infer<typeof coreAutomationStateSchema>;
  * against the previous version could misread these or make a wrong change through them, so an
  * open browser or PWA tab from before an upgrade is told to reload instead.
  */
-export const PROMI_APP_CONTRACT_VERSION = 9;
+export const PROMI_APP_CONTRACT_VERSION = 11; // Strict Vault status now includes auto-lock policy and active service count.
 /** Sent by the core on every state socket connection. */
 export const appContractSchema = z.object({ version: z.number().int().positive() }).strict();
 export type AppContract = z.infer<typeof appContractSchema>;

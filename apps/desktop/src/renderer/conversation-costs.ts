@@ -1,4 +1,4 @@
-import type { TranscriptItem } from "@promi/protocol";
+import { messagePreview, type TranscriptItem } from "@promi/protocol";
 
 export interface ConversationTurnCost {
   id: string;
@@ -73,13 +73,20 @@ function emptyTurn(id: string, prompt: string): MutableTurnCost {
   };
 }
 
+// Streaming updates retain unchanged transcript items. Parse their context only once.
+const promptLabels = new WeakMap<TranscriptItem, string>();
+
 function userPrompt(item: Extract<TranscriptItem, { role: "user" }>): string {
+  const cached = promptLabels.get(item);
+  if (cached !== undefined) return cached;
   const text = item.content
     .filter((content) => content.type === "text")
-    .map((content) => content.text)
+    .map((content) => messagePreview(content.text))
     .join(" ")
     .replace(/\s+/g, " ")
     .trim();
   const label = text || "Message with attachment";
-  return label.length > 72 ? `${label.slice(0, 69)}…` : label;
+  const prompt = label.length > 72 ? `${label.slice(0, 69)}…` : label;
+  promptLabels.set(item, prompt);
+  return prompt;
 }

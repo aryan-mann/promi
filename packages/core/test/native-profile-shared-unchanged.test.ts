@@ -12,7 +12,9 @@ it.each(["legacy", "root-link", "parent-link"])("does not mutate existing shared
     const shared = join(root, "shared"), registry = join(root, "registry", "instances");
     for (const directory of [shared, registry]) {
       mkdirSync(directory, { recursive: true }); chmodSync(directory, 0o750);
-      writeFileSync(join(directory, "sentinel"), "UNCHANGED_SHARED_BYTES", { mode: 0o640 });
+      const sentinel = join(directory, "sentinel");
+      writeFileSync(sentinel, "UNCHANGED_SHARED_BYTES", { mode: 0o600 });
+      chmodSync(sentinel, 0o640); // Independent of the test shell’s umask.
     }
     const target = join(root, "target"); mkdirSync(target); chmodSync(target, 0o750);
     writeFileSync(join(target, "config.json"), "UNCHANGED_LEGACY_BYTES", { mode: 0o600 });

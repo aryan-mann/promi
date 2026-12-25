@@ -11,6 +11,14 @@ const project = (id: string, changes: Partial<Project> = {}): Project => ({
 });
 const thread = (projectId: string, chatId: string): ProjectThread => ({ projectId, chatId, name: chatId, goal: "", createdAt: 1 });
 
+it("ignores ordinary background work and unread badges but counts a waiting worker once", () => {
+  const chats = [chat("idle", { visibility: "background", unreadCount: 5 }),
+    chat("busy", { visibility: "background" }), chat("approval", { visibility: "background", snoozedTill: 50 })];
+  const count = (waiting: string[]) => chatRailAttention(chats, [], [], ["busy", "approval"], waiting, 10);
+  expect(count([])).toEqual({ running: 0, unread: 0, needsAction: 0, total: 0 });
+  expect(count(["approval", "approval"])).toEqual({ running: 0, unread: 0, needsAction: 1, total: 1 });
+});
+
 it("shows work without a notification badge until the unread chat is no longer working", () => {
   const chats = [chat("website", { unreadCount: 1 }), chat("editor", { needsAttention: false })];
   expect(chatRailAttention(chats, [], [], ["website", "editor"], [], 10)).toEqual({ running: 2, unread: 0, needsAction: 0, total: 0 });

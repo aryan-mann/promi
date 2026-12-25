@@ -11,12 +11,14 @@ export interface VaultEnvelope {
   keyCapsule: string;
   dataCapsule: string;
   hardwareCapsule?: string | undefined;
+  // Opaque random IDs only; service names, addresses and keys are private.
+  oauthCapsules?: Record<string, string>;
 }
 
 // Matches the original z.string().uuid() contract (Zod 4.6.7), including nil/max,
 // mixed case, versions 1..8 and its JS `$` end-anchor behavior. Do not normalize IDs.
 const uuid = /^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/;
-const fields = new Set(["version", "vaultId", "revision", "epoch", "keyCapsule", "dataCapsule", "hardwareCapsule"]);
+const fields = new Set(["version", "vaultId", "revision", "epoch", "keyCapsule", "dataCapsule", "hardwareCapsule", "oauthCapsules"]);
 function object(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -49,7 +51,16 @@ export function parseVaultEnvelopeValue(
     || !capsule(keyCapsule, 16384) || !capsule(dataCapsule, 12 * 1024 * 1024)
     || (hardwareCapsule !== undefined && !capsule(hardwareCapsule, 16384))) throw new VaultError(failure);
   for (const key in value) if (!fields.has(key)) throw new VaultError(failure);
+  const oauthCapsules: Record<string, string> = {};
+  if (value.oauthCapsules !== undefined) {
+    if (!object(value.oauthCapsules) || Object.keys(value.oauthCapsules).length > 1000) throw new VaultError(failure);
+    for (const [id, encrypted] of Object.entries(value.oauthCapsules)) {
+      if (!uuid.test(id) || !capsule(encrypted, 2 * 1024 * 1024)) throw new VaultError(failure);
+      oauthCapsules[id] = encrypted;
+    }
+  }
   return { version, vaultId, revision, epoch, keyCapsule, dataCapsule,
+    ...(value.oauthCapsules !== undefined ? { oauthCapsules } : {}),
     ...("hardwareCapsule" in value ? { hardwareCapsule } : {}) };
 }
 

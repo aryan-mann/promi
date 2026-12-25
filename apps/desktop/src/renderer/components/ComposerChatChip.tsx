@@ -169,6 +169,7 @@ function StatusChipIcon({ id }: { id: OptionsStatusChip["id"] }) {
  * status chips at the top and clean Model/Cost panels below.
  */
 export function ComposerChatChip({
+  children,
   modelLabel,
   modelPicker,
   costLabel,
@@ -180,6 +181,7 @@ export function ComposerChatChip({
   touch = false,
   disabled = false,
 }: {
+  children?: ReactNode;
   /** The chat's model and effort, as the chip and the menu name them. */
   modelLabel: string;
   /** The composer's model picker, rendered inline. */
@@ -318,6 +320,7 @@ export function ComposerChatChip({
               <MenuSurface from="right" className="composer-chat-submenu cost-history-popover"><CostHistoryContent turns={costHistory} /></MenuSurface>
             </DropdownMenuSubContent>
           </DropdownMenuSub>
+          {children}
         </MenuSurface>
       </DropdownMenuContent>
     </DropdownMenu>

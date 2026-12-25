@@ -157,7 +157,7 @@ describe("assistant content chronology", () => {
     expect(blocks.map((block) =>
       block.kind === "text"
         ? `text:${block.parts.map((part) => part.text).join("|")}`
-        : `work:${block.entries.map((entry) => entry.kind).join(",")}`,
+        : block.kind === "work" ? `work:${block.entries.map((entry) => entry.kind).join(",")}` : block.id,
     )).toEqual([
       "work:reasoning,tool",
       "text:Progress update",
@@ -179,8 +179,59 @@ describe("assistant content chronology", () => {
     expect(blocks.map((block) =>
       block.kind === "text"
         ? `text:${block.parts[0]?.text}`
-        : `work:${block.entries.length}`,
+        : block.kind === "work" ? `work:${block.entries.length}` : block.id,
     )).toEqual(["text:Before", "work:2", "text:After"]);
+  });
+});
+
+describe("direct promi_ui presentation", () => {
+  const input = { type: "column", children: [{ type: "jsx", source: "export default () => <p>Hi</p>" }] };
+  const call = toolCall("display-1", "promi_ui", input);
+  const result = { ...toolResult("result", call.toolCallId), toolName: "promi_ui", input: {},
+    details: { presented: true }, content: [{ type: "text" as const, text: '{"presented":true}' }] };
+
+  it("splits work at the call, not the result, and reuses validated inputs across deltas", () => {
+    const turn = [assistant("one", [toolCall("a"), call, toolCall("b")]), result];
+    const blocks = collectAssistantRenderBlocks(turn);
+    expect(blocks.map(block => block.kind)).toEqual(["work", "display", "work"]);
+    expect(collectAssistantWork(turn).map(entry => entry.id)).toEqual(["a", "b"]);
+    const display = blocks[1];
+    if (display?.kind !== "display") throw new Error("Expected the presentation between calls");
+    expect(display.node).toEqual(input);
+    const next = simpleTurnBlocks([...turn, assistant("two", [{ type: "text", text: "Next" }])], true);
+    expect(next.map(block => block.kind)).toEqual(["display", "text"]);
+    expect(next[0]?.kind === "display" && next[0].node).toBe(display.node);
+    expect(latestAssistantToolPreview(blocks.slice(0, 2), true)).toBeUndefined();
+    expect(latestAssistantToolPreview(blocks, true)?.id).toBe("b");
+    expect([...workBlockSpans(blocks, turn, 0, 4000).values()]).toEqual([
+      { startedAt: 0, endedAt: 2000 }, { startedAt: 2000, endedAt: 4000 },
+    ]);
+  });
+
+  it("keeps discovery, invalid, delegated, pending, mismatched and failed calls as ordinary work", () => {
+    const one = assistant("one", [call]);
+    for (const turn of [
+      [one],
+      [one, { ...result, status: "running" as const, isError: false as const }],
+      [one, { ...result, status: "error" as const, isError: true as const }],
+      [one, { ...result, toolName: "other" }],
+      [one, { ...result, details: undefined }],
+      [one, { ...result, details: { presented: false } }],
+      [assistant("two", [toolCall(call.toolCallId, "call_tools", { tool: { name: "promi_ui" }, parameters: input })]),
+        { ...result, toolName: "call_tools" }],
+      [assistant("one", [{ ...call, input: { type: "list" } }]), result],
+      [assistant("one", [{ ...call, input: { type: "describe", name: "Chart" } }]), result],
+      [assistant("one", [{ ...call, input: { type: "row", children: [] } }]), result],
+    ]) {
+      expect(collectAssistantRenderBlocks(turn).map(block => block.kind)).toEqual(["work"]);
+      expect(simpleTurnBlocks(turn, false)).toEqual([]);
+    }
+  });
+
+  it("still waits for ask_questions without a duplicate form or typing cue", () => {
+    const question = toolCall("question", "ask_questions", {});
+    expect(simpleTurnBlocks([assistant("one", [call, question]), result], true).map(block => block.kind))
+      .toEqual(["display"]);
   });
 });
 

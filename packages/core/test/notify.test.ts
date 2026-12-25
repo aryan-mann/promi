@@ -79,17 +79,17 @@ describe("chat notifications", () => {
     expect(content).toContain("not from the human user");
   });
 
-  it("keeps a nested chat's parent event in details and its model-message context", () => {
+  it.each(["ready", "completion"])("keeps the nested %s event in details and model context", event => {
     const details = notificationDetails({
       source: { chatId: "child", title: "Research part" },
       title: "Research done",
       urgent: false,
       notificationId: "b".repeat(64),
       content: "Summary.",
-      parent: { event: "completion", eventId: "b".repeat(64) },
+      parent: { event, eventId: "b".repeat(64) },
     });
-    expect(details?.parent).toEqual({ event: "completion", eventId: "b".repeat(64) });
-    expect(notificationContextContent(details!)).toContain(`source-role="nested-chat" event="completion" event-id="${"b".repeat(64)}"`);
+    expect(details?.parent).toEqual({ event, eventId: "b".repeat(64) });
+    expect(notificationContextContent(details!)).toContain(`source-role="nested-chat" event="${event}" event-id="${"b".repeat(64)}"`);
     expect(notificationDetails({ source: { chatId: "child", title: "Bad" }, content: "x",
       parent: { event: "done", eventId: "b".repeat(64) } })).not.toHaveProperty("parent");
   });

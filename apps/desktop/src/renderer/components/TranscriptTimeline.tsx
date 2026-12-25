@@ -343,6 +343,7 @@ const TranscriptGroup = memo(
         {group.kind === "assistant" ? (
           <WorkExpansionTurn latest={responseState !== "historical"}>
             <AssistantTurn
+              sessionId={sessionId}
               items={group.items}
               responseState={responseState}
               startedAt={group.startedAt}
@@ -382,6 +383,7 @@ const TranscriptGroup = memo(
       );
     }
     return (
+      previous.sessionId === next.sessionId &&
       previous.responseState === next.responseState &&
       previous.renderMode === next.renderMode &&
       previous.replayMessageId === next.replayMessageId &&

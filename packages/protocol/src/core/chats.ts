@@ -37,6 +37,8 @@ export const chatEmojiValueSchema = z
   .refine((value) => normalizeChatEmoji(value) === value, {
     message: "Chat emoji must be a single visible character",
   });
+export const chatVisibilitySchema = z.enum(["foreground", "background"]);
+export type ChatVisibility = z.infer<typeof chatVisibilitySchema>;
 export const chatFieldSetBySchema = z.enum(["user", "model"]);
 export type ChatFieldSetBy = z.infer<typeof chatFieldSetBySchema>;
 /** A null value set by the user records a deliberate removal the model must not undo. */
@@ -161,6 +163,11 @@ export const chatMetadataSchema = z.object({
   tags: z.array(chatTagSchema).max(20),
   archived: z.boolean(),
   pinned: z.boolean().optional(),
+  /** Durable origin, including runs no longer in the recent automation history. */
+  automationRun: z.boolean().optional(),
+  /** Presentation only. A missing choice is foreground. */
+  visibility: chatVisibilitySchema.optional(),
+  visibilitySetBy: chatFieldSetBySchema.optional(),
   snoozedTill: z.number().int().optional(),
   /** Who set the current snooze. A model cannot replace or clear an active snooze the user set. */
   snoozeSetBy: chatFieldSetBySchema.optional(),
@@ -196,6 +203,7 @@ export const chatUpdateSchema = z
     emoji: chatEmojiValueSchema.nullable().optional(),
     archived: z.boolean().optional(),
     pinned: z.boolean().optional(),
+    visibility: chatVisibilitySchema.optional(),
     snoozedTill: z.number().int().nullable().optional(),
   })
   .strict()

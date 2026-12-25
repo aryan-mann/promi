@@ -7,6 +7,7 @@ The plugins that ship with Promi, one folder per plugin. The folder name is the 
 | --- | --- |
 | `todo-board` | Todo board: the ranked todo list, its page and the `kanban-todo` skill. |
 | `time-awareness` | Time awareness: the local-time and elapsed-time context in chats. |
+| `computer-use` | Optional supervised window and isolated browser control using Cua Driver. |
 | `pi-web-search` | Web search and `read_url`. |
 
 Each plugin keeps its code in `com.promi/tools/`, starting at `main.mjs`. Core's build compiles that

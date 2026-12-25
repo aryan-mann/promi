@@ -23,6 +23,55 @@ function chat(
     ...overrides };
 }
 
+describe("background threads", () => {
+  const now = 2_000_000_000;
+  const worker = chat("thread", now, { visibility: "background", needsAttention: true, unreadCount: 3 });
+  const child = chat("child", now - 1, { visibility: "background", parentRelation: "subthread", parentChatId: "root" });
+  const root = chat("root", now - 8 * 3_600_000);
+
+  it("partitions before nesting, sorting and the Focus cutoff and preserves project and parent context", () => {
+    const items = [worker, child, root, chat("recent", now - 7 * 3_600_000)];
+    const entries = organizedSidebarEntries([project], [thread], items, "default", now);
+    expect(entries.map(label)).toEqual(["[Projects]", "Website", "[Chats]", "recent", "root",
+      "[Background threads]", "thread", "child"]);
+    expect(entries.at(-3)).toMatchObject({ count: 2 });
+    expect(entries.at(-2)).toMatchObject({ projectName: "Website" });
+    expect(entries.at(-1)).toMatchObject({ parentTitle: "root" });
+    expect(projectThreadCounts(entries).size).toBe(0);
+    expect(subthreadsByParent(entries).size).toBe(0);
+    for (const view of ["activity", "focus"] as const) {
+      expect(organizedSidebarEntries([project], [thread], items, view, now, new Set(["thread"])).map(label))
+        .toEqual(["recent", "root"]);
+    }
+  });
+
+  it.each(["default", "activity", "focus"] as const)("shows a real interaction once above all disclosures in %s", view => {
+    const old = { ...worker, pinned: true, snoozedTill: now + 1, updatedAt: 1, lastMessageAt: 1 };
+    const projects = [{ ...project, snoozedTill: now + 10 }];
+    const entries = organizedSidebarEntries(projects, [thread], [old], view, now, new Set(["thread"]), new Set(["thread"]));
+    expect(collapseSections(entries, new Set(["Pinned", "Background threads", "Snoozed"])).map(label)).toEqual(["thread", "[Snoozed]"]);
+    expect(entries[0]).toMatchObject({ chat: old, projectName: "Website" });
+    expect(entries.filter(entry => entry.kind === "chat")).toHaveLength(1);
+    expect(organizedSidebarEntries(projects, [thread], [old], view, now).map(label))
+      .toEqual(view === "default" ? ["[Snoozed]", "Website", "thread"] : ["[Snoozed]", "Website"]);
+    expect(old.visibility).toBe("background");
+  });
+
+  it("retains a human pin and snooze without leaking work through archived projects or families", () => {
+    const pinned = { ...worker, pinned: true };
+    const items = [pinned, { ...child, archived: true }];
+    expect(organizedSidebarEntries([project], [thread], items, "default", now).map(label))
+      .toEqual(["[Pinned]", "thread", "[Projects]", "Website", "[Background threads]", "thread"]);
+    expect(organizedSidebarEntries([project], [thread], items, "activity", now)).toEqual([]);
+    expect(organizedSidebarEntries([{ ...project, archived: true }], [thread], items, "default", now)).toEqual([]);
+    const parent = { ...root, visibility: "background" as const, snoozedTill: now + 10 };
+    const visibleChild = { ...child, visibility: "foreground" as const };
+    expect(organizedSidebarEntries([], [], [parent, visibleChild], "activity", now).map(label)).toEqual(["[Snoozed]", "child"]);
+    expect(organizedSidebarEntries([], [], [parent, visibleChild], "default", now + 10).map(label))
+      .toEqual(["[Chats]", "child", "[Background threads]", "root"]);
+  });
+});
+
 describe("snoozed sidebar partition", () => {
   const now = 2_000_000_000;
   const until = now + 100;

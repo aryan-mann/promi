@@ -16,6 +16,8 @@ import type { NativeRootCallAuthority } from "../product-tools/root-call-authori
 import type { NativeSubagents } from "../subagents/subagents.js";
 import type { PrivateCredentialSlots } from "../../vault/private-slots.js";
 import { NativeMcpCallAuthority } from "./call-authority.js";
+import type { CredentialVault } from "../../vault/store.js";
+import { McpVaultStores } from "./oauth-vault.js";
 import { loadAdapter, type Manager } from "./adapter.js";
 import { McpAuthHintCache, mcpDefinitionDigest } from "./auth-hints.js";
 import { NativeMcpElicitation } from "./elicitation.js";
@@ -24,14 +26,31 @@ import { pinNativeMcpFiles } from "./source-pin.js";
 import type { InteractionBroker } from "../../state/interaction-broker.js";
 
 import { measurePerformance } from "../../lifecycle/performance.js";
+import { PluginIdleWindowTimeout, PUBLICATION_DRAIN_MS } from "../product-tools/platform-publication.js";
 import { AppError } from "../../transport/errors.js";
 import type { NativeHostOperations } from "../product-tools/host-operations.js";
 import type { NativeMcpApps } from "./apps.js";
 import type { PluginMcpServer } from "../plugins/runtime-resources.js";
 
+// Like plugin startup, allow a busy workspace time to drain. Renew only the
+// pre-mutation wait, releasing the shared publication lane between windows.
+const CONNECTION_PUBLICATION_WINDOWS = Math.ceil(15 * 60_000 / PUBLICATION_DRAIN_MS);
 const sortedTools = (tools: readonly { name: string }[] | undefined) => tools && [...tools].sort((a, b) => a.name.localeCompare(b.name));
 export const nativeMcpNamespace = (name: string) => `s${createHash("sha256").update(name).digest("hex").slice(0, 15)}`;
 type ConnectionRow = NonNullable<CoreSettingsState["connections"]>[number];
+const failureMessages = {
+  start: "Promi couldn’t start the connection.",
+  vault: "Set up or unlock Vault in Settings → Access & safety → Vault. Promi will retry automatically.",
+  storage: "Promi couldn’t read this sign-in from Vault. Check Vault before reconnecting.",
+  session: "Promi couldn’t establish a session with the service.",
+  confirmation: "Promi couldn’t confirm the connection result.",
+  incomplete: "The service did not finish connecting.",
+  catalogue: "Promi couldn’t load the service’s tools and resources.",
+  publication: "Promi couldn’t make the service’s tools available.",
+  busy: "Promi was busy. Retry after active replies and background tasks finish.",
+  refresh: "Could not update this connection. Reload resources to retry.",
+};
+type FailureStage = keyof typeof failureMessages;
 type State = {
   server: string;
   revision: string;
@@ -45,9 +64,15 @@ type State = {
   listenState: McpListenState;
   catalogStale: boolean;
   error?: string;
+  failureStage?: FailureStage;
 };
+function failConnection(state: State, stage: FailureStage) {
+  state.status = "failed";
+  state.failureStage = stage;
+  state.error = failureMessages[stage];
+}
 export interface NativeConnectionsOptions {
-  paths: AppPaths; runtime: PromiRuntime; authority: NativePrivateAuthority;
+  vault: CredentialVault; paths: AppPaths; runtime: PromiRuntime; authority: NativePrivateAuthority;
   roots: NativeRootCallAuthority; children: NativeSubagents; interactions: InteractionBroker; slots: PrivateCredentialSlots;
   apps: NativeMcpApps; hostOperations: NativeHostOperations;
   appTool(chat: string, extension: Extension, tool: ToolRegistration, args: JsonObject, check: () => void, signal: AbortSignal): Promise<NestedToolExecutionResult>;
@@ -123,32 +148,48 @@ export class NativeConnections {
   private serial: Promise<void> = Promise.resolve();
   private closed = false;
   private readonly refreshes = new ServerRefreshes(server => startBackgroundPublication(() => this.refresh(server), () => {},
-    error => console.error("[promi] MCP connection refresh failed:", error instanceof Error ? error.message : String(error))));
+    () => console.error("[promi] MCP connection refresh failed")));
   private refreshServer?: (name: string, options?: { forceProbe?: boolean }) => Promise<void>;
   private assertInventory?: () => void;
   private reconcileServers?: () => Promise<void>;
   private revokeServer?: (name: string) => void;
   private readonly operations = new Map<string, Promise<void>>();
-  private readonly publications: { apply(): void; resolve(): void; reject(error: unknown): void }[] = [];
+  private readonly publications: { apply(): void; resolve(): void; reject(error: unknown): void; source?: AbortSignal }[] = [];
 
   /** Handshakes finish outside maintenance. Share one drain and rebind for a burst of ready results. */
-  private publish(apply: () => void): Promise<void> {
+  private publish(apply: () => void, source?: AbortSignal): Promise<void> {
     return new Promise((resolve, reject) => {
-      this.publications.push({ apply, resolve, reject });
-      if (this.publications.length > 1) return;
-      setTimeout(() => {
-        // Include handshakes completed while waiting for the quiet window. Once
-        // mutation starts, further arrivals need their own proof and rebind.
-        let batch: typeof this.publications | undefined;
-        void measurePerformance("mcp.publish", () => this.o.publish(() => {
+      this.publications.push({ apply, resolve, reject, source });
+      if (this.publications.length === 1) setTimeout(() => { void this.publishReady(); }, 12);
+    });
+  }
+
+  private async publishReady() {
+    let batch: typeof this.publications | undefined;
+    for (let window = 1; ; window++) {
+      try {
+        await measurePerformance("mcp.publish", () => this.o.publish(() => {
+          // Include arrivals during the wait. Once the mutation starts, new
+          // arrivals own a separate batch and this one must never be replayed.
           batch = this.publications.splice(0);
           for (const item of batch) item.apply();
-        })).then(
-          () => { for (const item of batch ?? []) item.resolve(); },
-          error => { for (const item of batch ?? this.publications.splice(0)) item.reject(error); },
-        );
-      }, 12);
-    });
+        }));
+        for (const item of batch ?? []) item.resolve();
+        return;
+      } catch (error) {
+        if (!batch && error instanceof PluginIdleWindowTimeout && !this.closed && window < CONNECTION_PUBLICATION_WINDOWS) {
+          // A turned-off or replaced connection must not wait behind other
+          // services for another window. Its guard already revoked access.
+          for (let i = this.publications.length - 1; i >= 0; i--) {
+            const item = this.publications[i]!;
+            if (item.source?.aborted) { this.publications.splice(i, 1); item.reject(error); }
+          }
+          if (this.publications.some(item => item.source)) continue;
+        }
+        for (const item of batch ?? this.publications.splice(0)) item.reject(error);
+        return;
+      }
+    }
   }
 
   private current(name: string, revision?: string) {
@@ -209,7 +250,9 @@ export class NativeConnections {
     const target = this.oauthSignOuts.get(name);
     if (!target || target.revision !== revision) throw new Error("This connection changed. Refresh and try again.");
     if (this.current(name).pending) throw new Error("Connection is busy");
-    await this.refresh(name, false, target.run);
+    let cleared = false;
+    await this.refresh(name, false, async () => { await target.run(); cleared = true; });
+    if (!cleared) throw new Error("This connection changed. Refresh and try again.");
     return { status: "finished" as const };
   }
 
@@ -271,6 +314,20 @@ export class NativeConnections {
     this.oauthSignOuts.clear();
   }
 
+  vaultUnlocked() {
+    // Unlock can race initial startup or an individual reconnect. Wait for those
+    // attempts to settle, and never replay a tool call or restart other services.
+    startBackgroundPublication(async () => {
+      await this.serial;
+      await Promise.allSettled(this.operations.values());
+      if (this.closed || this.generation.signal.aborted) return;
+      const waiting = this.snapshot().filter(s => s.status === "failed" && s.failureStage === "vault");
+      await runConnectionWorkers(waiting, async state => {
+        if (this.states.get(state.server) === state && !state.pending && state.failureStage === "vault") await this.refresh(state.server);
+      });
+    }, () => {}, () => console.error("[promi] MCP Vault reconnect failed"));
+  }
+
   reload() { return this.restart(); }
 
   private restart() {
@@ -289,8 +346,7 @@ export class NativeConnections {
       if (this.closed) return;
       try { await this.open(); }
       catch (error) {
-        // Keep the real cause in the app's log; callers only see the generic message.
-        console.error("[promi] MCP connections reload failed:", error instanceof Error ? error.stack ?? error.message : String(error));
+        console.error("[promi] MCP connections reload failed");
         await this.clear();
         const reason = error instanceof Error && error.message.startsWith("MCP configuration ") ? `: ${error.message}` : "";
         throw new Error(`Could not reload MCP connections${reason}`);
@@ -310,25 +366,31 @@ export class NativeConnections {
     };
     const pluginServers = this.o.pluginServers?.();
     const pluginFiles = [...new Set([...(pluginServers?.servers.values() ?? [])].map(server => server.file))];
-    const discover = () => {
+    // The discovery summary lists every import *candidate*, including other
+    // apps' frequently rewritten settings. Only pin host files actually used
+    // by automatic discovery or an explicit imports list.
+    const discover = (imports: readonly string[] = []) => {
       const summary = getMcpDiscoverySummary(paths.mcpFile, paths.workspaceDir, { includeHostConfigs: true });
+      const hosts = summary.hostConfigs.filter(p => p.active || imports.includes(p.kind));
       return [...new Set([paths.mcpFile, ...getConfigDiscoveryPaths(paths.mcpFile, paths.workspaceDir).map(p => p.path),
-        ...summary.imports.map(p => p.path), ...summary.hostConfigs.filter(p => p.active).map(p => p.path), ...pluginFiles])].sort();
+        ...hosts.map(p => p.path), ...pluginFiles])].sort();
     };
-    const files = discover();
+    // Use the first pass only as a hint. Never authorize or connect using an
+    // unpinned definition; check the authoritative read's source set again.
+    const files = discover(loadMcpConfigWithSources(paths.mcpFile, paths.workspaceDir).config.imports);
     const configGuard = pinNativeMcpFiles(files, [generation.signal], check);
     const { config, projectServers } = loadMcpConfigWithSources(paths.mcpFile, paths.workspaceDir);
     configGuard.assertCurrent();
-    if (JSON.stringify(files) !== JSON.stringify(discover())) throw new Error("MCP discovery changed");
+    if (!isDeepStrictEqual(files, discover(config.imports))) throw new Error("MCP discovery changed");
     const adapter = await loadAdapter();
     const manager = this.manager = new adapter.McpServerManager(paths.workspaceDir);
     const pages = new adapter.UiResourceHandler(manager);
-    const authStorageOptions = adapter.getAuthStorageOptions(config.settings?.oauthDir, paths.workspaceDir, config.settings?.oauthCredentialStore);
+    const stores = new McpVaultStores();
     const oauthRuntime = adapter.flow.createOAuthRuntime(configGuard.signal);
     this.shutdownOAuth = () => adapter.flow.shutdownOAuth(oauthRuntime);
     const elicitation = config.settings?.elicitation === false ? undefined : new NativeMcpElicitation(manager, this.o.interactions);
     manager.setOAuthRuntime(oauthRuntime);
-    manager.setAuthStorageOptions(authStorageOptions);
+    manager.setAuthStorageOptions(stores.manager);
     configGuard.assertCurrent();
     manager.setRuntimeSignal(configGuard.signal);
     manager.setDefaultRequestTimeoutMs(config.settings?.requestTimeoutMs);
@@ -386,23 +448,82 @@ export class NativeConnections {
       try {
         // Turning a server on in Settings is the approval, pinned to its definition. Until then it's off.
         if (!fromPlugin && !await this.o.approve(name, definition, projectFile, guard)) { state.status = "disabled"; return; }
-      } catch { state.status = "failed"; return; }
+      } catch { failConnection(state, "start"); return; }
       state.pending = "connecting";
       return { name, definition, state, guard };
     };
     const connect = async ({ name, definition, state, guard }: Approved, { forceProbe = false }: { forceProbe?: boolean } = {}) => {
-      const interactiveOAuth = adapter.flow.supportsOAuth(definition) &&
+      // The host task can replace an adapter exception with a generic failed receipt.
+      // Track progress per attempt; never print a route, service stderr or exception text.
+      let failure: FailureStage = "start";
+      const usesOAuth = adapter.flow.supportsOAuth(definition);
+      const interactiveOAuth = usesOAuth &&
         !(definition.oauth && definition.oauth.grantType === "client_credentials");
-      const resolvedUrl = interactiveOAuth ? adapter.resolveServerUrl(definition) : undefined;
-      const defDigest = mcpDefinitionDigest(definition);
+      let oauth: Awaited<ReturnType<McpVaultStores["bind"]>> | undefined;
+      const locked = () => {
+        if (guard.signal.aborted) return;
+        guard.dispose();
+        this.signIns.delete(name);
+        failConnection(state, "vault");
+        this.o.changed();
+      };
+      let checkSignOut = interactiveOAuth;
+      const defDigest = interactiveOAuth ? mcpDefinitionDigest(definition) : undefined;
+      let probed = false;
       const connectApproved = async () => {
         guard.assertCurrent();
-        const route = await measurePerformance("mcp.handshake", () => this.o.connect(() => manager.connect(name, { ...definition, roots: false }, guard.signal)));
+        const route = await measurePerformance("mcp.handshake", () => this.o.connect(async () => {
+          guard.assertCurrent();
+          if (usesOAuth && !oauth) {
+            const url = adapter.resolveServerUrl(definition);
+            if (!url || !/^https?:$/u.test(new URL(url).protocol) || definition.command || definition.socket) throw new Error(failureMessages[failure]);
+            failure = "storage";
+            const plugin = entries.get(name)?.fromPlugin;
+            const source = [projectServers.get(name)?.path ?? paths.mcpFile, plugin?.file, plugin?.digest, definition];
+            oauth = await stores.bind(this.o.vault, name, url, source, guard, configGuard, locked);
+            if ((definition.auth === "oauth" || !interactiveOAuth) && !oauth.available()) {
+              return { status: "vault" } as const;
+            }
+          }
+          // The SDK can attempt dynamic registration on a 401, before it returns
+          // needs-auth. For explicit browser OAuth, let Sign in own that first
+          // registration. For implicit OAuth, skip a known unauthenticated
+          // handshake only when this exact Vault scope has no saved login.
+          if (oauth && interactiveOAuth && (definition.auth === "oauth" ||
+            (!forceProbe && defDigest && this.authHints?.hasNeedsAuth(name, defDigest, oauth.url)))) {
+            checkSignOut = false;
+            failure = "storage";
+            const login = adapter.loginStatus(name, oauth.url, oauth.storage);
+            guard.assertCurrent();
+            if (login === "unavailable") throw new Error(failureMessages[failure]);
+            checkSignOut = login !== "missing";
+            if (login === "missing" || (definition.auth === "oauth" && login !== "saved")) {
+              failure = "confirmation";
+              return { status: "needs-auth" } as const;
+            }
+          }
+          failure = "session";
+          probed = true;
+          const result = await manager.connect(name, { ...definition, roots: false }, guard.signal);
+          failure = "confirmation";
+          return result;
+        }));
         guard.assertCurrent();
         if (route.status !== "connected") {
-          if (route.status !== "needs-auth") { state.error = "The service did not finish connecting."; console.error(`[promi] MCP connection ${name} failed:`, JSON.stringify({ ...route, client: undefined }).slice(0, 600)); }
-          state.status = route.status === "needs-auth" ? "needs-auth" : "failed"; return;
+          if (route.status === "vault") failConnection(state, "vault");
+          else if (route.status === "needs-auth") state.status = "needs-auth";
+          else failConnection(state, "incomplete");
+          return;
         }
+        failure = "catalogue";
+        oauth?.assertSafe([route.tools, route.resources, route.prompts]);
+        // Inspect before normalization: the runtime can spill large results to disk.
+        const checked = async <T>(pending: Promise<T>) => {
+          const value = await pending;
+          guard.assertCurrent();
+          oauth?.assertSafe(value);
+          return value;
+        };
         const prefix = resolveToolPrefix(definition, config.settings?.toolPrefix);
         const candidates = createToolSelectorCandidateIndex(new Set(route.tools.flatMap(t => [...getToolNameCandidates(t.name, name, prefix)])));
         const tools = route.tools.filter(tool => isToolAllowed(tool.name, name, prefix, definition.includeTools, definition.excludeTools, candidates))
@@ -419,20 +540,21 @@ export class NativeConnections {
           invoke: async (api, ctx, work) => {
             const owner = await this.callers.prove(api, ctx);
             await this.o.authority.beforePrivateUse(api.taskId, api.models);
+            await oauth?.beforeUse(owner.interactive && !owner.unattended);
             guard.assertCurrent(); owner.assertCurrent();
             const result = withElicitation && owner.interactive && !owner.unattended
               ? await withElicitation({ chatId: owner.chatId,
                 signal: AbortSignal.any([guard.signal, this.o.authority.assertTask(api.taskId, api.models), ...(ctx.abortSignal ? [ctx.abortSignal] : [])]),
                 check: () => { guard.assertCurrent(); owner.assertCurrent(); },
-                assertSafe: value => this.o.authority.assertSafe(api.taskId, value),
+                assertSafe: async value => { oauth?.assertSafe(value); await this.o.authority.assertSafe(api.taskId, value); },
               }, work)
               : await work();
             guard.assertCurrent(); owner.assertCurrent();
             return result;
           },
-          call: (params, signal) => withElicitation
+          call: (params, signal) => checked(withElicitation
             ? adapter.callToolPausingForElicitation(route.client, params, manager.getRequestOptions(name, signal))
-            : route.client.callTool(params, manager.getRequestOptions(name, signal)),
+            : route.client.callTool(params, manager.getRequestOptions(name, signal))),
           retainCanvasResult: async (api) => Boolean((await this.o.hostOperations.privateAttendance(api.taskId))?.fromMcpApp),
           preparePresentation: async (tool, args, result, api, ctx) => {
             if (definition.openUi === false) return undefined;
@@ -454,7 +576,7 @@ export class NativeConnections {
                   title: `Open ${name} app?`, message: "Show this service’s interactive page in your canvas and share this tool call’s input and result with it." }, signal);
                 if (reply.status !== "submitted" || !reply.confirmed) return;
                 check();
-                const page = await pages.readUiResource(name, uri, { signal });
+                const page = await checked(pages.readUiResource(name, uri, { signal }));
                 if (page.uri !== uri || page.mimeType?.toLowerCase().replace(/\s/g, "") !== adapter.ui.RESOURCE_MIME_TYPE ||
                   Buffer.byteLength(page.html) > 2 * 1024 * 1024) throw new Error("Unsupported MCP App resource");
                 check();
@@ -479,9 +601,9 @@ export class NativeConnections {
               }
             };
           },
-          getPrompt: (prompt, args, signal) => manager.getPrompt(name, prompt, args, signal),
-          read: (uri, signal) => manager.readResource(name, uri, signal),
-          list: (cursor, signal) => route.client.listResources(cursor ? { cursor } : {}, manager.getRequestOptions(name, signal)),
+          getPrompt: (prompt, args, signal) => checked(manager.getPrompt(name, prompt, args, signal)),
+          read: (uri, signal) => checked(manager.readResource(name, uri, signal)),
+          list: (cursor, signal) => checked(route.client.listResources(cursor ? { cursor } : {}, manager.getRequestOptions(name, signal))),
         });
         const approval = definition.approveTools ?? config.settings?.approveTools;
         const requiresApproval = (original: (typeof tools)[number]) => {
@@ -532,6 +654,7 @@ export class NativeConnections {
         const app = wrap(`promi.mcp-app.${nativeMcpNamespace(name)}`, registrations.filter(tool => !visibleToModel(tool)));
         const { extension: modelExtension } = model, { extension: appExtension } = app;
         const sources = appExtension.tools?.length ? [model, app] : [model];
+        failure = "publication";
         state.pending = "publishing"; this.o.changed();
         await this.publish(() => {
           // A user may have disabled this source while publication waited for idle.
@@ -542,50 +665,50 @@ export class NativeConnections {
           }
           this.extensions.set(name, sources.map(source => source.extension));
           for (const source of sources) source.install();
-        });
+        }, guard.signal);
+        guard.assertCurrent();
+        // A failed handshake or failed publication must never keep credentials after idle lock.
+        try { await oauth?.retainAuthorizedLogin(); }
+        catch (error) {
+          if (!guard.signal.aborted) { guard.dispose(); failConnection(state, "storage"); this.o.changed(); }
+          throw error;
+        }
         guard.assertCurrent();
         published.set(name, sortedTools(route.tools));
         state.status = "connected"; state.tools = modelTools.size; state.resources = route.resources.length; state.listenState = route.listenState;
         this.authHints?.clear(name);
       };
-      let localAuthStatus: "authenticated" | "not_authenticated" | string | undefined;
-      if (interactiveOAuth && !guard.signal.aborted) {
-        localAuthStatus = await adapter.flow.getAuthStatus(name, { authStorageOptions, runtime: oauthRuntime, signal: guard.signal }).catch(() => "not_authenticated");
+      try {
+        await connectApproved();
+      } catch (error) {
+        await manager.close(name).catch(() => {});
+        if (guard.signal.aborted) return;
+        if (error instanceof UnauthorizedError || (error instanceof SdkHttpError && error.status === 401)) {
+          state.status = "needs-auth";
+        } else {
+          failConnection(state, error instanceof PluginIdleWindowTimeout ? "busy" : failure);
+          console.error("[promi] MCP connection failed:", state.error);
+        }
       }
-      const skipNetworkProbe = !forceProbe && interactiveOAuth && resolvedUrl !== undefined
-        && localAuthStatus === "not_authenticated"
-        && (definition.auth === "oauth" || (this.authHints?.hasNeedsAuth(name, defDigest, resolvedUrl) ?? false));
-      if (skipNetworkProbe) {
-        state.status = "needs-auth";
-      } else {
-        try {
-          await connectApproved();
-        } catch (error) {
-          await manager.close(name).catch(() => {});
-          if (guard.signal.aborted) return;
-          console.error(`[promi] MCP connection ${name} failed:`, error instanceof Error ? error.stack ?? error.message : String(error));
-          state.error = "Could not connect. Check the service and retry.";
-          state.status = error instanceof UnauthorizedError || (error instanceof SdkHttpError && error.status === 401) ? "needs-auth" : "failed";
-        }
-        if (state.status === "needs-auth" && interactiveOAuth && resolvedUrl && !guard.signal.aborted) {
-          this.authHints?.recordNeedsAuth(name, defDigest, resolvedUrl);
-        }
+      if (!oauth || guard.signal.aborted || state.failureStage === "vault") return;
+      const credentials = oauth;
+      if (state.status === "needs-auth" && !credentials.available()) { locked(); return; }
+      const authStorageOptions = credentials.storage;
+      if (probed && state.status === "needs-auth" && defDigest) {
+        this.authHints?.recordNeedsAuth(name, defDigest, credentials.url);
       }
       const registerSignOut = () => {
         this.oauthSignOuts.set(name, { revision: randomUUID(), run: async () => {
           guard.assertCurrent();
           this.oauthSignOuts.delete(name);
           // Retire the connection and pending sign-in before clearing saved OAuth credentials.
-          guard.dispose();
-          await adapter.flow.removeAuth(name, { authStorageOptions, runtime: oauthRuntime, signal: configGuard.signal });
+          await credentials.signOut(storage => adapter.flow.removeAuth(name, { authStorageOptions: storage, runtime: oauthRuntime, signal: configGuard.signal }));
         } });
       };
       guard.signal.addEventListener("abort", () => this.oauthSignOuts.delete(name), { once: true });
-      if (interactiveOAuth && !guard.signal.aborted) {
+      if (checkSignOut && !guard.signal.aborted) {
         const available = async () => {
-          const status = skipNetworkProbe
-            ? localAuthStatus
-            : await adapter.flow.getAuthStatus(name, { authStorageOptions, runtime: oauthRuntime, signal: guard.signal });
+          const status = await adapter.flow.getAuthStatus(name, { authStorageOptions, runtime: oauthRuntime, signal: guard.signal });
           guard.assertCurrent();
           if (status === "not_authenticated") return;
           registerSignOut();
@@ -593,18 +716,22 @@ export class NativeConnections {
         try { await available(); } catch { /* Authentication management is optional; leave the connection status intact. */ }
       }
       if (state.status === "needs-auth" && interactiveOAuth && !guard.signal.aborted) {
-        const url = resolvedUrl;
-        if (!url) { delete state.pending; this.o.changed(); return; }
+        const url = adapter.resolveServerUrl(definition);
+        if (!url || url !== credentials.url) { delete state.pending; this.o.changed(); return; }
         const assertUrl = () => {
           if (adapter.resolveServerUrl(definition) !== url) throw new Error("Connection URL changed.");
         };
         this.signIns.set(name, new NativeMcpSignIn(guard, async hooks => {
           assertUrl();
-          const result = await adapter.flow.authenticate(name, url, definition, { ...hooks, authStorageOptions, runtime: oauthRuntime });
+          await credentials.beforeUse(true);
+          const result = await adapter.flow.authenticate(name, url, definition, { ...hooks, authStorageOptions: credentials.signIn(hooks.signal), runtime: oauthRuntime });
           if (result !== "authenticated") throw new Error("Sign-in incomplete.");
-        }, async () => {
+        }, async signal => {
           assertUrl();
-          try { await connectApproved(); } finally { delete state.pending; }
+          signal.throwIfAborted();
+          signal.addEventListener("abort", guard.dispose, { once: true });
+          try { await connectApproved(); }
+          finally { signal.removeEventListener("abort", guard.dispose); delete state.pending; }
           if (state.status !== "connected") throw new Error("Service did not accept sign-in.");
           this.authHints?.clear(name);
           const status = await adapter.flow.getAuthStatus(name, { authStorageOptions, runtime: oauthRuntime, signal: guard.signal }).catch(() => "not_authenticated");
@@ -621,7 +748,7 @@ export class NativeConnections {
     this.o.changed();
     const sameInventory = () => {
       configGuard.assertCurrent();
-      if (!isDeepStrictEqual(files, discover()) || !isDeepStrictEqual(pluginServers?.servers, this.o.pluginServers?.().servers)) {
+      if (!isDeepStrictEqual(files, discover(config.imports)) || !isDeepStrictEqual(pluginServers?.servers, this.o.pluginServers?.().servers)) {
         throw new Error("Connection definitions changed. Reload resources.");
       }
     };
@@ -683,8 +810,7 @@ export class NativeConnections {
       await refresh(name, { forceProbe });
     }).catch(error => {
       if (this.states.get(name) === state && !before) {
-        state.status = "failed";
-        state.error = "Could not update this connection. Reload resources to retry.";
+        failConnection(state, "refresh");
       }
       throw error;
     }).finally(() => {

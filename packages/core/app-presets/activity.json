@@ -1,0 +1,6 @@
+{
+  "description": "Show message counts for this chat after a click and one-time approval.",
+  "tools": ["this_thread"],
+  "args": { "type": "object", "properties": {}, "additionalProperties": false },
+  "example": {}
+}

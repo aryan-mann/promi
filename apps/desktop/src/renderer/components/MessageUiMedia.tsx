@@ -108,11 +108,15 @@ export function MessageUiImages({ node }: { readonly node: MessageUiElement }) {
 
 /** `<promi:image>`: a local image read through the trusted-folder policy (the canvas image route). Click opens it in the image viewer, which can also send it to the canvas. */
 export function MessageUiImage({ node }: { readonly node: MessageUiElement }) {
+  return <LocalMessageImage path={node.attributes.src ?? ""} alt={node.attributes.alt ?? ""} caption={node.attributes.caption} />;
+}
+
+export function LocalMessageImage({ path, alt, caption, sessionId: owner }: {
+  path: string; alt: string; caption?: string; sessionId?: string;
+}) {
   const connection = useCoreConnection();
   const canvas = useOptionalCanvas();
-  const sessionId = canvas?.sessionId;
-  const path = node.attributes.src ?? "";
-  const alt = node.attributes.alt ?? "";
+  const sessionId = owner ?? canvas?.sessionId;
   const [load, setLoad] = useState<Load<string>>({ status: "loading" });
   useEffect(() => {
     if (!connection || !sessionId) return;
@@ -131,7 +135,6 @@ export function MessageUiImage({ node }: { readonly node: MessageUiElement }) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [connection, path, sessionId]);
-  const caption = node.attributes.caption;
   return (
     <figure className="message-ui-image">
       {load.status === "ready"

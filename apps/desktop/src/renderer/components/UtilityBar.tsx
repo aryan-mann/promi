@@ -8,6 +8,7 @@ import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "rea
 import { activityStateOptions, automationStateOptions, bootstrapStateOptions, chatStateOptions, useCoreConnection } from "../app-state-query.js";
 import { setBrowserTabAttentionCount } from "../pwa-identity.js";
 import { unreadBadgeText } from "../chat-unread.js";
+import { selectWaitingChatIds } from "../chat-organization.js";
 import { chatRailAttention } from "../chat-rail-attention.js";
 import { scheduleSnoozeExpiry } from "../chat-snooze.js";
 import { SETTINGS_PAGES, type SettingsGroupId, type SettingsView } from "../settings-layout.js";
@@ -144,9 +145,6 @@ const selectAutomations = (envelope: Extract<CoreStateEnvelope, { section: "auto
 
 const selectRailChats = ({ state }: Extract<CoreStateEnvelope, { section: "chats" }>) => ({ chats: state.chats, workingIds: state.workingSessionIds });
 const selectProjectMembership = ({ state }: Extract<CoreStateEnvelope, { section: "bootstrap" }>) => ({ projects: state.projects, threads: state.projectThreads });
-
-const selectWaitingChatIds = ({ state }: Extract<CoreStateEnvelope, { section: "activity" }>) =>
-  [...new Set(state.interactions.map((interaction) => interaction.sessionId))];
 
 function useChatsAttention() {
   const connection = useCoreConnection();

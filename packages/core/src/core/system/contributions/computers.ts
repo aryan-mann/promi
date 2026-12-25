@@ -1,6 +1,6 @@
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import {
-  computerCommandSchema, computerCommandResultSchema, computerObservationSchema, computerOpenSchema, computerProviderSchema,
+  computerViewSchema, type ComputerStep, computerCommandSchema, computerCommandResultSchema, computerObservationSchema, computerOpenSchema, computerProviderSchema,
   computerSessionSchema, computerTargetsSchema,
   type ComputerBackendRequest, type ComputerCommand, type ComputerCommandResult, type ComputerOpen,
   type ComputerOpened, type ComputerSession, type ComputerSessionState, type ComputerTarget,
@@ -11,9 +11,10 @@ import { computerImageSize } from "./computer-images.js";
 import type { PluginComputerProvider } from "../plugins/contributions.js";
 
 export const COMPUTER_LEASE_MS = 60_000;
+const SEMANTIC_LEASE_MS = 5 * 60_000;
 const IDLE_MS = 10_000;
 const CALL_MS = 15_000;
-export type ComputerActor = { readonly kind: "human" } | { readonly kind: "agent"; readonly source: string };
+export type ComputerActor = { readonly kind: "human" } | { readonly kind: "agent"; readonly source: string; readonly rootTaskId?: number; readonly semantic?: boolean };
 export interface ComputerCaller { readonly plugin: string; readonly label: string; readonly generation: string; }
 interface LiveComputer {
   readonly chatId: string;
@@ -26,6 +27,9 @@ interface LiveComputer {
   tail: Promise<void>;
   queued: number;
   lastSequence: number;
+  view?: { id: string; labels: Map<string, string> };
+  stepPending?: boolean;
+  releaseOwner?: () => void;
   idleUntil: number;
   observation?: { id: string; at: number };
   readonly context?: string;
@@ -36,6 +40,7 @@ interface ComputerBrokerOptions {
   caller(source: string): ComputerCaller | undefined;
   run(chatId: string, provider: PluginComputerProvider, request: ComputerBackendRequest, signal: AbortSignal): Promise<unknown>;
   confirm(chatId: string, request: ComputerOpen, actor: ComputerActor, signal: AbortSignal, command?: ComputerCommand): Promise<boolean>;
+  confirmStep?(chatId: string, session: ComputerSession, step: ComputerStep, signal: AbortSignal, label?: string): Promise<boolean>;
   now?(): number;
   context?(chatId: string): string | undefined;
   changed?(chatId: string): void;
@@ -90,14 +95,14 @@ export class ComputerBroker {
     let record: LiveComputer | undefined;
     try {
       // The renderer/model cannot invent a device identity, display transform or consent label.
-      await this.validateTarget(chatId, provider, request.target, signal);
+      await this.validateTarget(chatId, provider, request.target, signal, owner);
       this.assertCaller(owner, caller);
       if (!await this.options.confirm(chatId, request, owner, signal)) throw denied();
       signal.throwIfAborted();
       this.current(provider);
       this.assertCaller(owner, caller);
       if (this.disposed || (owner.kind === "agent" && context !== this.options.context?.(chatId))) throw denied();
-      await this.validateTarget(chatId, provider, request.target, signal);
+      await this.validateTarget(chatId, provider, request.target, signal, owner);
       signal.throwIfAborted();
       this.current(provider);
       this.assertCaller(owner, caller);
@@ -106,7 +111,7 @@ export class ComputerBroker {
       if (this.retiring.has(backendKey(provider, request.target))) throw new AppError("busy", "This computer has not stopped cleanly. Stop its helper before reconnecting.");
       if (controls && this.controllers.has(request.target.deviceId)) throw new AppError("busy", "Someone already controls this computer. Give back control first.");
       const session = computerSessionSchema.parse({ id: randomUUID(), plugin: request.plugin, provider: request.provider,
-        target: request.target, scopes: request.scopes, expiresAt: this.now() + COMPUTER_LEASE_MS });
+        target: request.target, scopes: request.scopes, expiresAt: this.now() + (owner.kind === "agent" && owner.semantic ? SEMANTIC_LEASE_MS : COMPUTER_LEASE_MS) });
       Object.freeze(session.target); Object.freeze(session.scopes); Object.freeze(session);
       record = { chatId, actor: owner, provider, session, token: randomBytes(32).toString("base64url"), abort: new AbortController(),
         running: new Set(), tail: Promise.resolve(), queued: 0, lastSequence: 0,
@@ -128,10 +133,12 @@ export class ComputerBroker {
     if (record.actor.kind !== "human" || !sameToken(record.token, token)) throw denied();
     return this.call(record, computerCommandSchema.parse(input), signal);
   }
-  async callAgent(chatId: string, source: string, id: string, input: ComputerCommand, signal: AbortSignal): Promise<ComputerCommandResult> {
+  async callAgent(chatId: string, source: string, id: string, input: ComputerCommand, signal: AbortSignal, rootTaskId?: number): Promise<ComputerCommandResult> {
     const record = this.get(chatId, id);
     if (record.actor.kind !== "agent" || record.actor.source !== source) throw denied();
+    if (record.actor.rootTaskId !== rootTaskId) throw denied();
     const command = computerCommandSchema.parse(input);
+    if (record.actor.semantic && command.operation !== "close") throw denied();
     if (command.operation === "input") {
       this.assertLive(record);
       if (!record.session.scopes.includes("agent-input")) throw denied();
@@ -142,6 +149,50 @@ export class ComputerBroker {
       if (!approved) { this.end(record); throw denied(); }
     }
     return this.call(record, command, signal);
+  }
+
+  bindOwner(chatId: string, id: string, owner: AbortSignal, dispose: () => void) {
+    const record = this.get(chatId, id);
+    const end = () => this.end(record);
+    record.releaseOwner = () => { owner.removeEventListener("abort", end); dispose(); };
+    owner.addEventListener("abort", end, { once: true });
+    if (owner.aborted) { end(); throw denied(); }
+  }
+
+  /** A semantic control belongs to one view. Unlike an absolute pixel, a reference
+   * must be resolved and revalidated by the adapter AFTER the approval wait. */
+  async step(chatId: string, source: string, id: string, step: ComputerStep, signal: AbortSignal, rootTaskId: number) {
+    const record = this.get(chatId, id);
+    this.assertLive(record);
+    if (record.actor.kind !== "agent" || record.actor.source !== source || record.actor.rootTaskId !== rootTaskId || !record.actor.semantic || record.stepPending
+      || !record.session.scopes.includes("agent-observe")) throw denied();
+    if (step.kind !== "inspect" && (step.view !== record.view?.id || !record.session.scopes.includes("agent-input")
+      || this.controllers.get(record.session.target.deviceId) !== id)) throw denied();
+    const label = "ref" in step ? record.view?.labels.get(step.ref) : undefined;
+    if ("ref" in step && label === undefined) throw denied();
+    record.stepPending = true;
+    delete record.view;
+    const cancel = AbortSignal.any([signal, record.abort.signal]);
+    try {
+      Object.freeze(step);
+      if (step.kind !== "inspect" && !await this.options.confirmStep?.(chatId, record.session, step, cancel, label)) throw denied();
+      cancel.throwIfAborted(); this.assertLive(record);
+      const value = await this.run(chatId, record.provider, { operation: "step", session: record.session, step }, cancel, record);
+      cancel.throwIfAborted(); this.assertLive(record);
+      const view = computerViewSchema.parse(value);
+      if (view.image) {
+        if (step.kind !== "inspect" || !step.screenshot) throw denied();
+        const { data, mimeType } = view.image, bytes = Buffer.from(data, "base64");
+        const size = computerImageSize(bytes, mimeType);
+        if (bytes.length > 2_000_000 || bytes.toString("base64") !== data || detectImageContentType(bytes) !== mimeType || !size
+          || !size.width || !size.height || size.width > 16384 || size.height > 16384 || size.width * size.height > 32 * 1024 * 1024) throw denied();
+      }
+      const labels = new Map(view.controls.map(({ ref, label }) => [ref, label]));
+      if (labels.size !== view.controls.length) throw denied();
+      record.view = { id: view.view, labels };
+      return view;
+    } catch (error) { this.end(record); throw error; }
+    finally { record.stepPending = false; }
   }
 
   private call(record: LiveComputer, command: ComputerCommand, signal: AbortSignal): Promise<ComputerCommandResult> {
@@ -233,14 +284,18 @@ export class ComputerBroker {
     const current = this.options.caller(actor.source);
     if (!caller || !current || current.plugin !== caller.plugin || current.generation !== caller.generation) throw denied();
   }
-  private async validateTarget(chatId: string, provider: PluginComputerProvider, target: ComputerTarget, signal: AbortSignal): Promise<void> {
-    const current = await this.targets(chatId, provider.public.plugin, provider.public.id, signal);
+  private async validateTarget(chatId: string, provider: PluginComputerProvider, target: ComputerTarget, signal: AbortSignal, actor: ComputerActor): Promise<void> {
+    // Private proposals must never appear in the viewer/other plugins' target lists.
+    const current = actor.kind === "agent" && actor.semantic
+      ? computerTargetsSchema.parse(await this.run(chatId, provider, { operation: "resolve", targetId: target.id }, signal)).targets
+      : await this.targets(chatId, provider.public.plugin, provider.public.id, signal);
     if (!current.some((candidate) => equal(candidate, target))) throw denied();
   }
   private end(record: LiveComputer): void {
     if (this.live.get(record.session.id) !== record) return;
     this.live.delete(record.session.id);
     record.abort.abort();
+    record.releaseOwner?.();
     const key = backendKey(record.provider, record.session.target);
     this.ended.set(record.session.id, { record, phase: "stopping" });
     const ids = this.retiring.get(key) ?? new Set<string>();
@@ -256,7 +311,7 @@ export class ComputerBroker {
     try {
       await abortable(Promise.allSettled([...record.running]), AbortSignal.timeout(2000));
       const result = computerCommandResultSchema.parse(await this.run(record.chatId, record.provider,
-        { operation: "close", session: record.session }, AbortSignal.timeout(2000), record));
+        { operation: "close", session: record.session }, AbortSignal.timeout(record.actor.kind === "agent" && record.actor.semantic ? 10000 : 2000), record));
       if (result.operation !== "close") throw denied();
       if (this.controllers.get(record.session.target.deviceId) === record.session.id) this.controllers.delete(record.session.target.deviceId);
       const ids = this.retiring.get(key);
@@ -271,7 +326,7 @@ export class ComputerBroker {
   }
   private async run(chatId: string, provider: PluginComputerProvider, request: ComputerBackendRequest, signal: AbortSignal, record?: LiveComputer): Promise<unknown> {
     signal.throwIfAborted();
-    const timeout = request.operation === "open" ? Math.max(1, Math.min(COMPUTER_LEASE_MS, request.session.expiresAt - this.now())) : CALL_MS;
+    const timeout = request.operation === "step" ? 30000 : request.operation === "open" ? Math.max(1, Math.min(COMPUTER_LEASE_MS, request.session.expiresAt - this.now())) : CALL_MS;
     const combined = AbortSignal.any([signal, AbortSignal.timeout(timeout)]);
     const actual = Promise.resolve().then(() => {
       combined.throwIfAborted();

@@ -39,6 +39,8 @@ live launch covers that moment only. Do not carry it forward to later steps or s
 
 ## Verify without launching
 
+See [isolated full verification](docs/development/verification-cli.md) for `pnpm verify --full` and exact-source checks.
+
 Everything below is fair game and requires no window:
 
 - For each edit, use the [three-minute development check](docs/development/verification.md): `pnpm test <changed files>` in a shared tree or `pnpm test` for all local changes. It includes typechecking for code. Do not run the full gate on each iteration.
@@ -351,6 +353,8 @@ up. Cache-miss notices expire after ten seconds and are presentation state, neve
 transcript entries.
 
 ### Interactive UI
+
+See [runtime apps](docs/development/runtime-apps.md) for `promi_ui` and Canvas, [renderer guidance](docs/development/renderer.md) for generated message context, [Vault](docs/development/credential-vault.md) for scoped MCP OAuth, and [computer providers](docs/development/computer-providers.md) for supervised computer use.
 
 `InteractionBroker` is the shared wait/resume mechanism for UI that belongs in the renderer. A
 caller opens a Zod-defined request carrying `kind`, `sessionId`, and presentation data; the broker

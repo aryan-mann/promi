@@ -33,7 +33,7 @@ export class ChatHistory {
       const base = { chatId: row.id, title: row.title, archived: row.archived, updatedAt: row.updatedAt };
       if (options.withinThread) {
         for await (const item of this.visibleMessages(row.id, options.agentContext)) {
-          if (terms.every(t => item.text.toLocaleLowerCase().includes(t))) results.push({ ...base, snippet: snippetAround(item.text, terms[0] ?? ""), messageId: item.id, role: item.role, timestamp: item.timestamp });
+          if (terms.every(t => item.text.toLocaleLowerCase().includes(t))) results.push({ ...base, snippet: searchSnippet(item, terms, options.agentContext), messageId: item.id, role: item.role, timestamp: item.timestamp });
           if (results.length === 100) break;
         }
         continue;
@@ -41,7 +41,7 @@ export class ChatHistory {
       const title = row.title.toLocaleLowerCase(); let snippet: string | undefined;
       if (!terms.every(t => title.includes(t))) {
         for await (const item of this.visibleMessages(row.id, options.agentContext)) {
-          if (terms.every(t => item.text.toLocaleLowerCase().includes(t))) { snippet = snippetAround(item.text, terms[0] ?? ""); break; }
+          if (terms.every(t => item.text.toLocaleLowerCase().includes(t))) { snippet = searchSnippet(item, terms, options.agentContext); break; }
         }
         if (!snippet) continue;
       }
@@ -264,6 +264,14 @@ function legacyTrajectory(row: StoredSession, frozen: FrozenLegacy): P.SessionTr
     else if (m.role === "custom" && m.customType === "promi.notification" && m.details && typeof m.details === "object" && !Array.isArray(m.details)) items.push(P.sessionHistoryItemSchema.parse({ ...base, role: "notification", ...m.details, content: "" }));
   }
   return { sessionId: row.id, title: row.title, updatedAt: row.updatedAt, revision: frozen.hash, items: items.slice(-160) };
+}
+
+/** Only project human-facing user hits, after matching. A hidden metadata term may precede the visible hit. */
+export function searchSnippet(item: { role: string; text: string }, terms: readonly string[], agentContext = false): string {
+  if (agentContext || item.role !== "user") return snippetAround(item.text, terms[0] ?? "");
+  const preview = P.messagePreview(item.text, { search: true });
+  const lower = preview.toLocaleLowerCase();
+  return snippetAround(preview, terms.find(term => lower.includes(term)) ?? "");
 }
 
 /** At most 240 characters around the first occurrence of term, so the hit is visible. */

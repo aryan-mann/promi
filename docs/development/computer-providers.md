@@ -1,8 +1,8 @@
 # Computer provider host hooks
 
 Promi owns computer-session authority, the canvas and its transport client. Independently packaged
-plugins supply desktop backends. There is no built-in capture/control plugin, native helper download,
-OS permission change, remote listener or automatic screen capture in this feature.
+plugins supply desktop backends. The optional Computer use package offers a supervised assistant tool.
+No helper binary is bundled. Discovery and enabling alone do not install anything or capture a screen.
 
 ## Contract and discovery
 
@@ -13,7 +13,7 @@ Declare plugin host API **4** and a `computerProvider` contribution under the or
 {
   "apiVersion": 4,
   "defaultEnabled": false,
-  "package": "./com.promi/tools",
+  "native": { "contract": 1, "entry": "./com.promi/tools/main.mjs", "hostTools": ["example_computer_driver"] },
   "contributions": [{
     "kind": "computerProvider", "id": "desktop", "label": "My computer",
     "description": "Connect using a separately installed desktop adapter",
@@ -26,8 +26,7 @@ Declare plugin host API **4** and a `computerProvider` contribution under the or
 
 `enabledBy` may name a boolean configuration property. Declare only implemented capabilities;
 stream-only and observation/input-only plugins are valid. Discovery is metadata-only, not a helper
-startup, OS prompt, source enumeration or capture probe. Version/capability discovery uses the ordinary
-`promi:host-info` mechanism (`computer-providers`, `computer-host-service`). Disabled plugins supply
+startup, OS prompt, source enumeration or capture probe. Use the native host service below for provider discovery. Disabled plugins supply
 no adapters or launchers. No plugin ID/platform list is hardcoded in the renderer.
 
 The canonical runtime schemas/types are in `packages/protocol/src/computers.ts`, exported by the
@@ -38,17 +37,12 @@ separate from the plugin host API version and the application build generation.
 
 ## Backend handler
 
-Register the declared tool with **hidden** exposure. Core verifies the exact loaded package source,
-hidden exposure and the handler's TypeBox parameter schema before invoking it through Pi's genuine
-`runRegisteredTool` host path. A matching tool name in another plugin cannot impersonate the backend.
-This is a host action, not a model tool call: no transcript entry or ordinary model-tool policy hook
-is generated for it. The broker owns the permission checks instead.
+Declare the backend in `native.hostTools` with `callers: ["tools"]`. The host invokes that
+exact source in an owned, model-free native task. A matching name alone grants no authority.
+The handler returns `{ output: [], structuredOutput: ... }`; never put secrets into these tasks.
+The protocol workspace defines the allowed requests and results.
 
-The handler returns an ordinary tool result with `structuredContent` as follows. Its required
-`content`/`details` remain ordinary Pi fields; do not put credentials or raw frames in text content.
-Use a bounded TypeBox union matching the canonical backend request schema.
-
-| Request `operation` | Extra fields | `structuredContent` |
+| Request `operation` | Extra fields | `structuredOutput` |
 | --- | --- | --- |
 | `targets` | none | `{ targets: ComputerTarget[] }`, passive metadata only |
 | `open` | `session` | The exact approved `ComputerSession`, unchanged |
@@ -103,9 +97,9 @@ An independent plugin may expose its own ordinary model tools. Those calls retai
 validation, policy and cancellation. From a **genuine registered tool invocation** they may call:
 
 ```typescript
-await ctx.invokeHostService("promi.computers.v1", {
+await host.call(api, "promi.computers.v1", {
   operation: "present", provider: "desktop"
-});
+}, ctx);
 ```
 
 Without `plugin`, this presents an owned provider; supplying `plugin` selects a provider from another
@@ -133,16 +127,32 @@ A model change invalidates that grant; it cannot recall exported screenshots, an
 history may be sent to a subsequently selected model under ordinary chat behavior. The adapter must
 not log image bytes or keystrokes.
 
-There is no built-in model tool or autonomous computer agent. The normal plugin tool decides how to
+The optional plugin exposes one `computer` tool, not an autonomous agent. The plugin decides how to
 present observations/results, while the host owns authority. Raw backend credentials never go to the
 model or browser. Native/backend pairing and secret entry require a deliberate private host consumer;
 existing transcription-only Vault support is not a generic credential getter/proxy.
+
+### Semantic controls (agent only)
+
+An interactive provider plugin can obtain its source-specific cache directory and resolved chat
+via `context`. It may propose a private target and request `start` instead of pixel `open`.
+The host resolves that identifier through backend `resolve` (`targetId` → `{ targets }`) before and
+after approval. Do not publish private proposals through viewer `targets`. No viewer token or new
+HTTP operation is involved. The target describes a logical surface, not pixel input coordinates.
+
+`step` takes `sessionId` and a `computerStepSchema` value. The backend receives `session` and
+`step` and returns a bounded view with text, control references and labels, plus an optional PNG
+or JPEG only on explicit screenshot inspection. The broker checks encoded size, signature and
+pixel budget. Each input consumes the most recent view, needs control and a separate confirmation,
+and must be revalidated against the live control by the backend. End with `call` / `close`.
+These leases are limited to the initiating interactive root, source, chat and model, for at most
+five minutes. Do not mix semantic input with physical commands or add generic driver passthrough.
 
 ## Authority and lifecycle
 
 Human view, human input, agent observation and agent input are separate scopes. One controller holds
 the device at a time, even across displays; a second controller is refused until control is returned.
-Leases are volatile, expire after one minute and cannot be silently renewed. Human status heartbeats
+Pixel leases are volatile, expire after one minute and cannot be silently renewed. Human status heartbeats
 are required. Host checks current provider generation/source/enablement on every operation and during
 its watchdog. Plugin configuration participates in the generation. Global Reload, runtime reload,
 chat detach/disposal and host shutdown revoke access; model settlement revokes its agent leases.
@@ -183,8 +193,8 @@ must disclose their actual scope and refuse unenforceable confinement claims.
 not exercise a real device or the complete plugin/canvas workflow. Public-origin guards run before
 browser proxies rewrite Origin; viewer/control credentials use headers or bodies, never URLs.
 
-Keep `apps/desktop/scripts/computer-wire.mjs` in CLI import/resource copies. These hooks add no independently bundled
-extension or platform driver. After host source changes, adoption needs the usual separately approved
-Rebuild; future adapter package updates use the normal plugin lifecycle/Reload. Physical-device,
+Keep `apps/desktop/scripts/computer-wire.mjs` in CLI import/resource copies. The optional plugin ships separately from the platform driver. For bundled plugin source changes (including the Mac setup documented in
+`packages/built-in-plugins/computer-use/README.md`), production adoption requires a separately
+approved Rebuild. Independently installed adapters use the normal plugin lifecycle/Reload. Physical-device,
 actual WebRTC media and OS permission acceptance remain separate authorized tests, not established by
 mocked driver results or passing typecheck.

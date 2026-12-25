@@ -1,4 +1,5 @@
 import type {
+  RuntimeApp, RuntimeToolCall, RuntimeToolResult,
   VoxNexusDownload,
   AppCommand,
   AppCommandCompletion,
@@ -149,6 +150,9 @@ export interface WebSocketListenerOptions {
     resolveSessionImage(id: string, path: string): LocalImageDescriptor;
     resolveSessionFileImage(id: string, path: string): LocalImageDescriptor;
     listSessionFiles(id: string, path?: string, offset?: number): CanvasFileList;
+    openRuntimeApp?(id: string, app: RuntimeApp, theme: "dark" | "light"): { html: string; libraries: string[]; title: string; token?: string };
+    invokeRuntimeApp?(id: string, token: string, call: RuntimeToolCall, signal: AbortSignal): Promise<RuntimeToolResult>;
+    closeRuntimeApp?(id: string, token: string): void;
     readSessionFile(id: string, path: string): CanvasFileContent;
     resolveSessionFile(id: string, path: string): CanvasFileEntry;
     getReviewComparison(id: string, input: ReviewDiffRequest): Promise<ReviewComparison>;

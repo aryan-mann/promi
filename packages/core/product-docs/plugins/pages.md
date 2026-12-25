@@ -142,31 +142,6 @@ The helper asks the app to navigate to an existing chat. It resolves once naviga
 rejects for an unavailable chat. Navigating away closes a page bound to the old chat. IDs come from
 the page's data or available chat tools; opening a chat is navigation, not a new file/tool grant.
 
-## Native message components
+## Inline displays
 
-A `messageComponent` is a declarative response template, not an HTML page. It has no script, file
-bridge or page permissions. It shares the contributions list and unique IDs:
-
-```json
-{
-  "kind": "messageComponent", "id": "note", "description": "A short reading note.",
-  "contractVersion": 1, "entry": "./com.promi/ui/note.xml",
-  "props": { "type": "object", "additionalProperties": false,
-    "properties": { "text": { "type": "string", "maxLength": 500 } }, "required": ["text"] }
-}
-```
-
-For plugin `reading-list`, a template `<html:p class="border rounded p-3">{{text}}</html:p>` can be
-used as `<reading-list:note text="Read chapter two" />` inside a standalone
-`<promi:ui version="1" id="reading">…</promi:ui>` response.
-
-Use the exact plugin name as namespace; `html` and `promi` are reserved. Props are strict scalars,
-not objects or executable expressions. Templates are regular UTF-8 `.xml` files within `com.promi/`,
-at most 50 KB, without symlinks/traversal. Bindings are values, not markup. Validated identifiers and
-scoped utility classes apply. `children: true` requires exactly one empty `<promi:children />` slot.
-Same-plugin template references are allowed without cycles; cross-plugin references are not.
-Gate dependencies together: filtering out a dependency with `enabledBy` withholds that plugin's
-message components, not unrelated pages/plugins. Explicit Reload picks up validated changes.
-
-MCP Apps are separate server-provided `ui://` resources, not these manifest contributions. They
-require an actually installed MCP Apps host capability; a generic page does not enable it.
+Plugin pages and [inline apps](promi://apps.md) are separate. Apps do not inherit plugin page permissions or plugin code. Older message component registrations do not make XML in assistant prose executable. Use a file-based [component](promi://apps/components.md) or [preset](promi://apps/presets.md) for reusable inline displays.

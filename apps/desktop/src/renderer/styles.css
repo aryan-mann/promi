@@ -1421,7 +1421,7 @@ button:disabled {
   gap: 10px;
   --settings-desc-size: 12px;
 }
-.connections-dialog .connection-list { min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+.connections-dialog .connection-list { display: block; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
 .connections-dialog .settings-line {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1431,7 +1431,6 @@ button:disabled {
   border-bottom: 1px solid var(--border);
 }
 .connections-dialog .settings-line:last-child { border-bottom: 0; }
-.connections-dialog .settings-line-side { display: contents; }
 .connections-dialog .settings-line-control { grid-area: 1 / 2; }
 .connections-dialog .settings-line-status { grid-area: 2 / 1 / 3 / -1; text-align: start; padding-left: 17px; }
 .connections-dialog .settings-line-status p { margin: 0; }
@@ -5091,14 +5090,9 @@ button.notification-message-heading:hover,
 
 .message.user .message-image-thumbnails + .markdown { margin-top: 8px; }
 
-.message.user.quick-message [data-slot="bubble"] {
-  max-width: min(520px, 78%);
-}
-
 /* Phones are narrow enough that the desktop caps squeeze both sides into thin columns. */
 @media (max-width: 760px) {
   .message.user [data-slot="bubble"],
-  .message.user.quick-message [data-slot="bubble"],
   .message.assistant.simple-bubble [data-slot="bubble"] {
     max-width: 90%;
   }
@@ -5106,39 +5100,6 @@ button.notification-message-heading:hover,
   .message.user [data-slot="bubble"]:has(.ui-reply-card) {
     width: 90%;
   }
-}
-
-.message.user.quick-message .message-body {
-  display: flex;
-  gap: 5px;
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--border-soft));
-  background: var(--accent-soft);
-  color: var(--text-dim);
-  font-weight: 450;
-  text-align: left;
-  flex-direction: column;
-}
-
-.quick-message-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 650;
-  letter-spacing: 0.035em;
-  text-transform: uppercase;
-}
-
-.quick-message-label svg {
-  width: 13px;
-  height: 13px;
-}
-
-.quick-message-note {
-  color: var(--text);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
 }
 
 .markdown {
@@ -8773,6 +8734,8 @@ button.skill-reference:focus-visible {
 .settings-line-head .settings-info { margin-left: 6px; vertical-align: -2px; }
 .settings-line-title code { font-size: 12.5px; }
 .settings-line-side { display: grid; min-width: 0; gap: 4px; text-align: end; }
+/* Keep this outside @layer promi so the dialog's controls and status share the row grid at every width. */
+.connections-dialog .settings-line-side { display: contents; }
 .settings-line-side:not(:has(> .settings-line-control)) { grid-column: 2; }
 .settings-line-status { min-width: 0; max-width: 100%; color: var(--text-faint); font-size: var(--settings-desc-size); line-height: 1.4; overflow-wrap: anywhere; }
 .settings-main .settings-line .settings-line-status p { max-width: none; margin: 0; font-size: 12px; }

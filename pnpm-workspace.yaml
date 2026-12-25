@@ -46,6 +46,7 @@ peerDependencyRules:
     '@glideapps/glide-data-grid>react-dom': '19'
 
 patchedDependencies:
+  'pi-mcp-adapter@7.0.0': patches/pi-mcp-adapter@7.0.0.patch
   'node-gyp@12.4.0': patches/node-gyp@12.4.0.patch
   '@anthropic-ai/sandbox-runtime@0.0.83': patches/@anthropic-ai__sandbox-runtime@0.0.83.patch
   '@anthropic-ai/sdk@0.129.0': patches/@anthropic-ai__sdk@0.129.0.patch

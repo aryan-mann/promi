@@ -1,4 +1,5 @@
 import type { ChatMetadata } from "@promi/protocol";
+import { isBackground } from "./chat-organization.js";
 
 export type CompletionTimes = ReadonlyMap<string, number>;
 
@@ -11,6 +12,7 @@ export function newlyCompletedChats(
   chats: readonly ChatMetadata[],
 ): readonly ChatMetadata[] {
   return chats.filter((chat) =>
+    !isBackground(chat) &&
     chat.lastCompletedAt !== undefined &&
     chat.lastCompletedAt > (previous.get(chat.id) ?? chat.lastCompletedAt),
   );

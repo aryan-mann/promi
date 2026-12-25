@@ -7,6 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 
 import { activityStateOptions, chatStateOptions, useCoreConnection } from "../app-state-query.js";
+import { isBackground, selectWaitingChatIds } from "../chat-organization.js";
 import { recentChatAvatar } from "./recent-chat-rail.js";
 import { useMobileLayout } from "../use-mobile-layout.js";
 import { Button } from "./ui/button.js";
@@ -23,7 +24,6 @@ const SECTION_LABEL: Record<AgentState, string> = { needs: "Needs you", unread: 
 /** Finished chats you've already opened stay listed this long. */
 const RECENT_DONE_MS = 2 * 60 * 60 * 1000;
 const MAX_RECENT_DONE = 5;
-const EMPTY: readonly string[] = [];
 
 /** The open island's sections, always in this order. */
 type PanelSection = "needs" | "review" | "today";
@@ -50,7 +50,7 @@ function itemSubtitle(item: PanelItem, now: number): string {
 
 const selectChats = (envelope: Extract<CoreStateEnvelope, { section: "chats" }>) => envelope.state;
 const selectActivity = (envelope: Extract<CoreStateEnvelope, { section: "activity" }>) => ({
-  waiting: envelope.state.interactions.map((interaction) => interaction.sessionId),
+  waiting: selectWaitingChatIds(envelope),
   asks: envelope.state.interactions.map((interaction) => ({
     sessionId: interaction.sessionId,
     title: "title" in interaction ? interaction.title : undefined,
@@ -195,8 +195,13 @@ export function DynamicIsland({ mainChatId, activeChatId, promiOpen = false, onO
   const [error, setError] = useState<string>();
   const rootRef = useRef<HTMLDivElement>(null);
   const hoverTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const workingCount = chatState?.workingSessionIds.length ?? 0;
-  const now = useNow(open || workingCount > 0);
+  // Keep all chats in the authoritative cache; only human requests cross the background boundary.
+  const waiting = useMemo(() => new Set(activity?.waiting), [activity?.waiting]);
+  const working = useMemo(() => new Set(chatState?.workingSessionIds), [chatState?.workingSessionIds]);
+  const visibleChats = useMemo(() => chatState?.chats.filter(chat => !isBackground(chat) || waiting.has(chat.id)) ?? [],
+    [chatState?.chats, waiting]);
+  const hasVisibleWork = visibleChats.some(chat => !isBackground(chat) && working.has(chat.id));
+  const now = useNow(open || hasVisibleWork);
 
   // Ask Promi itself: whether it's working, and its latest reply (re-read when a new message lands).
   const promiChat = chatState?.chats.find((chat) => chat.id === mainChatId);
@@ -222,11 +227,9 @@ export function DynamicIsland({ mainChatId, activeChatId, promiOpen = false, onO
 
 
   const agents = useMemo(() => {
-    const working = new Set(chatState?.workingSessionIds ?? EMPTY);
-    const waiting = new Set(activity?.waiting ?? EMPTY);
     const list: Agent[] = [];
     let recentDone = 0;
-    const byRecency = [...(chatState?.chats ?? [])].sort((a, b) => finishedAt(b) - finishedAt(a));
+    const byRecency = [...visibleChats].sort((a, b) => finishedAt(b) - finishedAt(a));
     for (const chat of byRecency) {
       // Ask Promi speaks for itself in the summary; agents are the other chats.
       if (chat.archived || chat.kind === "profile") continue;
@@ -241,7 +244,7 @@ export function DynamicIsland({ mainChatId, activeChatId, promiOpen = false, onO
       list.push({ chat, state, ...(operation ? { operation: { label: operation.label, startedAt: operation.startedAt } } : {}) });
     }
     return list;
-  }, [activity, chatState, now]);
+  }, [activity, working, waiting, visibleChats, now]);
 
   const counts = useMemo(() => {
     const result: Record<AgentState, number> = { needs: 0, unread: 0, working: 0, done: 0 };
@@ -263,8 +266,8 @@ export function DynamicIsland({ mainChatId, activeChatId, promiOpen = false, onO
   const promiLine = promiOpen ? undefined : promiAsk ? "Promi needs your OK" : promiWorking ? "Promi is thinking…"
     : promiUnread && promiLatest ? plainLine(promiLatest).length > SHORT_REPLY ? "Promi replied" : gist(promiLatest) : undefined;
   const elsewhere = (chat: ChatMetadata) => !chat.archived && chat.kind !== "profile" && chat.id !== activeChatId;
-  const approvals = (chatState?.chats ?? []).filter((chat) => elsewhere(chat) && (activity?.waiting.includes(chat.id) ?? false)).length;
-  const reviews = (chatState?.chats ?? []).filter((chat) => elsewhere(chat) && chat.needsAttention && !(activity?.waiting.includes(chat.id) ?? false)).length;
+  const approvals = visibleChats.filter((chat) => elsewhere(chat) && waiting.has(chat.id)).length;
+  const reviews = visibleChats.filter((chat) => elsewhere(chat) && chat.needsAttention && !waiting.has(chat.id)).length;
   const line: TickerLine = promiLine ? { key: "promi", tone: promiAsk ? "needs" : promiWorking ? "working" : "unread", text: promiLine }
     : approvals ? { key: "needs", tone: "needs", text: `${plural(approvals, "chat needs", "chats need")} your approval` }
     : reviews ? { key: "unread", tone: "unread", text: `${plural(reviews, "chat needs", "chats need")} review` }
@@ -337,18 +340,15 @@ export function DynamicIsland({ mainChatId, activeChatId, promiOpen = false, onO
 
   // Needs your approval: asking a question. Needs review: unread. Earlier: any other chat with a message in the last day, read or not.
   const panelItems = useMemo(() => {
-    const working = new Set(chatState?.workingSessionIds ?? EMPTY);
-    const waiting = new Set(activity?.waiting ?? EMPTY);
     const items: PanelItem[] = [];
     let today = 0;
-    const byRecency = [...(chatState?.chats ?? [])].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
+    const byRecency = [...visibleChats].sort((a, b) => b.lastMessageAt - a.lastMessageAt);
     for (const chat of byRecency) {
       // Ask Promi has its own panel; the island lists only other chats.
       if (chat.archived || chat.kind === "profile") continue;
-      const isWorking = working.has(chat.id);
-      // The chat on screen is already in front of you: it never needs approval or review here,
-      // but it still belongs with the other recent chats under Earlier.
-      const onScreen = chat.id === activeChatId;
+      const isWorking = !isBackground(chat) && working.has(chat.id);
+      // Don't move a surfaced background request into Earlier just because it was opened.
+      const onScreen = !isBackground(chat) && chat.id === activeChatId;
       let section: PanelSection | undefined = onScreen ? undefined : waiting.has(chat.id) ? "needs" : chat.needsAttention ? "review" : undefined;
       if (!section && (isWorking || now - chat.lastMessageAt < TODAY_MS) && today < MAX_TODAY) { section = "today"; today += 1; }
       if (!section) continue;
@@ -356,7 +356,7 @@ export function DynamicIsland({ mainChatId, activeChatId, promiOpen = false, onO
       items.push({ chat, section, working: isWorking, ...(operation ? { operation: { label: operation.label, startedAt: operation.startedAt } } : {}) });
     }
     return items;
-  }, [activity, activeChatId, chatState, now]);
+  }, [activity, activeChatId, working, waiting, visibleChats, now]);
   const focusSection = mobile && openGroup ? SECTION_FOR_STATE[openGroup] : undefined;
   const sections = PANEL_SECTIONS.filter((section) => !focusSection || section.id === focusSection)
     .map((section) => ({ ...section, items: panelItems.filter((item) => item.section === section.id) }))

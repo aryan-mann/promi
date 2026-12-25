@@ -3,6 +3,7 @@ import {
   chatDisplayModeSchema,
   chatEmojiSchema,
   chatFieldSetBySchema,
+  chatVisibilitySchema,
   chatInfoSchema,
   chatParentRelationSchema,
   chatResourceListSchema,
@@ -44,6 +45,10 @@ export const storedSessionBaseSchema = z.object({
   modelRef: z.string().optional(),
   archived: z.boolean().default(false),
   pinned: z.boolean().default(false),
+  /** Read-only projection from automation_chat_origins; never written through the chat. */
+  automationRun: z.boolean().optional(),
+  visibility: chatVisibilitySchema.optional(),
+  visibilitySetBy: chatFieldSetBySchema.optional(),
   snoozedTill: z.number().int().optional(),
   snoozeSetBy: chatFieldSetBySchema.optional(),
   displayMode: chatDisplayModeSchema.optional(),

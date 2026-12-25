@@ -12,6 +12,7 @@ import type { NativePluginManagerOptions } from "./manager.js";
  * beside native-bootstrap.mjs; no profile/package-cache enumeration belongs here. */
 export const NATIVE_APPLICATION_ASSETS = Object.freeze([
   { root: "built-in-plugins/todo-board", source: "Optional" },
+  { root: "built-in-plugins/computer-use", source: "Optional" },
   { root: "built-in-plugins/pi-web-search", source: "Optional" },
   { root: "built-in-plugins/time-awareness", source: "Core" },
 ] as const);

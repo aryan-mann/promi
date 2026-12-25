@@ -2,7 +2,7 @@
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import * as api from "@promi/client";
-import type { CanvasTextFileContent, CoreConnection } from "@promi/protocol";
+import type { CanvasTextFileContent, CoreConnection, RuntimeApp } from "@promi/protocol";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, createElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
@@ -16,6 +16,12 @@ import { MarkdownDocumentCanvas } from "./MarkdownDocumentCanvas.js";
 import { TableDocumentCanvas } from "./TableDocumentCanvas.js";
 import { fileContentOptions } from "./file-queries.js";
 import type { TableAction, TableEditorState } from "./table-editor/table-model.js";
+
+// Observe the input sent to the shared viewer without starting a sandbox session.
+vi.mock("../components/RuntimeAppView.js", () => ({
+  RuntimeAppView: ({ app, sessionId }: { app: RuntimeApp; sessionId: string }) =>
+    createElement("output", { "data-session": sessionId }, JSON.stringify(app)),
+}));
 
 // Exercise the real table model and both views without the canvas drawing surface.
 vi.mock("./table-editor/TableGrid.js", () => ({
@@ -85,6 +91,34 @@ function type(content: string) {
 function table(current: CanvasTextFileContent) {
   render(createElement(TableDocumentCanvas, { file: current, kind: "csv" }));
 }
+
+it("previews a saved TSX file and its unsaved source without writing to disk", () => {
+  const original = file("chart.tsx", "export default () => <p>Original</p>");
+  const draft = "export default () => <p>Draft</p>";
+  const write = vi.spyOn(api, "writeSessionFile");
+  render(createElement(DocumentCanvas, { file: original }));
+  const viewer = () => host.querySelector('[data-semantic-id="app-file-preview"] output');
+  expect(viewer()?.getAttribute("data-session")).toBe(canvas.sessionId);
+  expect(viewer()?.textContent).toBe(JSON.stringify({ type: "app", path: original.path }));
+  click("Edit file");
+  expect(host.querySelector("textarea")?.value).toBe(original.content);
+  type(draft);
+  click("Preview file");
+  expect(viewer()?.textContent).toBe(JSON.stringify({ type: "jsx", source: draft }));
+  click("Edit file");
+  expect(host.querySelector("textarea")?.value).toBe(draft);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it("retains read-only JSX source without previewing a truncated app", () => {
+  const original = file("chart.jsx", "export default () => <p>Partial");
+  render(createElement(DocumentCanvas, { file: { ...original, editable: false, truncated: true } }));
+  expect(host.querySelector('[data-semantic-id="document-preview-too-large"]')).not.toBeNull();
+  expect(host.querySelector("output")).toBeNull();
+  click("View source");
+  expect(host.textContent).toContain(original.content);
+  expect(host.querySelector("textarea")).toBeNull();
+});
 
 it("carries a conflicting text draft into the grid and only patches the new base after Keep my version", async () => {
   const original = file("people.csv", "name\nbase\n");

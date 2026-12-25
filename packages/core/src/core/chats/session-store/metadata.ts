@@ -164,8 +164,9 @@ function readSessions(
     SELECT id, session_file, cwd, title, user_managed_title, kind, created_at, updated_at,
       last_message_at, message_count, last_completed_at, last_notification_at, last_viewed_at,
       import_source, model_ref, archived, pinned, snoozed_till, temporary, parent_chat_id, emoji, emoji_set_by,
-      display_mode, snooze_set_by
-    FROM chats ${chatFilter}
+      display_mode, snooze_set_by, v.visibility, v.set_by AS visibility_set_by,
+      EXISTS(SELECT 1 FROM automation_chat_origins WHERE session_id = chats.id) AS automation_run
+    FROM chats LEFT JOIN chat_visibility v ON v.chat_id = chats.id ${chatFilter}
   `).all(...args) as unknown as ChatRow[];
   return rows.flatMap((row, index) => {
     const replies = unread.get(row.id);
@@ -189,6 +190,8 @@ function readSessions(
       ...(row.model_ref === null ? {} : { modelRef: row.model_ref }),
       archived: row.archived === 1,
       pinned: row.pinned === 1,
+      ...(row.automation_run === 1 ? { automationRun: true } : {}),
+      ...(row.visibility === null ? {} : { visibility: row.visibility, visibilitySetBy: row.visibility_set_by }),
       ...(row.snoozed_till === null ? {} : { snoozedTill: row.snoozed_till }),
       ...(row.snoozed_till === null || row.snooze_set_by === null ? {} : { snoozeSetBy: row.snooze_set_by }),
       temporary: row.temporary === 1,
@@ -229,7 +232,9 @@ export function toProductMetadata(session: StoredSession): ChatMetadata {
     // Retained on disk for historical readers; no longer part of active chat organization.
     tags: [],
     archived: session.archived,
+    ...(session.automationRun ? { automationRun: true } : {}),
     ...(session.pinned ? { pinned: true } : {}),
+    ...(session.visibility ? { visibility: session.visibility, visibilitySetBy: session.visibilitySetBy } : {}),
     ...(session.snoozedTill === undefined ? {} : { snoozedTill: session.snoozedTill }),
     ...(session.snoozedTill !== undefined && session.snoozeSetBy ? { snoozeSetBy: session.snoozeSetBy } : {}),
     ...(session.displayMode ? { displayMode: session.displayMode } : {}),

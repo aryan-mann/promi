@@ -114,7 +114,7 @@ export function handleModelRoutes(context: HttpRouteContext): boolean {
       const { revision } = mcpReconnectRequestSchema.parse(value);
       await options.service.reconnectMcpServer(decodeURIComponent(server), revision);
       json(response, 200, mcpReconnectResultSchema.parse({ accepted: true }));
-    }).catch((error) => json(response, 409, { error: error instanceof PluginIdleWindowTimeout || error instanceof AppError ? error.message : "Connection changed or unavailable. Refresh before retrying." }));
+    }).catch((error) => json(response, 409, { error: error instanceof PluginIdleWindowTimeout || error instanceof AppError ? error.message : "Reconnect unavailable. Wait for any pending action, then run /reload to refresh connections." }));
     return true;
   }
   const mcpEnabled = /^\/app\/connections\/([^/]+)\/enabled$/.exec(url?.pathname ?? "");

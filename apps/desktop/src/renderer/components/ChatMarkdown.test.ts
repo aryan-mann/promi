@@ -262,7 +262,7 @@ describe("review set references", () => {
     const markup = renderToStaticMarkup(createElement(XmlContent, { block }));
     expect(markup).toContain('data-semantic-id="review-set-reference"');
     expect(markup).toContain("Review comments");
-    expect(markup).toContain("Set 00000000");
+    expect(markup).not.toContain("Set 00000000");
     expect(markup).not.toContain("Copy raw XML");
   });
 

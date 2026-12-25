@@ -17,7 +17,7 @@
   },
   "scripts": {
     "build": "pnpm --filter @promi/runtime build && vite build",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "pnpm -w exec tsc -p packages/core/tsconfig.json"
   },
   "dependencies": {
     "@anthropic-ai/sandbox-runtime": "0.0.83",
@@ -36,6 +36,7 @@
     "croner": "^11.0.0",
     "json-logic-js": "2.0.5",
     "pi-mcp-adapter": "7.0.0",
+    "promi-typescript": "npm:typescript@5.9.3",
     "socket.io": "^4.8.4",
     "typebox": "1.4.3",
     "ws": "^8.23.3",

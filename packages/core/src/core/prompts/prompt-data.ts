@@ -51,8 +51,6 @@ export interface NativePromptSnapshot {
   reviewDatabaseFile?: string;
   sandbox: "protected" | "unprotected";
   roots: readonly PromptRoot[];
-  /** Approved, enabled components described by the SDK-free protocol registry helper. */
-  messageUiGuide?: string;
   /** Host-only authentication entry label, e.g. Settings → Models; status-only, never a value. */
   authenticationEntry?: string;
 }

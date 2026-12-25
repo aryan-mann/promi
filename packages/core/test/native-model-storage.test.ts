@@ -211,7 +211,9 @@ describe("persistent native model storage (UNRUN)", () => {
     expect(await readFile(f.paths.authFile)).toEqual(original); await rm(alias);
     await rm(f.paths.authFile); await writeFile(alias, original, { mode: 0o600 }); await symlink(alias, f.paths.authFile);
     expect(() => f.reopen()).toThrow(); await rm(f.paths.authFile); await rm(alias);
-    await writeFile(f.paths.authFile, original, { mode: 0o644 }); expect(() => f.reopen()).toThrow();
+    await writeFile(f.paths.authFile, original, { mode: 0o600 });
+    // Create the unsafe fixture explicitly: umask 077 would silently turn 0644 into 0600.
+    await chmod(f.paths.authFile, 0o644); expect(() => f.reopen()).toThrow();
     await chmod(f.paths.authFile, 0o600); f.reopen();
     f.lock.release(); await expect(f.storage.credentials.list()).rejects.toThrow();
   });

@@ -13,6 +13,8 @@ import {
 import { useState, type ComponentType, type ReactNode } from "react";
 import { z } from "zod";
 
+import { promptAttributes } from "@promi/protocol";
+import { SentDetails, sentPicks, sentPrompt, sentReference, type SentContext } from "./SentContext.js";
 import { useOptionalCanvas } from "../canvas/actions.js";
 import { canvasRequest } from "../canvas/types.js";
 import { decodeXmlEntities, type XmlContentBlock } from "../chat-content-segments.js";
@@ -31,6 +33,8 @@ export interface XmlContentEntry {
   readonly body: "opaque" | "reference";
   readonly description: string;
   readonly renderer: XmlRenderer;
+  /** When valid, this block belongs above the optional user bubble. */
+  readonly sent?: (block: XmlContentBlock) => SentContext | undefined;
 }
 
 const skillAttributes = z.object({
@@ -44,6 +48,8 @@ const uiReplyAttributes = z.object({
 }).strict();
 const uiReplyValues = z.record(z.string(), z.union([z.string(), z.boolean()]));
 const reviewAttributes = z.object({
+  count: z.string().regex(/^[1-9]\d{0,2}$/u).refine(value => Number(value) <= 200).optional(),
+  repo: z.string().startsWith("/").max(4096).optional(),
   path: z.string().refine((value) => value.startsWith("/") && value.endsWith("/reviews.sqlite")),
   set: z.string().regex(/^[a-f\d]{8}-[a-f\d]{4}-[1-5][a-f\d]{3}-[89ab][a-f\d]{3}-[a-f\d]{12}$/iu),
 }).strict();
@@ -62,6 +68,16 @@ export function createXmlContentRegistry(entries: readonly XmlContentEntry[]): R
 
 export const xmlContentRegistry = createXmlContentRegistry([
   {
+    name: "promi:picks", attributes: z.object({}).strict(), body: "opaque",
+    description: "Selected excerpts with read-only source references and user notes.",
+    renderer: XmlContentCard, sent: sentPicks,
+  },
+  {
+    name: "promi:prompt", attributes: promptAttributes, body: "opaque",
+    description: "Expanded prompt template and literal user arguments.",
+    renderer: XmlContentCard, sent: sentPrompt,
+  },
+  {
     name: "promi:attachment",
     attributes: z.object({
       name: z.string().optional(), kind: z.string().optional(),
@@ -69,15 +85,15 @@ export const xmlContentRegistry = createXmlContentRegistry([
       warning: z.string().optional(), path: z.string().optional(),
       "inline-image": z.string().regex(/^\d+$/u).optional(),
     }).strict(),
-    body: "opaque", description: "Read-only upload reference or older extracted attachment.", renderer: AttachmentReference,
+    body: "opaque", description: "Read-only upload reference or older extracted attachment.", renderer: AttachmentReference, sent: sentReference,
   },
   {
     name: "promi:skill", attributes: skillAttributes,
-    body: "reference", description: "Skill file reference with opaque instructions.", renderer: SkillReference,
+    body: "reference", description: "Skill file reference with opaque instructions.", renderer: SkillReference, sent: sentReference,
   },
   {
     name: "promi:review-set", attributes: reviewAttributes,
-    body: "reference", description: "Local review discussion set reference.", renderer: ReviewSetReference,
+    body: "reference", description: "Local review discussion set reference.", renderer: ReviewSetReference, sent: sentReference,
   },
   {
     name: "promi:deferred-wait",
@@ -92,7 +108,7 @@ export const xmlContentRegistry = createXmlContentRegistry([
   },
   {
     name: "promi:ui-reply", attributes: uiReplyAttributes,
-    body: "opaque", description: "Submitted response-native form values as JSON.", renderer: UiReplyCard,
+    body: "opaque", description: "Submitted response-native form values as JSON.", renderer: UiReplyCard, sent: sentReply,
   },
 ]);
 
@@ -100,6 +116,11 @@ function validatedAttributes(block: XmlContentBlock, entry: XmlContentEntry) {
   if (new Set(block.attributes.map((attribute) => attribute.name)).size !== block.attributes.length) return undefined;
   const result = entry.attributes.safeParse(Object.fromEntries(block.attributes.map(({ name, value }) => [name, value])));
   return result.success ? result.data : undefined;
+}
+
+export function sentXmlContext(block: XmlContentBlock): SentContext | undefined {
+  const entry = xmlContentRegistry.get(block.tagName);
+  return entry?.sent && validatedAttributes(block, entry) ? entry.sent(block) : undefined;
 }
 
 export function XmlContent({ block }: XmlRendererProps) {
@@ -195,12 +216,38 @@ export function uiReplyValuesOf(block: XmlContentBlock): Readonly<Record<string,
   }
 }
 
-function UiReplyCard({ block }: XmlRendererProps) {
+function replySummary(block: XmlContentBlock) {
   const values = uiReplyValuesOf(block);
-  if (!values) return <XmlContentCard block={block} />;
+  if (!values) return undefined;
   const entries = Object.entries(values);
   const title = attributeValue(block, "title")?.trim();
-  const count = entries.length === 1 ? "1 answer" : `${String(entries.length)} answers`;
+  const count = entries.length === 1 ? "1 answer" : `${entries.length} answers`;
+  return { entries, label: title ? `${title} · ${count}` : count };
+}
+
+function ReplyValues({ entries }: { entries: [string, string | boolean][] }) {
+  return entries.length > 0 ? (
+    <dl className="ui-reply-values">
+      {entries.map(([name, value]) => (
+        <div key={name} className="ui-reply-value">
+          <dt>{name}</dt>
+          <dd className={value === "" ? "empty" : undefined}>
+            {typeof value === "boolean" ? (value ? "Yes" : "No") : value === "" ? "Empty" : value}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  ) : <p className="ui-reply-empty">No fields.</p>;
+}
+
+function sentReply(block: XmlContentBlock): SentContext | undefined {
+  const reply = replySummary(block);
+  return reply && { chip: <SentDetails icon={ListChecks} label={reply.label}><ReplyValues entries={reply.entries} /></SentDetails> };
+}
+
+function UiReplyCard({ block }: XmlRendererProps) {
+  const reply = replySummary(block);
+  if (!reply) return <XmlContentCard block={block} />;
   return (
     <details className="xml-content-card ui-reply-card" data-semantic-id="ui-reply-card">
       <summary className="xml-content-summary">
@@ -208,22 +255,11 @@ function UiReplyCard({ block }: XmlRendererProps) {
         <ListChecks aria-hidden="true" />
         <span className="xml-content-heading">
           <span className="xml-content-title">Answers submitted</span>
-          <span className="xml-content-subtitle">{title ? `${title} · ${count}` : count}</span>
+          <span className="xml-content-subtitle">{reply.label}</span>
         </span>
       </summary>
       <div className="xml-content-details ui-reply-details">
-        {entries.length > 0 ? (
-          <dl className="ui-reply-values">
-            {entries.map(([name, value]) => (
-              <div key={name} className="ui-reply-value">
-                <dt>{name}</dt>
-                <dd className={value === "" ? "empty" : undefined}>
-                  {typeof value === "boolean" ? (value ? "Yes" : "No") : value === "" ? "Empty" : value}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : <p className="ui-reply-empty">No fields.</p>}
+        <ReplyValues entries={reply.entries} />
       </div>
     </details>
   );
@@ -305,7 +341,6 @@ function ReviewSetReference({ block }: XmlRendererProps) {
       <MessageSquareText aria-hidden="true" />
       <span>
         <strong>Review comments</strong>
-        <small>Set {reference.set.slice(0, 8)}</small>
       </span>
     </span>
   );

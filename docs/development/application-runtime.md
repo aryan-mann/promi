@@ -27,8 +27,15 @@ Service controls use the settings row revision. A switch saves the approval for 
 can return while the handshake is pending. Reconnect preserves credentials. Sign-out has a separate
 OAuth revision and explicitly clears them. The renderer handles `/connections` locally. An unchanged
 inventory retains healthy connections across Reload. A changed shared configuration invalidates its
-source guard and requires rediscovery. Startup admits up to three service handshakes concurrently.
+source guard and requires rediscovery. Pin host settings only for active discovery or explicit imports, not every candidate the adapter lists. The status tool exposes only fixed failure stages, never adapter error text. Startup admits up to three service handshakes concurrently.
+For explicit interactive OAuth, check for a usable or refreshable login bound to the resolved URL inside the authorized host operation. Without one, offer Sign in before calling the adapter’s connection manager: handling a 401 there can otherwise trigger client registration before the user initiates sign-in. MCP OAuth uses [Vault](credential-vault.md) exclusively. The pinned `pi-mcp-adapter` patch supplies a per-provider store and awaits persistence before continuing. No OS/file fallback, legacy import, adapter cache or global environment override. Recheck the hook, manager, browser flow and refresh path on upgrades. Explicit OAuth waits for unlock; implicit OAuth without stored credentials can connect anonymously, but a challenge waits for user sign-in before registration. Client credentials remain noninteractive. Manual lock retires bound transports and sign-in attempts. Idle expiry retains only already authenticated service grants; it cancels pending sign-ins. Unlock retries only Vault-waiting rows under normal source/approval checks. Exercise this with the compiled `native-connections-oauth.e2e.mjs` workflow.
+
 Ready tools publish in batches under the original maintenance and private authority checks.
+If active replies keep a batch from entering maintenance, it can wait through up to 30 idle
+windows (normally 15 minutes), yielding the lane between them. Only an idle timeout **before**
+the mutation can renew this wait. Never repeat the handshake, install or rebind on this path.
+Disable and source replacement revoke authority immediately; a cancelled registration drops
+out before another window.
 
 Shared skills and prompt templates are optional, externally managed read-only discovery
 roots, not directories the launcher creates or repairs. Missing roots stay absent; links

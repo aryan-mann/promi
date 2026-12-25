@@ -1,6 +1,7 @@
 import { MODEL_THINKING_LEVELS } from "@promi/runtime/models";
 import { schema as s } from "@promi/runtime/native";
-import { AUTOMATION_PROMPT_MAX_LENGTH, MAX_CHAT_RESOURCES, MAX_CHAT_RESOURCE_TITLE_LENGTH, MAX_CHAT_RESOURCE_DESCRIPTION_LENGTH, MAX_CHAT_RESOURCE_URI_LENGTH } from "@promi/protocol";
+import type { z } from "zod";
+import { promiUiInputSchema, NOTIFICATION_EVENTS, AUTOMATION_PROMPT_MAX_LENGTH, MAX_CHAT_RESOURCES, MAX_CHAT_RESOURCE_TITLE_LENGTH, MAX_CHAT_RESOURCE_DESCRIPTION_LENGTH, MAX_CHAT_RESOURCE_URI_LENGTH } from "@promi/protocol";
 const text = (max: number, min = 1) => s.str({ minLength: min, maxLength: max });
 const id = text(256);
 const page = { offset: s.opt(s.int({ minimum: 0 })), limit: s.opt(s.int({ minimum: 1, maximum: 100 })) };
@@ -24,12 +25,13 @@ export const threads = s.obj({
   offset: s.opt(s.int({ minimum: 0, description: "Skip this many results; for read, page back from the newest." })),
   include_archived: s.opt(s.bool({ description: "list/search: include archived threads (default false)." })),
 });
-/** The current thread's own organization. Main Chat alone may name another thread. */
+/** Main can organize other threads. Delegators can only change their workers’ visibility. */
 export const thisThread = s.obj({
   operation: s.oneOf(["read", "update"]),
-  conversation_id: s.opt(s.str({ minLength: 1, maxLength: 256, description: "Main Chat only: organize this thread instead of itself." })),
+  conversation_id: s.opt(s.str({ minLength: 1, maxLength: 256, description: "Main Chat: organize another thread. Parents and coordinators: only change visibility of their delegated workers." })),
   title: s.opt(text(120)), description: s.opt(text(1000, 0)), emoji: s.opt(text(32)),
   archived: s.opt(s.bool()),
+  visibility: s.opt(s.oneOf(["foreground", "background"], { description: "Change a delegated thread only when the human asks. Cannot override their own choice." })),
   project_id: s.opt(s.nullable(s.str({ minLength: 1, maxLength: 256, description: "Move into this active project when the user asks; null leaves the project." }))),
   snooze_seconds: s.opt(s.int({ minimum: 0, maximum: 31536000, description: "Hide from attention for this long; 0 clears the snooze." })),
   links: s.opt(s.arr(s.obj({ title: text(MAX_CHAT_RESOURCE_TITLE_LENGTH), description: text(MAX_CHAT_RESOURCE_DESCRIPTION_LENGTH), uri: text(MAX_CHAT_RESOURCE_URI_LENGTH) }), { maxItems: MAX_CHAT_RESOURCES, description: "Replaces the complete list of live work links. Read first; do not re-add links the user removed." })),
@@ -41,11 +43,52 @@ export const notify = s.obj({
   summary: s.opt(s.str({ minLength: 1, maxLength: 2_000, description: "Existing chats only: optional plain-language note for the human. Omit rather than copying agent instructions, internal output, or secrets." })),
   content: s.str({ minLength: 1, maxLength: 60_000, description: "Context or instructions for the receiving agent, not shown in the notification. For to=new, this is the first message." }),
   urgent: s.opt(s.bool()),
-  event: s.opt(s.oneOf(["progress", "completion", "blocker", "info"], { description: "parent/project only (default info)." })),
+  event: s.opt(s.oneOf(NOTIFICATION_EVENTS, { description: "parent/project only. info (default) is passive; progress batches; ready (work available for integration, not acceptance) and blocker request prompt review. completion is for authorized final reports." })),
   autostart: s.opt(s.bool({ description: "new: start working immediately (default false)." })),
+  visibility: s.opt(s.oneOf(["foreground", "background"], { description: "new: background by default. Choose foreground only if the human wants to follow or steer it directly." })),
   subthread: s.opt(s.bool({ description: "new: nest it under this thread." })),
   project_id: s.opt(s.str({ minLength: 1, maxLength: 256, description: "new: create it as a thread of this active project." })),
 });
+// A closed, flat object works with providers that cannot accept top-level unions or
+// recursive refs. The protocol checks variant-specific fields and every child.
+const uiTypes = ["app", "jsx", "preset", "image", "file", "markdown", "row", "column"] as const;
+export const promiUi = s.obj({
+  type: s.oneOf([...uiTypes, "list", "describe"]),
+  name: s.opt(s.str({ description: "preset or describe: preset name from list." })),
+  path: s.opt(s.str({ description: "app, image or file: absolute local path. Apps use .tsx, .jsx or .html." })),
+  source: s.opt(s.str({ description: "jsx: inline JSX/TSX with a default-exported React component.", maxLength: 120_000 })),
+  args: s.opt(s.map(s.unknown(), { description: "app, jsx or preset: JSON object passed as the args prop. Use describe for preset arguments." })),
+  title: s.opt(s.str({ description: "app, jsx or preset: short heading.", maxLength: 120 })),
+  height: s.opt(s.int({ description: "app, jsx or preset: height in pixels.", minimum: 80, maximum: 900 })),
+  images: s.opt(s.arr(text(4096), { description: "app, jsx or preset: absolute local image paths.", maxItems: 24 })),
+  tools: s.opt(s.arr(text(128), { description: "app, jsx or preset: tools to request. Each invocation requires approval.", maxItems: 12 })),
+  caption: s.opt(s.str({ description: "image or file: optional caption.", maxLength: 500 })),
+  text: s.opt(s.str({ description: "markdown: text to display.", maxLength: 32_000 })),
+  children: s.opt(s.arr(s.obj({ type: s.oneOf(uiTypes) }, { open: true }), {
+    description: "row or column: display nodes with the same fields as above. No list or describe children.",
+    minItems: 1, maxItems: 12,
+  })),
+});
+
+// Skip unrelated union alternatives (e.g. “expected list” for a missing JSX source).
+function uiProblem(issues: z.core.$ZodIssue[], prefix: PropertyKey[] = []): string {
+  const issue = issues[0];
+  if (!issue) return "Check the display type and required fields";
+  const path = [...prefix, ...issue.path];
+  if (issue.code === "invalid_union" && issue.errors.length) {
+    const branch = issue.errors.find(errors => !errors.some(error => error.path.length === 1 && error.path[0] === "type"));
+    if (branch) return uiProblem(branch, path);
+    return [...path, "type"].join(".") + `: expected ${uiTypes.join(", ")}${path.length ? "" : ", list or describe"}`;
+  }
+  return path.length ? `${path.map(String).join(".")}: ${issue.message}` : issue.message;
+}
+
+export function parsePromiUi(input: unknown) {
+  const parsed = promiUiInputSchema.safeParse(input);
+  if (!parsed.success) throw new Error(`Invalid promi_ui input: ${uiProblem(parsed.error.issues).slice(0, 500)}. Correct the input and retry.`);
+  return parsed.data;
+}
+
 export const present = s.obj({
   kind: s.oneOf(["file", "review"], { description: "file: open a file or folder. review: open a local Git review of a repository." }),
   path: text(4096),

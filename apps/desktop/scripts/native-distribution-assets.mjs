@@ -9,5 +9,6 @@ export const nativeDistributionAssets = Object.freeze([
   "native-electron.mjs",
   ...pluginFiles("todo-board", "com.promi/ui/board.html", "skills/kanban-todo/SKILL.md"),
   ...pluginFiles("time-awareness"),
+  ...pluginFiles("computer-use"),
   ...pluginFiles("pi-web-search"),
 ]);

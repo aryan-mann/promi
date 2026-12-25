@@ -82,6 +82,14 @@ describe("NotificationMessage", () => {
     expect(markup).not.toContain("All navigation tests pass.");
   });
 
+  it("distinguishes a worker handoff from accepted completion", () => {
+    const markup = renderToStaticMarkup(createElement(NotificationMessage, {
+      notification: { ...projectNotification, project: { ...projectNotification.project, event: "ready" } },
+    }));
+    expect(markup).toContain("Ready for review: ");
+    expect(markup).not.toContain("Completed: ");
+  });
+
   it("distinguishes an urgent attributed model message", () => {
     const markup = renderToStaticMarkup(createElement(NotificationMessage, {
       notification: { ...projectNotification, urgent: true },

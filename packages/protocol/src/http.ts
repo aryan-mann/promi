@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { editQueuedMessageSchema, reorderPendingWorkSchema, sendQueuedMessagesSchema } from "./chat.js";
 import * as s from "./core.js";
+import * as apps from "./runtime-apps.js";
 import * as pages from "./plugin-pages.js";
 import * as security from "./tool-policies.js";
 import { deferredWaitCancelInputSchema, deferredWaitCancelResultSchema, deferredWaitListResponseSchema } from "./deferred-waits.js";
@@ -62,6 +63,12 @@ export const reviewHttp = {
   reply: endpoint("POST", `${comments}/:comment/replies`, s.reviewMessageCreateSchema, s.reviewCommentSchema, 201),
   update: endpoint("PATCH", `${comments}/:comment`, s.reviewCommentUpdateSchema, s.reviewCommentSchema),
   delete: endpoint("DELETE", `${comments}/:comment`, noBody, noContent),
+};
+
+export const runtimeAppHttp = {
+  open: endpoint("POST", `${session}/runtime-apps/open`, apps.runtimeAppOpenSchema, apps.runtimeAppViewSchema, 201),
+  invoke: endpoint("POST", `${session}/runtime-apps/invoke`, apps.runtimeAppInvokeSchema, apps.runtimeToolResultSchema),
+  close: endpoint("POST", `${session}/runtime-apps/close`, apps.runtimeAppCloseSchema, noContent),
 };
 
 export const fileHttp = {

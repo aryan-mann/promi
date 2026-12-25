@@ -15,7 +15,7 @@ import { validateTrigger } from "../../../features/automations/manager.js";
 import { validateManualInputArguments, validateManualInputSchema } from "../../../features/automations/input.js";
 import type { AppStateService } from "../../state/app-state.js";
 import { canonicalReviewDirectory } from "../../../features/review/diff.js";
-import { isProductJson } from "./data.js";
+import { isProductJson, productObject } from "./data.js";
 import { createNativeProductTools, NATIVE_PRODUCT_TOOL_NAMES, type NativeProductOptions, type ProductOwnership } from "./tools.js";
 import type { ProductCall, ProductPlan, ProductConfirmation, ProductDomains, ProductJson, ProductObject, CreationInput } from "./tool-contracts.js";
 import { NativeProductConfigOwner } from "./config-owner.js";
@@ -47,7 +47,7 @@ const readRequest = z.object({
 const organization = z.object({
   chat_id: id.optional(), title: z.string().trim().min(1).max(120).optional(),
   description: z.string().max(1000).optional(), emoji: z.string().max(32).optional(),
-  archived: z.boolean().optional(),
+  archived: z.boolean().optional(), visibility: P.chatVisibilitySchema.optional(),
   projectId: id.nullable().optional(), snoozedUntil: z.string().datetime({ offset: true }).nullable().optional(),
   snoozeForSeconds: z.number().int().min(60).max(31536000).optional(),
 }).strict();
@@ -91,13 +91,19 @@ export class NativeProductBindings {
       this.row(call);
     });
     this.domains = {
-      ui: { questions: async (call, questions, title) => {
-        await this.current(call);
-        const result = await o.interactions.request({ kind: "ui", sessionId: call.principal.chatId,
-          toolCallId: call.callId, presentation: { kind: "questions", questions, ...(title ? { title } : {}) } }, call.signal);
-        await this.current(call);
-        return result.status === "cancelled" ? { status: "cancelled" } : { status: "answered", value: result.value };
-      } },
+      ui: {
+        inspect: async (call, input) => {
+          await this.current(call);
+          return productObject(o.service.inspectPromiUi(call.principal.chatId, input));
+        },
+        questions: async (call, questions, title) => {
+          await this.current(call);
+          const result = await o.interactions.request({ kind: "ui", sessionId: call.principal.chatId,
+            toolCallId: call.callId, presentation: { kind: "questions", questions, ...(title ? { title } : {}) } }, call.signal);
+          await this.current(call);
+          return result.status === "cancelled" ? { status: "cancelled" } : { status: "answered", value: result.value };
+        },
+      },
       vault: { request: async (call, input) => {
         await this.current(call);
         const result = await o.service.requestVaultInput(call.principal.chatId, input, call.signal, {
@@ -288,17 +294,19 @@ export class NativeProductBindings {
       const results = await this.o.service.searchChats(request.query, request.conversation_id ? [request.conversation_id] : undefined, { archived: request.include_archived === true, withinThread: request.conversation_id !== undefined, agentContext: true });
       return json({ results: results.slice(request.offset, request.offset + request.limit), total: results.length });
     }
+    const summary = (row: P.ChatMetadata) => ({ id: row.id, title: row.title, description: row.description ?? "",
+      archived: row.archived, updatedAt: row.updatedAt, ...(row.visibility ? { visibility: row.visibility, visibilitySetBy: row.visibilitySetBy } : {}) });
     if (request.conversation_ids) {
       // Specific threads by id; unknown ids are reported rather than failing the call.
       const byId = new Map(this.o.store.productMetadata().filter(row => row.kind === "chat").map(row => [row.id, row]));
       const found = request.conversation_ids.flatMap(chatId => { const row = byId.get(chatId); return row ? [row] : []; });
-      return json({ threads: found.map(row => ({ id: row.id, title: row.title, description: row.description ?? "", ...(row.emoji ? { emoji: row.emoji } : {}), archived: row.archived, updatedAt: row.updatedAt })),
+      return json({ threads: found.map(row => ({ ...summary(row), ...(row.emoji ? { emoji: row.emoji } : {}) })),
         missing: request.conversation_ids.filter(chatId => !byId.has(chatId)) });
     }
     const rows = this.o.store.productMetadata().filter(row => row.kind === "chat" && (request.include_archived || !row.archived));
     const ranked = request.query ? rankThreads(rows, request.query) : [...rows].sort((a, b) => b.updatedAt - a.updatedAt);
     const pageRows = ranked.slice(request.offset, request.offset + request.limit);
-    return json({ threads: pageRows.map(row => ({ id: row.id, title: row.title, description: row.description ?? "", archived: row.archived, updatedAt: row.updatedAt })),
+    return json({ threads: pageRows.map(summary),
       total: ranked.length, nextOffset: request.offset + pageRows.length < ranked.length ? request.offset + pageRows.length : null });
   }
   /** A subagent's history, newest first, including its tool calls and results. */

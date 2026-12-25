@@ -15,13 +15,19 @@ describe("document canvas preview", () => {
     expect(documentPreviewKind("/tmp/notes.markdown")).toBe("markdown");
     expect(documentPreviewKind("/tmp/diagram.svg")).toBe("svg");
     expect(documentPreviewKind("/tmp/diagram.SVG")).toBe("svg");
+    expect(documentPreviewKind("/tmp/Chart.TSX")).toBe("app");
+    expect(documentPreviewKind("/tmp/Chart.jsx")).toBe("app");
+    expect(documentPreviewKind("/tmp/Chart.ts")).toBeUndefined();
+    expect(documentPreviewKind("/tmp/Chart.jsx.txt")).toBeUndefined();
     expect(documentPreviewKind("/tmp/report.html.txt")).toBeUndefined();
     expect(documentPreviewKind("/tmp/notes.txt")).toBeUndefined();
   });
 
-  it("opens editable Markdown for editing, HTML and SVG as a preview, and remembers an explicit view", () => {
+  it("opens editable Markdown for editing, HTML, SVG and apps as a preview, and remembers an explicit view", () => {
     expect(initialDocumentView("markdown", true)).toBe("edit");
     expect(initialDocumentView("html", true)).toBe("preview");
+    expect(initialDocumentView("app", true)).toBe("preview");
+    expect(initialDocumentView("app", false, "edit")).toBe("edit");
     expect(initialDocumentView("svg", true)).toBe("preview");
     expect(initialDocumentView("html", true, "edit")).toBe("edit");
     expect(initialDocumentView("markdown", false)).toBe("preview");

@@ -1,6 +1,10 @@
 import { Type, type Static } from "typebox";
 import { validator } from "./schema.js";
 
+export const NOTIFICATION_EVENTS = ["info", "progress", "ready", "blocker", "completion"] as const;
+export type NotificationEvent = typeof NOTIFICATION_EVENTS[number];
+const notificationEvent = Type.Enum(NOTIFICATION_EVENTS);
+
 const strict = { additionalProperties: false };
 const count = Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER });
 const identifier = Type.String({ minLength: 1, maxLength: 256 });
@@ -104,12 +108,12 @@ export const SessionHistoryItemSchema = Type.Union([
     }, strict),
     project: Type.Optional(Type.Object({
       id: identifier, name: title, threadName: Type.String({ minLength: 1, maxLength: 64 }),
-      event: Type.Union([Type.Literal("progress"), Type.Literal("completion"), Type.Literal("blocker"), Type.Literal("info")]),
+      event: notificationEvent,
       eventId: Type.String({ pattern: "^[a-f0-9]{64}$" }),
     }, strict)),
     /** A sub-thread or fork reporting to the chat it nests under. */
     parent: Type.Optional(Type.Object({
-      event: Type.Union([Type.Literal("progress"), Type.Literal("completion"), Type.Literal("blocker"), Type.Literal("info")]),
+      event: notificationEvent,
       eventId: Type.String({ pattern: "^[a-f0-9]{64}$" }),
     }, strict)),
   }, strict),

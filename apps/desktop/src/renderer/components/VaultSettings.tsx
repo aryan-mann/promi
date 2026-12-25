@@ -1,6 +1,6 @@
 import { hasMacKeychain, MacVault } from "./MacVault.js";
-import { canEnterVaultSecrets, lockVault } from "@promi/client";
-import type { CoreConnection, VaultStatus } from "@promi/protocol";
+import { canEnterVaultSecrets, lockVault, setVaultAutoLock } from "@promi/client";
+import { vaultAutoLockSchema, type CoreConnection, type VaultAutoLock, type VaultStatus } from "@promi/protocol";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { clearVaultKeyMetadata, refreshVaultMetadata, useVaultMetadata } from "../vault-query.js";
@@ -22,14 +22,16 @@ export function VaultSettings() {
   const { connection, status, client } = useVaultMetadata();
   const action = useVaultPrivateAction();
   const state = status.data;
-  const lock = connection && state?.state === "unlocked" ? <Button size="sm" variant="outline" aria-label={action.busy ? "Locking vault…" : "Lock vault"} disabled={action.busy} onClick={() => {
+  const activeServices = state?.activeServices ?? 0;
+  const lockAll = activeServices > 0;
+  const lock = connection && (state?.state === "unlocked" || lockAll) ? <Button size="sm" variant="outline" aria-label={action.busy ? "Locking vault…" : lockAll ? "Lock Vault and disconnect authorized services" : "Lock vault"} disabled={action.busy} onClick={() => {
     void action.run(async () => {
       // Drop the list immediately and cancel any older in-flight metadata response.
       await clearVaultKeyMetadata(client, connection);
       await lockVault(connection);
       await refreshVaultMetadata(client, connection);
     });
-  }}><Lock aria-hidden="true" />{action.busy ? "Locking…" : "Lock"}</Button> : null;
+  }}><Lock aria-hidden="true" />{action.busy ? "Locking…" : lockAll ? "Lock all" : "Lock"}</Button> : null;
   const statusLabel = !connection ? "Connecting to Promi…" : status.isPending ? "Loading vault…" : status.isError ? "Could not load the vault."
     : state?.state === "unlocked" ? "Unlocked" : state?.state === "locked" ? "Locked" : "Not set up";
   return <div className="vault-panel" data-semantic-id="credentials-vault-settings">
@@ -44,6 +46,9 @@ export function VaultSettings() {
       </div>
     </header>
     {!canEnterVaultSecrets() ? <p role="alert" className="vault-notice">Use HTTPS or this device’s local Promi address to enter private details.</p> : null}
+    {state?.state === "locked" && lockAll ? <p className="vault-hint" role="status">
+      Vault auto-locked. {activeServices === 1 ? "One authorized connection can" : `${activeServices} authorized connections can`} still refresh. Choose Lock all to disconnect.
+    </p> : null}
     {connection && state ? state.state === "not-configured"
       ? <div className="vault-gate"><VaultSetup connection={connection} /></div>
       : state.state === "locked"
@@ -51,6 +56,7 @@ export function VaultSettings() {
         : <VaultEntries key={`${state.vaultId}:${state.epoch}`} />
     : null}
     {connection && state ? <div className="vault-secondary">
+      {state.state === "unlocked" ? <VaultAutoLockSettings connection={connection} status={state} /> : null}
       <VaultDisclosure title="Where keys are used" description="Review destinations and choose a key">
         <PrivateCredentialSlotsPanel />
       </VaultDisclosure>
@@ -63,6 +69,34 @@ export function VaultSettings() {
     </div> : null}
     {action.error ? <p role="alert" className="settings-footnote">{action.error}</p> : null}
   </div>;
+}
+
+const lockLabels: Record<VaultAutoLock, string> = {
+  "5m": "5 minutes", "30m": "30 minutes", "1h": "1 hour", "8h": "8 hours", restart: "Until Promi restarts",
+};
+
+function VaultAutoLockSettings({ connection, status }: { connection: CoreConnection; status: VaultStatus }) {
+  const client = useQueryClient();
+  const action = useVaultPrivateAction();
+  const id = useId();
+  const current = status.autoLock ?? "5m";
+  return <VaultDisclosure title="Auto-lock" description={lockLabels[current]}>
+    <p id={id} className="vault-hint">Lock after this long without using a saved key. This applies to all devices. Authorized MCP connections can still refresh after auto-lock. Lock all disconnects them.</p>
+    <RadioGroup aria-label="Auto-lock Vault" aria-describedby={id} className="vault-choice" disabled={action.busy} value={current} onValueChange={value => {
+      const next = vaultAutoLockSchema.safeParse(value);
+      if (!next.success || next.data === current) return;
+      void action.run(async () => {
+        try { await setVaultAutoLock(connection, next.data, status); }
+        finally { await refreshVaultMetadata(client, connection); }
+      });
+    }}>
+      {vaultAutoLockSchema.options.map(option => <Label key={option} htmlFor={`${id}-${option}`}>
+        <RadioGroupItem id={`${id}-${option}`} value={option} />{lockLabels[option]}
+      </Label>)}
+    </RadioGroup>
+    {current === "restart" ? <p className="vault-hint">Closing the browser won’t lock Vault. Lock it here when you’re done.</p> : null}
+    {action.error ? <p role="alert">{action.error}</p> : null}
+  </VaultDisclosure>;
 }
 
 /** Secondary panels and their private input fields are only mounted while open. */

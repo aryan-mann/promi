@@ -14,6 +14,7 @@ import {
 } from "./ChatList.js";
 import { SidebarViewPicker, readSidebarView, saveSidebarView } from "./SidebarViewPicker.js";
 import { chatPresentationStatus, nextFocusExpiry, organizedSidebarEntries } from "../project-navigation.js";
+import { visibilityAction } from "./ChatVisibilityAction.js";
 import { NewChatButton } from "./UtilityBar.js";
 
 function chat(id: string, lastMessageAt: number, updatedAt = lastMessageAt): ChatMetadata {
@@ -170,6 +171,58 @@ describe("hiddenSubthreadStatus", () => {
     expect(hiddenSubthreadStatus([busy, unread], new Set(["busy"]), new Set(), undefined)).toBe("attention");
     expect(hiddenSubthreadStatus([quiet], new Set(), new Set(["quiet"]), undefined)).toBe("attention");
     expect(hiddenSubthreadStatus([unread], new Set(), new Set(), "unread")).toBeUndefined();
+  });
+});
+
+describe("background chat controls", () => {
+  it("offers a reversible action for listed workers but not special chats", () => {
+    const action = (item?: ChatMetadata) => visibilityAction(item, ["coordinator"]);
+    expect(action(chat("worker", 1))?.visibility).toBe("background");
+    expect(action({ ...chat("worker", 1), visibility: "background", visibilitySetBy: "model" })?.visibility).toBe("foreground");
+    expect(action({ ...chat("main", 1), kind: "profile" })).toBeUndefined();
+    expect(action(chat("coordinator", 1))).toBeUndefined();
+    expect(action({ ...chat("old-run", 1), automationRun: true })).toBeUndefined();
+    expect(action()).toBeUndefined();
+  });
+
+  it("keeps an open background worker behind a counted button until explicitly expanded", () => {
+    const worker = { ...chat("Worker", 1), visibility: "background" as const, needsAttention: true };
+    const queryClient = new QueryClient();
+    const noop = () => {};
+    const render = () => renderToStaticMarkup(createElement(QueryClientProvider, { client: queryClient },
+      createElement(ChatList, { chats: [worker], activeChatId: worker.id, activeProjectId: undefined,
+        projects: [{ id: "project", name: "Website", coordinatorChatId: "coord", createdAt: 1, updatedAt: 1,
+          archived: false, directory: "" }],
+        projectThreads: [{ chatId: worker.id, projectId: "project", name: "worker", goal: "", createdAt: 1 }],
+        onOpenProject: noop, onSelect: noop, onRename: noop, onMarkUnread: noop, onSetPinned: noop,
+        onArchive: noop, onDelete: noop })));
+    try {
+      queryClient.setQueryData(["core", "pending", "state", "chats"], { state: { workingSessionIds: [worker.id] } });
+      const initial = render();
+      expect(initial).toContain('aria-label="Show background threads (1)"');
+      expect(initial).not.toContain("Worker");
+      expect(initial).not.toContain("1 hidden");
+      localStorage.setItem("promi-background-threads-expanded", "true");
+      const expanded = render();
+      expect(expanded).toContain('aria-label="Hide background threads (1)"');
+      expect(expanded).toContain('aria-current="page"');
+      expect(expanded).toContain('class="chat-project-context">Website');
+      expect(expanded).toContain('data-status="idle"');
+      expect(expanded).not.toContain('aria-label="Needs attention"');
+      localStorage.setItem("promi-background-threads-expanded", "false");
+      queryClient.setQueryData(["core", "pending", "state", "activity"], {
+        state: { interactions: [{ sessionId: worker.id, kind: "confirm", title: "Allow?" }] },
+      });
+      const approval = render();
+      expect(approval).toContain('data-status="waiting"');
+      expect(approval).toContain('aria-label="Waiting for you"');
+      expect(approval).toContain("1 needs you");
+      expect(approval.match(/data-semantic-id="chat-navigation-row"/g)).toHaveLength(1);
+      expect(worker.visibility).toBe("background");
+    } finally {
+      localStorage.removeItem("promi-background-threads-expanded");
+      queryClient.clear();
+    }
   });
 });
 

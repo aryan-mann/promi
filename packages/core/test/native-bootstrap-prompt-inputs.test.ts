@@ -56,8 +56,8 @@ it("tells project threads and forks who they work for, and lists roots in a stab
   expect(threadPrompt).toContain(`coordinator "${project.coordinatorChatId}"`);
   expect(threadPrompt).toContain(`Thread "research" works in`);
   expect(threadPrompt).toContain(paths.reviewsDatabaseFile);
-  expect(threadPrompt).toContain("## Response-native UI");
-  expect(threadPrompt).toContain('<promi:ui version="1"');
+  expect(threadPrompt).toContain("## Inline displays");
+  expect(threadPrompt).not.toContain('<promi:ui version="1"');
   const roots = [...threadPrompt.matchAll(/^- "([^"]+)" \((?:read|read-write)\)$/gmu)].map(match => match[1]!);
   expect(roots.length).toBeGreaterThan(1);
   expect(roots).toEqual([...roots].sort());

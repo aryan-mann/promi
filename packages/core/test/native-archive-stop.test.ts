@@ -308,6 +308,37 @@ it("self-archiving via this_thread cancels schedules/notifications and stops wit
   expect(f.scheduleView.summaries()).toEqual({});
 }, 15_000);
 
+it("keeps FYIs passive and wakes the coordinator once for a repeated ready handoff", async () => {
+  const f = await createFixture();
+  const project = await f.service.createProject({ name: "Handoff", instructions: "" });
+  const worker = await f.service.createProjectThread(project.id, { name: "worker", title: "Worker", goal: "test", autostart: false });
+  const receiver = await f.runtime.conversation(project.coordinatorChatId);
+  const sender = await f.runtime.conversation(worker.chatId);
+  const send = async (event: "info" | "ready") => {
+    f.provider.setResponses([
+      fauxAssistantMessage([fauxToolCall("notify", { to: "project", event, title: "Build", content: "Worker evidence" })], { stopReason: "toolUse" }),
+      fauxAssistantMessage("Recorded"), fauxAssistantMessage("Reviewed"),
+    ]);
+    await f.service.submitSessionMessage(worker.chatId, { text: `send ${event}`, images: [] });
+    await sender.waitForIdle(bg);
+  };
+  const entries = async () => (await receiver.entries({ order: "ascending" }, 50, undefined, bg)).items;
+  const reviews = async () => (await entries()).filter(e => e.kind === "promi.notification-review");
+  await send("info");
+  expect((await entries()).filter(e => e.kind === "promi.notification")).toHaveLength(1);
+  expect((await f.runtime.engine.snapshot(NotificationBatch, receiver.id, bg))?.task ?? null).toBeNull();
+  await send("ready");
+  expect(await waitFor(reviews, items => items.length > 0)).toHaveLength(1);
+  await receiver.waitForIdle(bg);
+  await send("ready");
+  expect(await reviews()).toHaveLength(1);
+  const items = (await f.service.getSessionTrajectory(project.coordinatorChatId)).items;
+  const reports = items.filter(item => item.role === "notification");
+  expect(reports.map(item => item.project?.event)).toEqual(["info", "ready"]);
+  expect(reports[1]).toMatchObject({ content: "", source: { chatId: worker.chatId }, urgent: false });
+  expect((await reviews())[0]?.data).toMatchObject({ ids: [reports[1]?.notificationId] });
+}, 15_000);
+
 it("archiving a project stops its coordinator and threads and cancels their schedules/notifications without changing chat.archived", async () => {
   const f = await createFixture();
   const project = await f.service.createProject({ name: "Cleanup Project", instructions: "Test project instructions" });

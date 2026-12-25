@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "scope": "Conservative notice collection, not a release SBOM or legal sign-off. Production-name inventory plus selected bundled renderer dependencies, copied source and optional speech runtime. Platform artifacts require separate review.",
-  "lockfileSha256": "398a6598a9cce8ffcd2b7769cb7c54e04e7ccd0c3e2d71f53baf11f26d857871",
+  "lockfileSha256": "cad165945afc268b06c347e6ac86e886baf029cc11794c22e1c8fa2ebfe9ec4f",
   "patches": [
     {
       "file": "patches/@anthropic-ai__sdk@0.129.0.patch",
@@ -50,6 +50,10 @@
     {
       "file": "patches/node-gyp@12.4.0.patch",
       "sha256": "c6929d92becf64603e4740770896653f796c3b3d44167bdb15dab1dfd528f7c9"
+    },
+    {
+      "file": "patches/pi-mcp-adapter@7.0.0.patch",
+      "sha256": "73c9443b0f5ceef8f44e817131741e1e4ac5922e25b9fa3e6f41f96ea1bf54aa"
     }
   ],
   "components": [
@@ -12315,6 +12319,1138 @@
         }
       ],
       "installedPackageJsonSha256": "58e5bd75ddd0684c88b07cd799585cc72a37fd6efb8ab0c936d49e230d5164fb"
+    },
+    {
+      "name": "@dnd-kit/accessibility",
+      "version": "3.1.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/537607e3f1533ad2c5b12978967f5ab27f34ffb7e626e321017a7ccca6cc24ff.txt",
+          "sha256": "537607e3f1533ad2c5b12978967f5ab27f34ffb7e626e321017a7ccca6cc24ff",
+          "source": {
+            "kind": "installed-package",
+            "package": "@dnd-kit/accessibility",
+            "version": "3.1.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "c6ac42c54ad5a12964a74238b1f5803707ab2425da5e28412d105667e62e8942"
+    },
+    {
+      "name": "@dnd-kit/core",
+      "version": "6.3.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/537607e3f1533ad2c5b12978967f5ab27f34ffb7e626e321017a7ccca6cc24ff.txt",
+          "sha256": "537607e3f1533ad2c5b12978967f5ab27f34ffb7e626e321017a7ccca6cc24ff",
+          "source": {
+            "kind": "installed-package",
+            "package": "@dnd-kit/core",
+            "version": "6.3.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "4da9a60c80aa9c0564d1f31ba1502058f2b84240842269c6d54801c8d3175d77"
+    },
+    {
+      "name": "@dnd-kit/sortable",
+      "version": "10.0.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/537607e3f1533ad2c5b12978967f5ab27f34ffb7e626e321017a7ccca6cc24ff.txt",
+          "sha256": "537607e3f1533ad2c5b12978967f5ab27f34ffb7e626e321017a7ccca6cc24ff",
+          "source": {
+            "kind": "installed-package",
+            "package": "@dnd-kit/sortable",
+            "version": "10.0.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "c3b9c43549eb627d12edae5d2e1ae38e334fee774ddfe20acf1008b915f0d565"
+    },
+    {
+      "name": "@dnd-kit/utilities",
+      "version": "3.2.2",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/537607e3f1533ad2c5b12978967f5ab27f34ffb7e626e321017a7ccca6cc24ff.txt",
+          "sha256": "537607e3f1533ad2c5b12978967f5ab27f34ffb7e626e321017a7ccca6cc24ff",
+          "source": {
+            "kind": "installed-package",
+            "package": "@dnd-kit/utilities",
+            "version": "3.2.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "c1f7cb1b258509c1fdccf9b23d072f0b81fc56498be0a6334189342b5cb8a477"
+    },
+    {
+      "name": "@reduxjs/toolkit",
+      "version": "2.16.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/49784961ec6c4941437b7a2c54d8977d0528076a9e7c73dd40f7d0942b8f106d.txt",
+          "sha256": "49784961ec6c4941437b7a2c54d8977d0528076a9e7c73dd40f7d0942b8f106d",
+          "source": {
+            "kind": "installed-package",
+            "package": "@reduxjs/toolkit",
+            "version": "2.16.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "d5e956024c955305b58c69e8d9554d915f0e71e661a882eb8ae0ba155f7db26a"
+    },
+    {
+      "name": "@standard-schema/utils",
+      "version": "0.3.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/9cf2166507311f427e083ef7671da566949391cb745789abcff8bd43ac26d1f1.txt",
+          "sha256": "9cf2166507311f427e083ef7671da566949391cb745789abcff8bd43ac26d1f1",
+          "source": {
+            "kind": "installed-package",
+            "package": "@standard-schema/utils",
+            "version": "0.3.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "4f71736c9fae8451cd5db82dc15ac175b2518c148a31c0f8838eccaf664a45f0"
+    },
+    {
+      "name": "@tanstack/react-table",
+      "version": "8.21.3",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/9db3f8ddd7031ab264b99bec49c221155d0c8649b53dd4aa007f2041d36cdf5f.txt",
+          "sha256": "9db3f8ddd7031ab264b99bec49c221155d0c8649b53dd4aa007f2041d36cdf5f",
+          "source": {
+            "kind": "installed-package",
+            "package": "@tanstack/react-table",
+            "version": "8.21.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "06484aa892e133fd488097c4aa74f91452b73338a9115bc6c8939def748e8ce0"
+    },
+    {
+      "name": "@tanstack/react-virtual",
+      "version": "3.15.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/a405ee70c632bb938acb7ac5f210e814409b3760ea9d2329d8ed8ffcfd11a0e7.txt",
+          "sha256": "a405ee70c632bb938acb7ac5f210e814409b3760ea9d2329d8ed8ffcfd11a0e7",
+          "source": {
+            "kind": "installed-package",
+            "package": "@tanstack/react-virtual",
+            "version": "3.15.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "550ac8ae439bccce55d411ea24c5bac0d5342db291d5588ddc66b388e433495f"
+    },
+    {
+      "name": "@tanstack/table-core",
+      "version": "8.21.3",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/9db3f8ddd7031ab264b99bec49c221155d0c8649b53dd4aa007f2041d36cdf5f.txt",
+          "sha256": "9db3f8ddd7031ab264b99bec49c221155d0c8649b53dd4aa007f2041d36cdf5f",
+          "source": {
+            "kind": "installed-package",
+            "package": "@tanstack/table-core",
+            "version": "8.21.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "897ae7d8c7ec183550fd6c1b685f732a33f516d8ed43d6c19117a91f9bf67b7e"
+    },
+    {
+      "name": "@tanstack/virtual-core",
+      "version": "3.21.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/a405ee70c632bb938acb7ac5f210e814409b3760ea9d2329d8ed8ffcfd11a0e7.txt",
+          "sha256": "a405ee70c632bb938acb7ac5f210e814409b3760ea9d2329d8ed8ffcfd11a0e7",
+          "source": {
+            "kind": "installed-package",
+            "package": "@tanstack/virtual-core",
+            "version": "3.21.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "265e367c40d85bfdc31454b07cbaebb5497595f521cf6433e9c377561680d773"
+    },
+    {
+      "name": "@types/d3-array",
+      "version": "3.2.2",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-array",
+            "version": "3.2.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "5ca42ef98f3a66be59b30c9e414338e8d36d96a2690e716a02b4c02366aa1dfb"
+    },
+    {
+      "name": "@types/d3-color",
+      "version": "3.1.3",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-color",
+            "version": "3.1.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "409ac013405caa33f42ed394d92b357fde96b950ee4d5bbfb7de8d6dbebe6f37"
+    },
+    {
+      "name": "@types/d3-ease",
+      "version": "3.0.2",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-ease",
+            "version": "3.0.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "7ba99c6eb0a18cfb6dd35693feed30f23cf992d73e60c346840a5acb35ce1e50"
+    },
+    {
+      "name": "@types/d3-geo",
+      "version": "3.1.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-geo",
+            "version": "3.1.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "7016a956b83ad7df3a29b6bbcebcdadcaf8d1633af0fdbf9d6611e78b77b9821"
+    },
+    {
+      "name": "@types/d3-interpolate",
+      "version": "3.0.4",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-interpolate",
+            "version": "3.0.4",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "751bcbf0a81dc0b5e507e535e29d9c27b7132b74b3b950594391f9eea0b46a76"
+    },
+    {
+      "name": "@types/d3-path",
+      "version": "3.1.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-path",
+            "version": "3.1.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "c59e734c59ae49aba1a5ec160abd11d7f7b6af728751aede04a2e1bce9b9627c"
+    },
+    {
+      "name": "@types/d3-scale",
+      "version": "4.0.9",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-scale",
+            "version": "4.0.9",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "190c9e78aa278d267bed85d1a67e3d88d9bc98e27002dc2fa7d7b8d5254f6261"
+    },
+    {
+      "name": "@types/d3-shape",
+      "version": "3.2.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-shape",
+            "version": "3.2.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "da308498b56fee24910fa30141255c3c61fbf9fd1cd5d931f85e06cf52794c57"
+    },
+    {
+      "name": "@types/d3-time",
+      "version": "3.0.4",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-time",
+            "version": "3.0.4",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "11b8e23aeea3f0024c293deb135e8d84c4b6013874b11eb8f2659d2db1d53432"
+    },
+    {
+      "name": "@types/d3-timer",
+      "version": "3.0.2",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/d3-timer",
+            "version": "3.0.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "3be7bbce108834ebe5b901437fd40e87fa57a7c1d52c4aaa33152b71f87f3314"
+    },
+    {
+      "name": "@types/geojson",
+      "version": "7946.0.16",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/geojson",
+            "version": "7946.0.16",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "488a70ed7c01bc30ceb90f667a141e80c4a7d31ee805d8d7d4498f82b014a522"
+    },
+    {
+      "name": "@types/topojson-client",
+      "version": "3.1.5",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/topojson-client",
+            "version": "3.1.5",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "b499e75e93e68f1b2934e62212f8e67d04809aeeaf578f109b4999973badf47f"
+    },
+    {
+      "name": "@types/topojson-specification",
+      "version": "1.0.5",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/topojson-specification",
+            "version": "1.0.5",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "b19e7328447a8367db7411ad4aab711361025fcf85363d672b2ad7374c6ca0af"
+    },
+    {
+      "name": "@types/use-sync-external-store",
+      "version": "0.0.6",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383.txt",
+          "sha256": "c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383",
+          "source": {
+            "kind": "installed-package",
+            "package": "@types/use-sync-external-store",
+            "version": "0.0.6",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "2f810fd3c676283d0498be7fbd9a171ef15fb1e492346a9ec027136e25638c9d"
+    },
+    {
+      "name": "commander",
+      "version": "2.20.3",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/04512a63dce4d2d506ad612dc0bd7681ccf6e3655f7b6eaef7dfac8323d1ec0b.txt",
+          "sha256": "04512a63dce4d2d506ad612dc0bd7681ccf6e3655f7b6eaef7dfac8323d1ec0b",
+          "source": {
+            "kind": "installed-package",
+            "package": "commander",
+            "version": "2.20.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "3ab88e050858ad5fc1d2e7f993d959b83c7e2ddec64afe86cc4055f799e4762d"
+    },
+    {
+      "name": "d3-array",
+      "version": "3.2.5",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3.txt",
+          "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-array",
+            "version": "3.2.5",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "9e3e34222710a8e0fba34884e2b3ebfd6b25546268fd4a2618168d4d77962d54"
+    },
+    {
+      "name": "d3-color",
+      "version": "3.1.1",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3.txt",
+          "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-color",
+            "version": "3.1.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "ffafb1f0fe7e6e9fee6352dffa88e31e68cc9cccd7e0694462366da3aaf01d49"
+    },
+    {
+      "name": "d3-ease",
+      "version": "3.0.2",
+      "declaredLicense": "BSD-3-Clause",
+      "notices": [
+        {
+          "file": "texts/82f2a38e51f9013690c0cea086e901b33e51b5f0c3ba837941d7a58073c72917.txt",
+          "sha256": "82f2a38e51f9013690c0cea086e901b33e51b5f0c3ba837941d7a58073c72917",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-ease",
+            "version": "3.0.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "5a073c8572f4530a4b44974302ce39dfed27cf5abf5d476dafbfec6ede51a43a"
+    },
+    {
+      "name": "d3-format",
+      "version": "3.1.3",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3.txt",
+          "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-format",
+            "version": "3.1.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "939feedf46e751b816ecd19b1443f4bd692260d3fc3700be312bd7639fed3630"
+    },
+    {
+      "name": "d3-geo",
+      "version": "3.1.2",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/3ded44a2c7935c8f5236f0543069406fdf7256b61b9eaeaddd007e80f19bc959.txt",
+          "sha256": "3ded44a2c7935c8f5236f0543069406fdf7256b61b9eaeaddd007e80f19bc959",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-geo",
+            "version": "3.1.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "6083940308777039f76119da238412a86d93f8b1257b96bd88701ed4c6395d68"
+    },
+    {
+      "name": "d3-interpolate",
+      "version": "3.0.2",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3.txt",
+          "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-interpolate",
+            "version": "3.0.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "22dd3f7ae2d0152ddb3c02b1f55650d847f9443382d476482c8295d75b952e58"
+    },
+    {
+      "name": "d3-path",
+      "version": "3.1.1",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/f5dff44740d51a1849b4d16b657eccf60577fb5d28d8ee46d33dcc780a11f94a.txt",
+          "sha256": "f5dff44740d51a1849b4d16b657eccf60577fb5d28d8ee46d33dcc780a11f94a",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-path",
+            "version": "3.1.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "37eb23c01f87ef042f0a68ead8318f8555eab92ccfad6402a20e054390e4074e"
+    },
+    {
+      "name": "d3-scale",
+      "version": "4.0.3",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3.txt",
+          "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-scale",
+            "version": "4.0.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "1711188394e4911cd2e9b204cd222991467aae2e66f133bb662f47da0fa5ea86"
+    },
+    {
+      "name": "d3-shape",
+      "version": "3.2.1",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3.txt",
+          "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-shape",
+            "version": "3.2.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "5e31292d998e085e323870a34397e6a2915dd7a862996cbc216d5148a64cdbfa"
+    },
+    {
+      "name": "d3-time",
+      "version": "3.1.1",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3.txt",
+          "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-time",
+            "version": "3.1.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "e3278ba452286857038c9dcf5b88245745e877db6bbe97a0a3bb42ea33f8c33c"
+    },
+    {
+      "name": "d3-time-format",
+      "version": "4.1.1",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3.txt",
+          "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-time-format",
+            "version": "4.1.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "1c2642fe4249c60c02ba4cfdbe6a9483df91b3e36248cb679306f563749e9f03"
+    },
+    {
+      "name": "d3-timer",
+      "version": "3.0.2",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3.txt",
+          "sha256": "2a6d2d5f32ba0b755ddbc1c833f766e30cdbe6ebe9a6d4e3e24427721f0b63d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "d3-timer",
+            "version": "3.0.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "167431bc922ff9ef4f11552d816df44a3f62ec25ba888f84fb53c5f35d7bed8d"
+    },
+    {
+      "name": "date-fns",
+      "version": "4.4.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/8d3951c38967b964b1fe259bfd200c2647cc04c858b55a4414e3122a60f1ef4b.txt",
+          "sha256": "8d3951c38967b964b1fe259bfd200c2647cc04c858b55a4414e3122a60f1ef4b",
+          "source": {
+            "kind": "installed-package",
+            "package": "date-fns",
+            "version": "4.4.0",
+            "path": "LICENSE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "815ce62b8bb1c951e2d2310833c0904c987279f82d74b998f11094ec27ca0e07"
+    },
+    {
+      "name": "decimal.js-light",
+      "version": "2.5.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/fc0397fbd5c128bec7edef4e8d3f45e15db5fd043cdd0a2edfc4f14d47fbc3e4.txt",
+          "sha256": "fc0397fbd5c128bec7edef4e8d3f45e15db5fd043cdd0a2edfc4f14d47fbc3e4",
+          "source": {
+            "kind": "installed-package",
+            "package": "decimal.js-light",
+            "version": "2.5.1",
+            "path": "LICENCE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "d20b9fb64b091a9bb3f06d9aba27a1aa8b2e391aac84082b37875255b1989975"
+    },
+    {
+      "name": "es-toolkit",
+      "version": "1.54.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/51f3674294d988d89dbebd31273baaeb3c697a15482d9699b14d1fded2e132a7.txt",
+          "sha256": "51f3674294d988d89dbebd31273baaeb3c697a15482d9699b14d1fded2e132a7",
+          "source": {
+            "kind": "installed-package",
+            "package": "es-toolkit",
+            "version": "1.54.0",
+            "path": "LICENSE"
+          }
+        },
+        {
+          "file": "texts/11ee5e3bce9b0a4dde7f73811caf98978e710228d891c3111ad8ef8d7d2a916f.txt",
+          "sha256": "11ee5e3bce9b0a4dde7f73811caf98978e710228d891c3111ad8ef8d7d2a916f",
+          "source": {
+            "kind": "installed-package",
+            "package": "es-toolkit",
+            "version": "1.54.0",
+            "path": "NOTICE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "7de1e274b331d28125bc92197f631b82e84d7759812c16db3458c7e6ad839269"
+    },
+    {
+      "name": "eventemitter3",
+      "version": "5.0.4",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/3aecc12b1cb28832b5f65ab64291de96568c3f236a74d646281b4491f7bcadbf.txt",
+          "sha256": "3aecc12b1cb28832b5f65ab64291de96568c3f236a74d646281b4491f7bcadbf",
+          "source": {
+            "kind": "installed-package",
+            "package": "eventemitter3",
+            "version": "5.0.4",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "0dd9bc32a77be8238fad41d58aa5b24ccdfee79d8bcf4cbee85f16e3d15c1658"
+    },
+    {
+      "name": "immer",
+      "version": "11.2.14",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/99cf22f6960a6fe228ec84ea9aefb0d75b27999ece83a3a9801e1c2081fa270b.txt",
+          "sha256": "99cf22f6960a6fe228ec84ea9aefb0d75b27999ece83a3a9801e1c2081fa270b",
+          "source": {
+            "kind": "installed-package",
+            "package": "immer",
+            "version": "11.2.14",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "59c3f6313e2b1d23ffd114795be3c20cead5a382da1bacca31b622e2a4a0ad0f"
+    },
+    {
+      "name": "internmap",
+      "version": "2.0.3",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/9ea8903938dab5f12c4572d60725069bec2d1b0dc3bcc210b09bae946a5ebb1f.txt",
+          "sha256": "9ea8903938dab5f12c4572d60725069bec2d1b0dc3bcc210b09bae946a5ebb1f",
+          "source": {
+            "kind": "installed-package",
+            "package": "internmap",
+            "version": "2.0.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "b94bd846fb96743a86d527a3d0a3ad1bd5b1ffd3cd1109e6b115ebaef59dd195"
+    },
+    {
+      "name": "react-is",
+      "version": "19.3.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93.txt",
+          "sha256": "da6d3703ed11cbe42bd212c725957c98da23cbff1998c05fa4b3d976d1a58e93",
+          "source": {
+            "kind": "installed-package",
+            "package": "react-is",
+            "version": "19.3.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "38cc1de3c5eed194e36c99d0aac74e8d3d6d88408921b251e28dce6f14255afc"
+    },
+    {
+      "name": "react-redux",
+      "version": "9.3.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/f2da73c752c6b87624755edacf927cbd915fa76555d383e74494bad4a5155ab3.txt",
+          "sha256": "f2da73c752c6b87624755edacf927cbd915fa76555d383e74494bad4a5155ab3",
+          "source": {
+            "kind": "installed-package",
+            "package": "react-redux",
+            "version": "9.3.1",
+            "path": "LICENSE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "44b474e3f129f3075fc8b2565a5ca86f0dceea2727297fbacb88f4f0fdd613f3"
+    },
+    {
+      "name": "recharts",
+      "version": "3.11.3",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/2d3aa48a8d1d3b93093680e8e68d3a64cfb590c3ade377ffcaefc69dac7c2ce5.txt",
+          "sha256": "2d3aa48a8d1d3b93093680e8e68d3a64cfb590c3ade377ffcaefc69dac7c2ce5",
+          "source": {
+            "kind": "installed-package",
+            "package": "recharts",
+            "version": "3.11.3",
+            "path": "LICENSE"
+          }
+        },
+        {
+          "file": "texts/a90ad8ee88b9d12b7f0cb1a8f6a07200f444fa157447adc2a1988b87ae0d41f9.txt",
+          "sha256": "a90ad8ee88b9d12b7f0cb1a8f6a07200f444fa157447adc2a1988b87ae0d41f9",
+          "source": {
+            "kind": "installed-package",
+            "package": "recharts",
+            "version": "3.11.3",
+            "path": "umd/Recharts.js.LICENSE.txt"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "b41cdea92701cacf8c4c987074e5f68d80f57ecebb5c48c7811f51c2e604bd1e"
+    },
+    {
+      "name": "redux",
+      "version": "5.0.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/f2da73c752c6b87624755edacf927cbd915fa76555d383e74494bad4a5155ab3.txt",
+          "sha256": "f2da73c752c6b87624755edacf927cbd915fa76555d383e74494bad4a5155ab3",
+          "source": {
+            "kind": "installed-package",
+            "package": "redux",
+            "version": "5.0.1",
+            "path": "LICENSE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "90578eb24fb0205ed82405282ecb69322a95b11d1e3ce6a7a6fd9e9fd9ce9aca"
+    },
+    {
+      "name": "redux-thunk",
+      "version": "3.1.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/635da794c92d278f8355428be0f9922d643f556d4f75f33fe4aca6b98d27affe.txt",
+          "sha256": "635da794c92d278f8355428be0f9922d643f556d4f75f33fe4aca6b98d27affe",
+          "source": {
+            "kind": "installed-package",
+            "package": "redux-thunk",
+            "version": "3.1.0",
+            "path": "LICENSE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "b7f435b34572d66b0da22612928c9665bd30ff9ad067891c3f847fd9bdb24dde"
+    },
+    {
+      "name": "reselect",
+      "version": "5.2.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/e98047a5dee068b33f82e8c4b7a63037b5108c93393198efd4097753004af5dd.txt",
+          "sha256": "e98047a5dee068b33f82e8c4b7a63037b5108c93393198efd4097753004af5dd",
+          "source": {
+            "kind": "installed-package",
+            "package": "reselect",
+            "version": "5.2.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "13e02342a21880287b347c6f05091de2582d26b3113b8aea758b410fc6123a60"
+    },
+    {
+      "name": "tiny-invariant",
+      "version": "1.3.3",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/b1c501095de70182748cb8e8d97ac5577701a4ef3b755ba30d59fd87b24bdb0f.txt",
+          "sha256": "b1c501095de70182748cb8e8d97ac5577701a4ef3b755ba30d59fd87b24bdb0f",
+          "source": {
+            "kind": "installed-package",
+            "package": "tiny-invariant",
+            "version": "1.3.3",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "27d6815b2577f3e7184f5c69af817377a2e6a0390a68acdfd852402f81d8ba2c"
+    },
+    {
+      "name": "topojson-client",
+      "version": "3.1.0",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/4c4d15b635e04e691825a76db7d33f7f2033b55669a7430011694f31e6c65999.txt",
+          "sha256": "4c4d15b635e04e691825a76db7d33f7f2033b55669a7430011694f31e6c65999",
+          "source": {
+            "kind": "installed-package",
+            "package": "topojson-client",
+            "version": "3.1.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "2ad6e2d8d4b72ebb90c874bcd0dc77d6ebba17ca71c8f8dc1543ceea77f4f87c"
+    },
+    {
+      "name": "typescript",
+      "version": "5.9.3",
+      "declaredLicense": "Apache-2.0",
+      "notices": [
+        {
+          "file": "texts/a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47.txt",
+          "sha256": "a7d00bfd54525bc694b6e32f64c7ebcf5e6b7ae3657be5cc12767bce74654a47",
+          "source": {
+            "kind": "installed-package",
+            "package": "typescript",
+            "version": "5.9.3",
+            "path": "LICENSE.txt"
+          }
+        },
+        {
+          "file": "texts/1af3c68039c57e539422da82a4faada506ce6d0ea6f90e0b699d02dbcdb7a90c.txt",
+          "sha256": "1af3c68039c57e539422da82a4faada506ce6d0ea6f90e0b699d02dbcdb7a90c",
+          "source": {
+            "kind": "installed-package",
+            "package": "typescript",
+            "version": "5.9.3",
+            "path": "ThirdPartyNoticeText.txt"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "822ef7ca6452205657b6288b066481ecf508bfbf43455d715cf7d3ec457561e6"
+    },
+    {
+      "name": "victory-vendor",
+      "version": "38.2.0",
+      "declaredLicense": "MIT AND ISC AND BSD-3-Clause",
+      "notices": [
+        {
+          "file": "texts/909af77588b84d9e557d26c4bd1a26a282aaba7123c4a839c75287c803166955.txt",
+          "sha256": "909af77588b84d9e557d26c4bd1a26a282aaba7123c4a839c75287c803166955",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "LICENSE.txt"
+          }
+        },
+        {
+          "file": "texts/faa682e3e430941f958d26180458f5934a62f58dac4d70ccdd15608c15d0f884.txt",
+          "sha256": "faa682e3e430941f958d26180458f5934a62f58dac4d70ccdd15608c15d0f884",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-array/LICENSE"
+          }
+        },
+        {
+          "file": "texts/faa682e3e430941f958d26180458f5934a62f58dac4d70ccdd15608c15d0f884.txt",
+          "sha256": "faa682e3e430941f958d26180458f5934a62f58dac4d70ccdd15608c15d0f884",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-color/LICENSE"
+          }
+        },
+        {
+          "file": "texts/b989d9085148d21ff64a75e14462aefa06b2589a55553b07b1460c70081c7d08.txt",
+          "sha256": "b989d9085148d21ff64a75e14462aefa06b2589a55553b07b1460c70081c7d08",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-ease/LICENSE"
+          }
+        },
+        {
+          "file": "texts/e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee.txt",
+          "sha256": "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-format/LICENSE"
+          }
+        },
+        {
+          "file": "texts/e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee.txt",
+          "sha256": "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-interpolate/LICENSE"
+          }
+        },
+        {
+          "file": "texts/0ab21426fad1e8b819ea8ab4c7faf5a24d4fca9c01572fe722490d600bba0d22.txt",
+          "sha256": "0ab21426fad1e8b819ea8ab4c7faf5a24d4fca9c01572fe722490d600bba0d22",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-path/LICENSE"
+          }
+        },
+        {
+          "file": "texts/e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee.txt",
+          "sha256": "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-scale/LICENSE"
+          }
+        },
+        {
+          "file": "texts/e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee.txt",
+          "sha256": "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-shape/LICENSE"
+          }
+        },
+        {
+          "file": "texts/e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee.txt",
+          "sha256": "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-time/LICENSE"
+          }
+        },
+        {
+          "file": "texts/e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee.txt",
+          "sha256": "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-time-format/LICENSE"
+          }
+        },
+        {
+          "file": "texts/e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee.txt",
+          "sha256": "e008c5e25a6be382593089c29bfabbc553c6378eee02895aec46ce396cc404ee",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-timer/LICENSE"
+          }
+        },
+        {
+          "file": "texts/ad6cf57648385d6c40a29f73c55e42922dd793823df5ea265ccd834873bf09b9.txt",
+          "sha256": "ad6cf57648385d6c40a29f73c55e42922dd793823df5ea265ccd834873bf09b9",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/d3-voronoi/LICENSE"
+          }
+        },
+        {
+          "file": "texts/9ea8903938dab5f12c4572d60725069bec2d1b0dc3bcc210b09bae946a5ebb1f.txt",
+          "sha256": "9ea8903938dab5f12c4572d60725069bec2d1b0dc3bcc210b09bae946a5ebb1f",
+          "source": {
+            "kind": "installed-package",
+            "package": "victory-vendor",
+            "version": "38.2.0",
+            "path": "lib-vendor/internmap/LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "73498798d61308ca7a0e728cdbec2a20839d8705e3dd0319a959b386a2a9184a"
+    },
+    {
+      "name": "world-atlas",
+      "version": "2.0.2",
+      "declaredLicense": "ISC",
+      "notices": [
+        {
+          "file": "texts/8048290dfdb6e83fbed17e8985c8cfc4ce9da9b842642f3d3e497280790cfa31.txt",
+          "sha256": "8048290dfdb6e83fbed17e8985c8cfc4ce9da9b842642f3d3e497280790cfa31",
+          "source": {
+            "kind": "installed-package",
+            "package": "world-atlas",
+            "version": "2.0.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "0bc5556d38851087779b77cff787e16778d76e7860136c9c7537b37fdc79e146"
     }
   ]
 }

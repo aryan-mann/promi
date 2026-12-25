@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { CompactionEntry, ResetEntry, type JsonObject, defineDoc, defineExtension, defineTool, type Agent, type ConversationId, type EntryId,
-  type ToolExecutionApi, type ToolRegistration, type Tx } from "@earendil-works/pi-durable";
+  type ToolExecutionApi, type ToolExecutionResult, type ToolRegistration, type Tx } from "@earendil-works/pi-durable";
 import { arr, int, map, obj, oneOf, opt, str, unknown } from "@earendil-works/pi-schema";
 
 /**
@@ -58,7 +58,7 @@ async function tools(api: ToolExecutionApi, context: Parameters<ToolExecutionApi
   }
   const catalogue = [...hidden.values()].sort((a, b) => a.name.localeCompare(b.name));
   const hash = createHash("sha256").update(catalogue.map(tool => `${tool.name}:${tool.fingerprint}`).join("\n")).digest("hex").slice(0, 12);
-  return { offered, hidden, catalogue, hash };
+  return { offered, hidden, catalogue, hash, callable: agent.callable };
 }
 
 /** Bring the read record up to date: drop every read made before the newest compaction or reset. Returns the draft. */
@@ -127,6 +127,26 @@ export function rankTools(query: string, catalogue: readonly CatalogueEntry[]): 
 }
 
 const text = (value: unknown) => [{ type: "text" as const, text: typeof value === "string" ? value : JSON.stringify(value, null, 2) }];
+
+/** For schema-less nested tools Durable returns the actual output blocks as the value.
+ * Keep images inline instead of truncating their base64 as JSON. Never interpret a
+ * tool's declared structured data as media, even when its shape looks identical. */
+function imageOutput(value: JsonValue): ToolExecutionResult["output"] {
+  const blocks = Array.isArray(value) ? value : [value];
+  const output: NonNullable<ToolExecutionResult["output"]> = [];
+  let image = false;
+  for (const block of blocks) {
+    if (!block || typeof block !== "object" || Array.isArray(block)) return;
+    if (block.type === "text" && typeof block.text === "string") {
+      output.push({ type: "text", text: block.text });
+    } else if (block.type === "image" && typeof block.data === "string" && typeof block.mimeType === "string"
+      && /^image\/(png|jpeg|gif|webp)$/.test(block.mimeType)) {
+      output.push({ type: "image", data: block.data, mimeType: block.mimeType });
+      image = true;
+    } else return;
+  }
+  return image ? output : undefined;
+}
 
 export function createToolGatewayExtension(options: {
   /** Why a known tool is missing here (for example a desktop-only tool in a browser), so the model can tell the user. */
@@ -216,7 +236,7 @@ export function createToolGatewayExtension(options: {
     async execute(input, api, context) {
       const name = input.tool.name;
       if (TOOL_GATEWAY_TOOLS.has(name)) throw new Error(`${name} cannot be called through call_tools`);
-      const { offered, hidden } = await tools(api, context);
+      const { offered, hidden, callable } = await tools(api, context);
       if (!offered.has(name)) {
         const tool = hidden.get(name);
         if (!tool) { const reason = options.unavailable?.(name); throw new Error(reason ? `${name} is unavailable: ${reason}` : `Tool ${name} is not available. Use search_tools to find what is.`); }
@@ -229,7 +249,10 @@ export function createToolGatewayExtension(options: {
       if (typeof args !== "object" || Array.isArray(args)) throw new Error("parameters must be an object");
       const result = await api.executeTool(name, args as JsonObject, context);
       // Pi already renders diagnostics into the model-visible result. Do not echo them as output.
-      const output = result.structuredOutput !== undefined ? text(result.structuredOutput)
+      const registration = callable.find(tool => tool.name === name);
+      const media = registration && !registration.structuredOutputSchema && !result.isError && result.structuredOutput !== undefined
+        ? imageOutput(result.structuredOutput) : undefined;
+      const output = result.structuredOutput !== undefined ? media ?? text(result.structuredOutput)
         : result.isError && result.diagnostics.length === 0 ? text(`${name} failed`) : [];
       return { output, isError: result.isError, ...(result.details === undefined ? {} : { details: result.details }), diagnostics: result.diagnostics };
     },

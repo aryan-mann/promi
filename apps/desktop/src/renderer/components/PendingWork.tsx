@@ -3,7 +3,7 @@ import {
   reorderPendingWork,
   sendQueuedMessages,
 } from "@promi/client";
-import type { PendingWorkItem } from "@promi/protocol";
+import { messagePreview, type PendingWorkItem } from "@promi/protocol";
 import { useMutation } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Command, MessageCircle, MoreHorizontal, Pencil, X } from "lucide-react";
 import { useState, type KeyboardEvent } from "react";
@@ -12,15 +12,12 @@ import { useCoreConnection } from "../app-state-query.js";
 import { Button } from "./ui/button.js";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog.js";
 import { canEditPendingMessage, type PendingMessage } from "../queued-message-edit.js";
-import { parseQuickMessage } from "../quick-message.js";
 import { QueuedMessageEditor } from "./QueuedMessageEditor.js";
 
 const EMPTY: readonly PendingWorkItem[] = [];
 
 function pendingWorkPreview(item: PendingWorkItem): string {
-  const quickMessage = item.kind === "message" && item.imageCount === 0 ? parseQuickMessage(item.text) : undefined;
-  if (!quickMessage) return item.text || "Image message";
-  return quickMessage.note ? `${quickMessage.label}: ${quickMessage.note}` : quickMessage.label;
+  return item.kind === "command" ? item.text : messagePreview(item.text) || "Image message";
 }
 
 export function PendingWork({ sessionId, items = EMPTY, interrupting }: {

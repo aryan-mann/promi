@@ -87,6 +87,7 @@ export function patch(
       database.prepare(`UPDATE chats SET ${columns.join(", ")} WHERE id = ?`)
         .run(...values, id);
     }
+    if (hasOwn(changes, "visibility") || hasOwn(changes, "visibilitySetBy")) writeVisibility(database, next);
     if (hasOwn(changes, "infos")) replaceChatInfos(database, next);
     if (hasOwn(changes, "tags")) replaceChatTags(database, next);
     if (hasOwn(changes, "trustedDirectories")) replaceChatDirectories(database, next);
@@ -260,6 +261,18 @@ function writeSession(database: DatabaseSync, chat: StoredSession): void {
   replaceChatDirectories(database, chat);
   replaceChatResources(database, chat);
   writeSubthread(database, chat);
+  writeVisibility(database, chat);
+}
+
+function writeVisibility(database: DatabaseSync, chat: StoredSession): void {
+  if (!chat.visibility && !chat.visibilitySetBy) {
+    database.prepare("DELETE FROM chat_visibility WHERE chat_id = ?").run(chat.id);
+    return;
+  }
+  if (!chat.visibility || !chat.visibilitySetBy) throw new Error("Incomplete chat visibility choice");
+  database.prepare(`INSERT INTO chat_visibility (chat_id, visibility, set_by) VALUES (?, ?, ?)
+    ON CONFLICT(chat_id) DO UPDATE SET visibility = excluded.visibility, set_by = excluded.set_by`)
+    .run(chat.id, chat.visibility, chat.visibilitySetBy);
 }
 
 function replaceChatInfos(database: DatabaseSync, chat: StoredSession): void {

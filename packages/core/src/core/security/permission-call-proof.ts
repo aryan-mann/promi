@@ -1,3 +1,4 @@
+import { promiUiInputSchema } from "@promi/protocol";
 import { canonical, type PermissionPolicy } from "@promi/runtime";
 import { AssistantEntry, GenerationTask, NestedCallDoc, ToolTask,
   type ConversationId, type EntryId, type JsonValue, type TaskId, type Tx } from "@promi/runtime/native";
@@ -26,6 +27,7 @@ export async function proveNativePermissionCall(tx: Tx, caller: TaskId, conversa
   if (!parent || parent.conversationId !== conversation || parent.abortRequested || parent.state.status === "terminal" || parent.state.status === "completing") throw denied();
   let original: unknown;
   if (input.kind === "nested") {
+    if (call.name === "promi_ui") throw denied();
     const raw = object(input.call);
     if (!raw || raw.type !== "toolCall" || raw.name !== call.name || raw.id !== call.id || input.parent !== parent.id ||
       typeof input.key !== "string" || typeof input.parentCallId !== "string" ||
@@ -48,9 +50,13 @@ export async function proveNativePermissionCall(tx: Tx, caller: TaskId, conversa
     if (message?.role !== "assistant") throw denied();
     const calls = message.content.filter(c => c.type === "toolCall" && c.id === input.callId);
     if (calls.length !== 1 || calls[0]?.type !== "toolCall" || calls[0].name !== call.name) throw denied();
+    // Unlike ordinary tools, promi_ui presents the assistant entry itself. A hook
+    // must not validate a different display and publish success for the original.
+    if (call.name === "promi_ui" && (parent.owner !== undefined ||
+        canonical(promiUiInputSchema.parse(calls[0].arguments)) !== canonical(call.arguments))) throw denied();
     original = { input, entry: entry.id, by: parent.id, call: calls[0] };
   } else throw denied();
-  // Do NOT compare raw model/nested arguments with the final effective arguments.
+  // Ordinary tools need not have matching raw and effective arguments.
   // They are pinned independently; later phases must preserve both, and execution
   // must agree with the kernel's durable final-argument checkpoint.
   return canonical({ parent: parent.id, conversation, original });

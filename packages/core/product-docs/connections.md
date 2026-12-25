@@ -23,6 +23,10 @@ For a remote server known to use interactive OAuth, the entry under `mcpServers`
 
 After staging the definition, tell the human: **Reload → Settings → Connections → turn on the named server → Sign in**, if the host offers it. The host opens the provider page and, if it needs a redirect pasted back, only its private sign-in control may accept it. Never ask for a redirect URL, code or token in chat or print an OAuth authorization link in the transcript. Use `connections_status` (if available) once after the human finishes to check the connection and tool count. Until then distinguish staged, off, waiting for sign-in, and connected; don't equate any of the first three with success.
 
+For a server configured with `"auth": "oauth"` and browser sign-in, **Sign in required** is normal on first use. Choose **Sign in** to start registration and authorization. Reconnect alone won’t start a new sign-in. If Promi asks for Vault, open **Settings → Access & safety → Vault** in your browser and set it up or unlock it there. Promi retries waiting connections automatically. Then choose **Sign in** for any that need it.
+
+Promi saves MCP OAuth sign-ins only in [Vault](promi://features/vault.md), not in the server’s OS keychain or a separate adapter file. Older sign-ins aren’t imported or deleted. Sign in again once for each service. Auto-lock cancels pending sign-ins but keeps connected OAuth services working. Each can still use and refresh its own login in memory. Choose **Lock all** in Vault to stop those services, or restart Promi. New connections and sign-ins need an unlocked Vault. After unlocking, Promi can reuse a saved sign-in for the same connection and address. It won’t replay a tool call.
+
 ## Adding a server
 
 Promi reads standard MCP JSON configuration, including the user-global `~/.config/mcp/mcp.json`, project `.mcp.json`, and the active profile's `agent/mcp-adapter.json`. Each uses an `mcpServers` object. Propose a targeted merge that preserves existing definitions; verify the endpoint and its authentication requirements and never put credentials in chat or a JSON example.
@@ -37,7 +41,9 @@ In an interactive chat, you can also check connection states (`app` with `op: "c
 
 Type `/connections` in the composer to search services and manage them without sending a message. You can also open Connections through Settings. **Reconnect** retries just that service using its saved credentials. **Sign out** clears Promi’s saved OAuth sign-in for that service while keeping its switch on. You stay logged in on the provider website. To switch accounts, sign out and then sign in again.
 
-A switch saves your choice immediately. The row shows when the tools are available. Turn the switch off to cancel a pending connection. Reload resources after editing a definition. A change to shared configuration can retire several services together.
+If the row says it is waiting for a pause in chat activity, the service has responded. Promi needs a quiet moment to make its tools available. Let active replies and background tasks finish; there’s no need to sign in again or toggle the service. If the wait times out, retry once the workspace is quiet.
+
+A switch saves your choice immediately. The row shows when the tools are available. Turn the switch off to cancel a pending connection. Reload resources after editing a definition. A change to shared configuration can retire several services together. Run `/reload` to rediscover them; refreshing the browser alone won’t do this. Changes to other apps’ settings don’t retire services unless those settings are imported.
 
 Authentication support varies with the active connection implementation. A URL alone does not establish a usable or authorized connection. An unavailable authentication mode must be reported rather than bypassed, and existing secrets and account settings must not be copied or migrated automatically.
 

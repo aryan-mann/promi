@@ -66,7 +66,17 @@ payload review is still required. No license label alone supplies that clearance
 The current manifest records the Pi Durable 1.5.2 cohort and MCP App bridge dependencies.
 The Pi license references the pinned v1.5.2 source and per-package version evidence.
 The MCP App bridge and its dependencies use legal text from the frozen install.
-The installed MCP adapter is the published 7.0.0 package, with its unchanged MIT notice.
+The installed MCP adapter uses the published 7.0.0 package with a [host OAuth storage patch](../patches/pi-mcp-adapter@7.0.0.patch). Its MIT notice is unchanged.
+
+## Offline world map
+
+Made with [Natural Earth](https://www.naturalearthdata.com/). The packaged README for
+`world-atlas` 2.0.2 identifies `countries-110m.json` as TopoJSON derived from Natural
+Earth 4.1.0 Admin 0 country boundaries at 1:110 million scale. Natural Earth makes
+its [map data public domain](https://www.naturalearthdata.com/about/terms-of-use/).
+The offline file has SHA-256 `2516c915867c7baf18ddec727aec46c315541a07cfb3d79a6559b05d5e94eee8`.
+The [notice index](INDEX.md) retains Michael Bostock’s ISC license for `world-atlas`
+and the full `d3-geo` license, including the GeographicLib notice.
 
 ## Copied UI source
 

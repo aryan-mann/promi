@@ -1,6 +1,7 @@
 import { defineExtension, defineTool, hook, ToolTask, schema as s, type ToolExecutionApi, type HookApi, type ToolRegistration, type TaskId, type ConversationId } from "@promi/runtime/native";
 import type { ProductCall, ProductDomains, ProductJson, ProductObject, ProductPrincipal } from "./tool-contracts.js";
 import { productObject, validateAnswers, validateQuestions } from "./data.js";
+import { notificationReview } from "./contract.js";
 import * as parameters from "./schemas.js";
 import { classifyParameters, validateClassifierQuestions } from "./classifier.js";
 
@@ -34,7 +35,7 @@ export interface NativeProductOptions {
   /** Passive native ModelSettings/provider selection check; never credentials/auth probing. */
   classifierAllowed(principal: ProductPrincipal, provider: string, modelId: string): boolean;
 }
-export const NATIVE_PRODUCT_TOOL_NAMES = ["ask_questions", "threads", "this_thread", "notify", "present", "settings", "automations", "classify", "plugins"] as const;
+export const NATIVE_PRODUCT_TOOL_NAMES = ["ask_questions", "promi_ui", "threads", "this_thread", "notify", "present", "settings", "automations", "classify", "plugins"] as const;
 const names = new Set<string>(NATIVE_PRODUCT_TOOL_NAMES);
 
 function samePrincipal(a: ProductPrincipal, b: ProductPrincipal): boolean {
@@ -50,7 +51,7 @@ function check(options: NativeProductOptions, name: string, args: ProductObject,
   if (!p.source.id || !p.source.fingerprint || !options.enabled(name, p)) throw new Error("Tool is unavailable for this source and conversation");
   if (name === "automations" && p.automation && ["create", "update", "delete"].includes(String(args.kind))) throw new Error("Automation-run chats cannot manage automation definitions");
   if (name === "plugins" && (p.automation || p.temporary)) throw new Error("Plugins are built from an ordinary chat");
-  const interactive = name === "ask_questions" || (name === "settings" && ["update", "request_secret"].includes(String(args.kind))) ||
+  const interactive = name === "ask_questions" || name === "promi_ui" || (name === "settings" && ["update", "request_secret"].includes(String(args.kind))) ||
     (name === "automations" && !["list", "read", "history"].includes(String(args.kind))) ||
     (name === "plugins" && args.kind !== "inspect");
   const scheduling = name === "notify";
@@ -118,7 +119,7 @@ export function createNativeProductTools(options: NativeProductOptions) {
         return json(productObject({ model: `${selected.provider}/${selected.id}`, answers: response.answers, durationMs: Math.round(performance.now() - started), ...(response.usage ? { costUsd: response.usage.cost.total } : {}) }));
       },
     }),
-    tool("ask_questions", "Ask the user a form of questions and wait for the answers. Never ask for credentials, OAuth codes or callbacks here. Layouts and media belong in the reply itself.", parameters.questions, async (input, call): Promise<ProductJson> => {
+    tool("ask_questions", "Ask the user a form of questions and wait for the answers. Never ask for credentials, OAuth codes or callbacks here. Use promi_ui for layouts and media.", parameters.questions, async (input, call): Promise<ProductJson> => {
       validateQuestions(input.questions);
       try {
         const outcome = await d.ui.questions(call, input.questions, input.title);
@@ -131,9 +132,17 @@ export function createNativeProductTools(options: NativeProductOptions) {
       }
     }, true),
     tool("threads", "Find and read threads (conversations). list ranks threads by query or recency; search finds text across threads or inside one; read pages a thread's visible messages. Returns only visible text, never reasoning or tool activity.", parameters.threads, async (input, call) => d.threads.read(call, productObject(input))),
-    tool("this_thread", "Read or update this thread's organization: title, description, emoji, archived, project, snooze and its short list of live work links. Updates apply directly; omitted fields stay unchanged. Move projects only when the user asks.", parameters.thisThread, async (input, call) => {
+    tool("this_thread", "Read or update this thread's organization: title, description, emoji, archived, project, snooze, delegated visibility and its short list of live work links. Updates apply directly; omitted fields stay unchanged. Move projects only when the user asks.", parameters.thisThread, async (input, call) => {
       const self = call.principal.chatId, target = input.conversation_id ?? self;
-      if (target !== self && call.principal.role !== "main") throw new Error("Only Main Chat may organize another thread");
+      if (target !== self && call.principal.role !== "main") {
+        // Do not expose another thread’s details, links, or general update authority. The
+        // service rechecks the actual parent/project relationship just before writing.
+        if (input.operation !== "update" || !input.visibility || Object.keys(input).some(key => !["operation", "conversation_id", "visibility"].includes(key))) {
+          throw new Error("Only Main Chat may organize another thread beyond delegated visibility");
+        }
+        await d.threads.update(call, [{ chat_id: target, visibility: input.visibility }]);
+        return { id: target, visibility: input.visibility };
+      }
       if (input.operation === "update") {
         const { operation: _operation, conversation_id: _id, links, project_id, snooze_seconds, ...fields } = input;
         if (links !== undefined && target !== self) throw new Error("Links can only be set on this thread");
@@ -144,12 +153,14 @@ export function createNativeProductTools(options: NativeProductOptions) {
       }
       return d.threads.describe(call, target);
     }, true),
-    defineTool({ name: "notify", description: "Message another thread as an honestly attributed update, never a human turn, or start a new thread with to=new. Contact only user-authorized destinations. Project/sub-thread completion reports require completed work AND human acceptance; forks report only when asked. Urgency bypasses neither gate. Non-urgent updates are reviewed after fifteen minutes; urgent ones at the next safe boundary. New threads: Main creates freely, coordinators freely inside their own active project; every other creation needs the user's approval first.", parameters: parameters.notify, replay: "unsafe", executionMode: "sequential",
+    defineTool({ name: "notify", description: "Message another thread as an honestly attributed update, never a human turn, or start a new thread with to=new. Contact only user-authorized destinations. Project/sub-thread completion reports require completed work AND human acceptance; forks report only when asked. Urgency bypasses neither gate. Use ready for integration before acceptance. Batched review follows fifteen quiet minutes; prompt review waits for an idle recipient. New threads: Main creates freely, coordinators freely inside their own active project; every other creation needs the user's approval first.", parameters: parameters.notify, replay: "unsafe", executionMode: "sequential",
       structuredOutputSchema: s.unknown(),
       async execute(input, api, context) {
         const call = await makeCall(options, "notify", productObject(input), api, context);
+        if (input.event && input.to !== "project" && input.to !== "parent") throw new Error("event requires to=project or to=parent");
+        if (input.visibility !== undefined && input.to !== "new") throw new Error("visibility requires to=new");
         if (input.to === "new") {
-          const plan = await d.threads.prepareCreate(call, [{ title: input.title, initial_user_message: input.content, autostart: input.autostart === true,
+          const plan = await d.threads.prepareCreate(call, [{ title: input.title, initial_user_message: input.content, visibility: input.visibility ?? "background", autostart: input.autostart === true,
             ...(input.project_id ? { projectId: input.project_id } : {}), ...(input.subthread ? { parentChatId: call.principal.chatId } : {}) }]);
           const created = await plan.execute(call, { created: false, reason: "The user declined starting the thread." });
           await call.revalidate();
@@ -157,17 +168,43 @@ export function createNativeProductTools(options: NativeProductOptions) {
         }
         if (input.to === "chat" && !input.chat_id) throw new Error("to=chat needs chat_id");
         const update = { title: input.title, content: input.content, ...(input.summary === undefined ? {} : { summary: input.summary }), ...(input.urgent === undefined ? {} : { urgent: input.urgent }) };
-        const delivery = await d.notifications.deliver(call, input.to === "chat" ? { kind: "chat", chatId: input.chat_id ?? "", ...update } : { kind: input.to, event: input.event ?? "info", ...update });
+        const request = input.to === "chat" ? { kind: input.to, chatId: input.chat_id ?? "", ...update } : { kind: input.to, event: input.event ?? "info", ...update };
+        const delivery = await d.notifications.deliver(call, request);
         await call.revalidate();
         const result: ProductObject = { notified: delivery.status !== "deduplicated", to: input.to, chatId: delivery.chatId, title: input.title, urgent: input.urgent === true, status: delivery.status,
           ...(input.to !== "chat" ? { event: input.event ?? "info" } : {}), ...(delivery.notificationId ? { notificationId: delivery.notificationId } : {}) };
+        const review = notificationReview(request);
         const text = delivery.status === "deduplicated" ? `Duplicate ${input.to} update ignored for chat ${delivery.chatId}.`
+          : review === "passive" ? `Information added to chat ${delivery.chatId} without requesting a review.`
+          : review === "prompt" && !input.urgent ? `Update delivered to chat ${delivery.chatId}; prompt review requested.`
           : input.urgent === true ? `Urgent update ${delivery.status === "queued" ? "queued for" : "delivered to"} chat ${delivery.chatId}.`
           : delivery.status === "queued" ? `Update queued for chat ${delivery.chatId}; its review timer will start after delivery.`
           : `Update added to chat ${delivery.chatId}; review is debounced for fifteen minutes.`;
         // notify declares structuredOutputSchema, so a delivered update must return one; otherwise the
         // harness marks the call failed after the message was already sent, inviting a duplicate retry.
         return { output: [{ type: "text", text }], structuredOutput: { ...result, message: text }, details: result };
+      },
+    }),
+    defineTool({
+      name: "promi_ui", callers: ["model"], replay: "unsafe",
+      description: "Present an app, preset, file, image, Markdown or a row/column of these directly in this chat. Call directly, never via another tool. list discovers presets; describe returns a preset’s schema. Do not include secrets. Use ask_questions to collect replies.",
+      parameters: parameters.promiUi, structuredOutputSchema: s.unknown(),
+      // Reject malformed transcript input before native argument coercion. Check
+      // the effective arguments again after hooks and native policy execution.
+      prepareArguments: parameters.parsePromiUi,
+      async execute(input, api, context) {
+        const call = await makeCall(options, "promi_ui", productObject(input), api, context);
+        const parsed = parameters.parsePromiUi(input);
+        const result = await d.ui.inspect(call, parsed);
+        await call.revalidate();
+        if (parsed.type === "list" || parsed.type === "describe") {
+          if ("presented" in result) throw new Error("Unexpected presentation marker in preset metadata");
+          return json(result);
+        }
+        if (result.presented !== true) throw new Error("The display could not be validated");
+        // Only details, not structuredOutput, survives on a model call's transcript.
+        const marker = { presented: true };
+        return json(marker, marker);
       },
     }),
     tool("present", "Put something in front of the user in the canvas when it materially helps: an absolute local file or folder, or a local Git review of a repository. Showing grants no filesystem access.", parameters.present, async (input, call) => {

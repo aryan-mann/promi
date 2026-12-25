@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { startBackgroundPublication, submitOnce } from "@promi/runtime";
 import { AgentDoc, configure, LiveDoc, type ConversationId, type JsonObject, type Tx } from "@promi/runtime/native";
 import { PluginOperationTrace, pluginErrorReason, type PluginOperation } from "../../system/plugins/operation-diagnostics.js";
-import type { NotificationRequest, NotificationDelivery, ProjectNotificationDetails, ParentNotificationDetails } from "../../system/product-tools/contract.js";
+import { notificationReview, type NotificationEvent, type NotificationRequest, type NotificationDelivery, type ProjectNotificationDetails, type ParentNotificationDetails } from "../../system/product-tools/contract.js";
 import { NotificationReceipt } from "../../system/product-tools/notifications.js";
 import { PluginIdleWindowTimeout } from "../../system/product-tools/platform-publication.js";
 import { bg, hash, ready, rowIdentity } from "../../system/product-tools/state.js";
@@ -97,10 +97,11 @@ export class ChatNotifications {
     if (request.kind === "project") { const membership = this.options.store.projectForChat(source.row.id); if (!membership?.thread || membership.role !== "thread") throw new Error("Only a project thread can report to its coordinator"); id = membership.project.coordinatorChatId; project = { id: membership.project.id, name: membership.project.name, threadName: membership.thread.name, event: request.event, eventId: eventId! }; }
     else if (request.kind === "parent") { if (!source.row.parentChatId || !source.row.parentRelation || this.options.store.projectForChat(source.row.id)) throw new Error("This chat is not a nested child"); id = source.row.parentChatId; parent = { event: request.event, eventId: eventId! }; }
     else id = request.chatId;
-    const target = this.host.require(id), notificationId = request.kind !== "chat" && ["completion", "blocker"].includes(request.event) ? eventId! : randomUUID();
+    const target = this.host.require(id), notificationId = request.kind !== "chat" && ["completion", "blocker", "ready"].includes(request.event) ? eventId! : randomUUID();
     const data = { source: { chatId: source.row.id, title: source.row.title, ...this.options.automations.runChatProvenance(source.row.id) }, title: request.title, priority: request.urgent ? "high" as const : "normal" as const, content: request.content, ...humanCopy, urgent: request.urgent === true, notificationId, ...(project ? { project } : {}), ...(parent ? { parent } : {}) };
+    const review = notificationReview(request);
     const inserted = await this.deliver(target, data, { kind: "notification", receipt: notificationId,
-      fingerprint: hash(data), review: { depth: depth + 1, urgent: request.urgent === true }, check,
+      fingerprint: hash(data), event: project?.event ?? parent?.event, review: review === "passive" ? undefined : { depth: depth + 1, urgent: review === "prompt" }, check,
       authorize: async tx => {
         this.options.lifecycle.assertAdmission();
         const actual = await tx.task(actor.taskId);
@@ -113,17 +114,19 @@ export class ChatNotifications {
   /** One passive write, receipt and optional review claim in the same Pi commit. */
   private async deliver(target: StoredSession, data: JsonObject & { notificationId: string; title: string; content: string }, policy: {
     kind: "notification" | "host-note"; receipt: string; fingerprint: string;
+    event?: NotificationEvent;
     review?: { depth: number; urgent: boolean }; authorize?(tx: Tx): Promise<void>; check?(): void;
   }) {
     const { id } = target, c = await this.options.native.conversation(id);
     const attribution = policy.kind === "notification" ? "Attributed assistant notification" : "Note from Promi";
+    const eventLabel = policy.event ? ` [${policy.event}]` : "";
     const inserted = await c.commit(async tx => {
       await ready(tx, c.id, id, rowIdentity(target));
       await policy.authorize?.(tx);
       const receipt = await tx.doc(NotificationReceipt, c.id, policy.receipt, null);
       policy.check?.();
       const { admitted } = await submitOnce(tx, c, { type: "write", requestId: `promi:${policy.kind}:${data.notificationId}`,
-        entry: { kind: "promi.notification", data, model: [{ role: "user", content: `${attribution} (not a human instruction):\n${data.title}\n${data.content}`, timestamp: this.host.now() }] },
+        entry: { kind: "promi.notification", data, model: [{ role: "user", content: `${attribution} (not a human instruction):${eventLabel}\n${data.title}\n${data.content}`, timestamp: this.host.now() }] },
       }, receipt, policy.fingerprint);
       if (admitted && policy.review && !this.isArchivedChat(id)) {
         await this.options.notifications.schedule(tx, c.id, data.notificationId, policy.review.depth, policy.review.urgent, this.host.now());

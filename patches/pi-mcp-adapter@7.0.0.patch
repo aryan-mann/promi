@@ -1,0 +1,338 @@
+diff --git a/dist/mcp-auth.d.ts b/dist/mcp-auth.d.ts
+--- a/dist/mcp-auth.d.ts
++++ b/dist/mcp-auth.d.ts
+@@ -50,5 +50,11 @@
+     serverUrl?: string;
+ }
++export declare const hostOAuthVersion: 1;
+ export interface AuthStorageOptions {
++    hostOAuthForServer?: (name: string, url: string) => AuthStorageOptions;
++    hostOAuth?: {
++        read(name: string): string | undefined;
++        write(name: string, value: string | undefined): Promise<void>;
++    };
+     /** Legacy plaintext import directory. Persistent secrets no longer use this as their store. */
+     baseDir?: string;
+@@ -113,6 +119,6 @@
+  * Save auth entry for a server.
+  */
+-export declare function saveAuthEntry(serverName: string, entry: AuthEntry, serverUrl?: string, options?: AuthStorageOptions): void;
+-export declare function removeAuthEntry(serverName: string, options?: AuthStorageOptions): void;
++export declare function saveAuthEntry(serverName: string, entry: AuthEntry, serverUrl?: string, options?: AuthStorageOptions): void | Promise<void>;
++export declare function removeAuthEntry(serverName: string, options?: AuthStorageOptions): void | Promise<void>;
+ /**
+  * Forget a cached entry so the next ordinary read reloads secure storage.
+@@ -122,21 +128,21 @@
+  * Update tokens for a server.
+  */
+-export declare function updateTokens(serverName: string, tokens: StoredTokens, serverUrl?: string, options?: AuthStorageOptions): void;
++export declare function updateTokens(serverName: string, tokens: StoredTokens, serverUrl?: string, options?: AuthStorageOptions): void | Promise<void>;
+ /**
+  * Update client info for a server.
+  */
+-export declare function updateClientInfo(serverName: string, clientInfo: StoredClientInfo, serverUrl?: string, options?: AuthStorageOptions): void;
++export declare function updateClientInfo(serverName: string, clientInfo: StoredClientInfo, serverUrl?: string, options?: AuthStorageOptions): void | Promise<void>;
+ /**
+  * Update code verifier for a server.
+  */
+-export declare function updateCodeVerifier(serverName: string, codeVerifier: string, serverUrl?: string, options?: AuthStorageOptions): void;
++export declare function updateCodeVerifier(serverName: string, codeVerifier: string, serverUrl?: string, options?: AuthStorageOptions): void | Promise<void>;
+ /**
+  * Clear code verifier for a server.
+  */
+-export declare function clearCodeVerifier(serverName: string, options?: AuthStorageOptions): void;
++export declare function clearCodeVerifier(serverName: string, options?: AuthStorageOptions): void | Promise<void>;
+ /**
+  * Update OAuth state for a server.
+  */
+-export declare function updateOAuthState(serverName: string, state: string, serverUrl?: string, options?: AuthStorageOptions): void;
++export declare function updateOAuthState(serverName: string, state: string, serverUrl?: string, options?: AuthStorageOptions): void | Promise<void>;
+ /**
+  * Get OAuth state for a server.
+@@ -146,5 +152,5 @@
+  * Clear OAuth state for a server.
+  */
+-export declare function clearOAuthState(serverName: string, options?: AuthStorageOptions): void;
++export declare function clearOAuthState(serverName: string, options?: AuthStorageOptions): void | Promise<void>;
+ /**
+  * Check if stored tokens are expired.
+@@ -159,12 +165,12 @@
+  * Clear all credentials for a server.
+  */
+-export declare function clearAllCredentials(serverName: string, options?: AuthStorageOptions): void;
++export declare function clearAllCredentials(serverName: string, options?: AuthStorageOptions): void | Promise<void>;
+ /**
+  * Clear only client info for a server.
+  */
+-export declare function clearClientInfo(serverName: string, options?: AuthStorageOptions): void;
++export declare function clearClientInfo(serverName: string, options?: AuthStorageOptions): void | Promise<void>;
+ /**
+  * Clear only tokens for a server.
+  */
+-export declare function clearTokens(serverName: string, options?: AuthStorageOptions): void;
++export declare function clearTokens(serverName: string, options?: AuthStorageOptions): void | Promise<void>;
+ export {};
+diff --git a/dist/mcp-auth.js b/dist/mcp-auth.js
+--- a/dist/mcp-auth.js
++++ b/dist/mcp-auth.js
+@@ -894,5 +894,12 @@
+     return legacyEntry;
+ }
++// An embedding host may provide a revocable, connection-local store. Never
++// cache its plaintext, probe OS credentials or migrate legacy files.
++export const hostOAuthVersion = 1;
+ function readAuthEntry(serverName, options, behavior = {}) {
++    if (options?.hostOAuth) {
++        const payload = options.hostOAuth.read(serverName);
++        return payload === undefined ? undefined : parseAuthEntryPayload(serverName, payload, 'host');
++    }
+     // Status-only reads deliberately bypass the cache because they do not
+     // migrate legacy entries.
+@@ -963,4 +970,8 @@
+         entry.serverUrl = serverUrl;
+     }
++    if (options?.hostOAuth) {
++        const { serverUrl, clientInfo, tokens } = entry;
++        return options.hostOAuth.write(serverName, JSON.stringify({ serverUrl, clientInfo, tokens }));
++    }
+     writeSecureAuthEntry(serverName, entry, options);
+     if (options?.credentialStore !== 'encrypted-file')
+@@ -988,4 +999,6 @@
+ }
+ export function removeAuthEntry(serverName, options) {
++    if (options?.hostOAuth)
++        return options.hostOAuth.write(serverName, undefined);
+     try {
+         removeAuthEntryFromStore(getAuthSecretStore(options), serverName);
+@@ -1029,5 +1042,5 @@
+     }
+     entry.tokens = tokens;
+-    saveAuthEntry(serverName, entry, serverUrl, options);
++    return saveAuthEntry(serverName, entry, serverUrl, options);
+ }
+ /**
+@@ -1042,5 +1055,5 @@
+     }
+     entry.clientInfo = clientInfo;
+-    saveAuthEntry(serverName, entry, serverUrl, options);
++    return saveAuthEntry(serverName, entry, serverUrl, options);
+ }
+ /**
+@@ -1055,5 +1068,5 @@
+     }
+     entry.codeVerifier = codeVerifier;
+-    saveAuthEntry(serverName, entry, serverUrl, options);
++    return saveAuthEntry(serverName, entry, serverUrl, options);
+ }
+ /**
+@@ -1064,5 +1077,5 @@
+     if (entry) {
+         delete entry.codeVerifier;
+-        saveAuthEntry(serverName, entry, undefined, options);
++        return saveAuthEntry(serverName, entry, undefined, options);
+     }
+ }
+@@ -1078,5 +1091,5 @@
+     }
+     entry.oauthState = state;
+-    saveAuthEntry(serverName, entry, serverUrl, options);
++    return saveAuthEntry(serverName, entry, serverUrl, options);
+ }
+ /**
+@@ -1094,5 +1107,5 @@
+     if (entry) {
+         delete entry.oauthState;
+-        saveAuthEntry(serverName, entry, undefined, options);
++        return saveAuthEntry(serverName, entry, undefined, options);
+     }
+ }
+@@ -1120,5 +1133,5 @@
+  */
+ export function clearAllCredentials(serverName, options) {
+-    removeAuthEntry(serverName, options);
++    return removeAuthEntry(serverName, options);
+ }
+ /**
+@@ -1129,5 +1142,5 @@
+     if (entry) {
+         delete entry.clientInfo;
+-        saveAuthEntry(serverName, entry, undefined, options);
++        return saveAuthEntry(serverName, entry, undefined, options);
+     }
+ }
+@@ -1139,5 +1152,5 @@
+     if (entry) {
+         delete entry.tokens;
+-        saveAuthEntry(serverName, entry, undefined, options);
++        return saveAuthEntry(serverName, entry, undefined, options);
+     }
+ }
+diff --git a/dist/mcp-auth-flow.js b/dist/mcp-auth-flow.js
+--- a/dist/mcp-auth-flow.js
++++ b/dist/mcp-auth-flow.js
+@@ -63,4 +63,5 @@
+ }
+ function getAuthStorageIdentity(options) {
++    if (options.hostOAuth) return ["host"];
+     return options.credentialStore === "encrypted-file"
+         ? ["encrypted-file"]
+@@ -368,7 +369,7 @@
+         authority();
+         if (storedAuth?.clientInfo && !storedAuth.tokens && !config.clientId) {
+-            clearClientInfo(serverName, authStorageOptions);
+-            clearCodeVerifier(serverName, authStorageOptions);
+-            clearOAuthState(serverName, authStorageOptions);
++            await clearClientInfo(serverName, authStorageOptions);
++            await clearCodeVerifier(serverName, authStorageOptions);
++            await clearOAuthState(serverName, authStorageOptions);
+         }
+         authority();
+@@ -429,7 +430,7 @@
+             releaseCallbackServer(oauthState);
+             try {
+-                await cleanupAndReleaseCallbackServerIfIdle(() => {
++                await cleanupAndReleaseCallbackServerIfIdle(async () => {
+                     if (hasOAuthAuthority(authority))
+-                        clearOAuthState(serverName, authStorageOptions);
++                        await clearOAuthState(serverName, authStorageOptions);
+                 });
+             }
+@@ -452,7 +453,7 @@
+         if (storedAuth?.clientInfo && !config.clientId) {
+             if (!storedAuth.tokens) {
+-                clearClientInfo(serverName, authStorageOptions);
+-                clearCodeVerifier(serverName, authStorageOptions);
+-                clearOAuthState(serverName, authStorageOptions);
++                await clearClientInfo(serverName, authStorageOptions);
++                await clearCodeVerifier(serverName, authStorageOptions);
++                await clearOAuthState(serverName, authStorageOptions);
+             }
+             else {
+@@ -463,7 +464,7 @@
+                     // A stale redirect URI only blocks the interactive leg; refresh does
+                     // not send redirect_uri, so keep refresh-capable credentials intact.
+-                    clearClientInfo(serverName, authStorageOptions);
+-                    clearCodeVerifier(serverName, authStorageOptions);
+-                    clearOAuthState(serverName, authStorageOptions);
++                    await clearClientInfo(serverName, authStorageOptions);
++                    await clearCodeVerifier(serverName, authStorageOptions);
++                    await clearOAuthState(serverName, authStorageOptions);
+                 }
+             }
+@@ -482,5 +483,5 @@
+             authProvider.deactivate();
+             releaseCallbackServer(oauthState);
+-            clearOAuthState(serverName, authStorageOptions);
++            await clearOAuthState(serverName, authStorageOptions);
+             await stopCallbackServerIfIdle();
+             authority();
+@@ -552,5 +553,5 @@
+             const storedState = getOAuthState(serverName, authStorageOptions);
+             if (storedState === stateToRelease)
+-                clearOAuthState(serverName, authStorageOptions);
++                await clearOAuthState(serverName, authStorageOptions);
+         }
+     }
+@@ -1036,5 +1037,5 @@
+         await stopCallbackServerIfIdle();
+         throwIfAborted(signal);
+-        clearAllCredentials(serverName, authStorageOptions);
++        await clearAllCredentials(serverName, authStorageOptions);
+         console.log(`MCP Auth: Removed credentials for ${serverName}`);
+     }
+diff --git a/dist/mcp-oauth-provider.js b/dist/mcp-oauth-provider.js
+--- a/dist/mcp-oauth-provider.js
++++ b/dist/mcp-oauth-provider.js
+@@ -324,5 +324,5 @@
+             if (issuer && (storedClient?.issuer !== issuer || storedClient.configPreRegistered !== true)) {
+                 this.throwIfInactive();
+-                updateClientInfo(this.serverName, { clientId: this.config.clientId, issuer, configPreRegistered: true }, this.serverUrl, this.storageOptions);
++                await updateClientInfo(this.serverName, { clientId: this.config.clientId, issuer, configPreRegistered: true }, this.serverUrl, this.storageOptions);
+             }
+             const clientSecret = this.config.clientSecret?.startsWith("!")
+@@ -385,5 +385,5 @@
+                 this.flowClientInfo = clientInfo;
+                 this.throwIfInactive();
+-                updateClientInfo(this.serverName, clientInfo, this.serverUrl, this.storageOptions);
++                await updateClientInfo(this.serverName, clientInfo, this.serverUrl, this.storageOptions);
+             }
+             // Keep a stale dynamic registration available for its refresh attempt,
+@@ -422,5 +422,5 @@
+         const issuer = this.discoveredIssuer ?? info.issuer;
+         if (this.config.clientId && info.client_id === this.config.clientId) {
+-            updateClientInfo(this.serverName, {
++            await updateClientInfo(this.serverName, {
+                 clientId: info.client_id,
+                 ...(issuer !== undefined ? { issuer } : {}),
+@@ -442,5 +442,5 @@
+         this.invalidatedClientId = undefined;
+         this.lastObservedClientId = clientInfo.clientId;
+-        updateClientInfo(this.serverName, clientInfo, this.serverUrl, this.storageOptions);
++        await updateClientInfo(this.serverName, clientInfo, this.serverUrl, this.storageOptions);
+     }
+     /**
+@@ -466,5 +466,5 @@
+             entry.tokens.issuer = issuer;
+             this.throwIfInactive();
+-            updateTokens(this.serverName, entry.tokens, this.serverUrl, this.storageOptions);
++            await updateTokens(this.serverName, entry.tokens, this.serverUrl, this.storageOptions);
+         }
+         if (ctx !== undefined) {
+@@ -489,5 +489,5 @@
+         };
+         this.throwIfInactive();
+-        updateTokens(this.serverName, storedTokens, this.serverUrl, this.storageOptions);
++        await updateTokens(this.serverName, storedTokens, this.serverUrl, this.storageOptions);
+         this.invalidatedAccessToken = undefined;
+         this.lastSavedAccessToken = storedTokens.accessToken;
+@@ -599,5 +599,5 @@
+                 this.lastSavedAccessToken = undefined;
+                 this.pendingAuthAccessToken = undefined;
+-                clearAllCredentials(this.serverName, this.storageOptions);
++                await clearAllCredentials(this.serverName, this.storageOptions);
+                 break;
+             case "client":
+@@ -624,5 +624,5 @@
+                 break;
+             case "verifier":
+-                clearCodeVerifier(this.serverName, this.storageOptions);
++                await clearCodeVerifier(this.serverName, this.storageOptions);
+                 break;
+             case "discovery":
+diff --git a/dist/server-manager.js b/dist/server-manager.js
+--- a/dist/server-manager.js
++++ b/dist/server-manager.js
+@@ -1356,4 +1356,6 @@
+         const serverUrl = resolveServerUrl(definition);
+         const url = new URL(serverUrl);
++        const authStorage = this.authStorageOptions.hostOAuthForServer && supportsOAuth(definition)
++            ? this.authStorageOptions.hostOAuthForServer(serverName, serverUrl) : this.authStorageOptions;
+         const provider = typeof definition.auth === "object" ? definition.auth.provider : undefined;
+         // Resolve secret commands only for this connection attempt, without
+@@ -1418,5 +1420,5 @@
+                 if (!oauthAuthority)
+                     throw new Error(`Missing OAuth authority for ${serverName}`);
+-                const provider = new McpOAuthProvider(serverName, serverUrl, extractOAuthConfig(definition), { onRedirect: async () => { } }, this.authStorageOptions, this.oauthRuntime?.signal, undefined, oauthAuthority);
++                const provider = new McpOAuthProvider(serverName, serverUrl, extractOAuthConfig(definition), { onRedirect: async () => { } }, authStorage, this.oauthRuntime?.signal, undefined, oauthAuthority);
+                 provider.setAuthFetch(createOAuthFetch(serverUrl, () => serviceHeaders, combineAbortSignals(this.oauthRuntime?.signal, signal), caFetch ? { delegate: caFetch.fetch } : {}));
+                 return provider;
+@@ -1428,7 +1430,8 @@
+             if (definition.auth === undefined && supportsOAuth(definition)) {
+                 try {
+-                    implicitStoredAuth = inspectAuthForUrl(serverName, serverUrl, this.authStorageOptions);
+-                }
+-                catch {
++                    implicitStoredAuth = inspectAuthForUrl(serverName, serverUrl, authStorage);
++                }
++                catch (error) {
++                    if (authStorage.hostOAuth) throw error;
+                     // Implicit preflight is opportunistic; malformed records must not block
+                     // an otherwise anonymous-capable server from connecting.
+@@ -1556,5 +1559,6 @@
+                 if (signal?.aborted)
+                     throwIfAborted(signal);
+-                if (authState.status === "implicit-deferred" && isUnauthorizedHttpError(result.error)) {
++                // The host owns first-use consent: report needs-auth before registration.
++                if (!authStorage.hostOAuth && authState.status === "implicit-deferred" && isUnauthorizedHttpError(result.error)) {
+                     authState = { status: "implicit-challenged", provider: createAuthProvider() };
+                     continue;

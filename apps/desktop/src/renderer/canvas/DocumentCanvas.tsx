@@ -4,6 +4,7 @@ import { createHtmlPreview } from "@promi/client";
 import {
   MAX_CANVAS_FILE_PREVIEW_BYTES,
   canvasFileLimits,
+  runtimeAppSchema,
   type CanvasTextFileContent,
 } from "@promi/protocol";
 import { skipToken, useQuery } from "@tanstack/react-query";
@@ -20,6 +21,7 @@ import {
 import { useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { useCoreConnection } from "../app-state-query.js";
+import { RuntimeAppView } from "../components/RuntimeAppView.js";
 import { Button } from "../components/ui/button.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { useCanvas } from "./actions.js";
@@ -77,6 +79,8 @@ export function TextDocumentView({ session, headerAction, toolbar, notice, previ
     if (previewKind) writeStoredDocumentView(previewKind, next);
   };
 
+  const sourceLabel = editable ? "Edit file" : "View source";
+  const SourceIcon = editable ? Pencil : FileCode;
   const mode = !editable || (previewKind && view === "preview") ? "View" : "Edit";
   const title = <>{toolbar ? <span className="canvas-document-mode">{mode}</span> : null}<CanvasFileName name={file.name} path={file.path} />{toolbar && dirty ? <CanvasUnsavedDot /> : null}</>;
 
@@ -86,8 +90,8 @@ export function TextDocumentView({ session, headerAction, toolbar, notice, previ
         {previewKind === "html" && view === "preview" && <span className="html-pick-slot" ref={setPickSlot} />}
         {toolbar ? <CanvasDocumentToolbar mode={mode} dirty={dirty}>
           {previewKind ? <DropdownMenuItem onClick={() => selectView(view === "preview" ? "edit" : "preview")}>
-            {view === "preview" ? (editable ? <Pencil aria-hidden="true" /> : <FileCode aria-hidden="true" />) : <Eye aria-hidden="true" />}
-            {view === "preview" ? (editable ? "Edit file" : "View source") : "Return to preview"}
+            {view === "preview" ? <SourceIcon aria-hidden="true" /> : <Eye aria-hidden="true" />}
+            {view === "preview" ? sourceLabel : "Return to preview"}
           </DropdownMenuItem> : null}
           {editable ? <>
             <DropdownMenuItem disabled={!dirty || conflicted || saving} onClick={saveDraft}>
@@ -109,12 +113,12 @@ export function TextDocumentView({ session, headerAction, toolbar, notice, previ
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={view === "preview" ? "Edit file" : "Preview file"}
-              title={view === "preview" ? "Edit" : "Preview"}
+              aria-label={view === "preview" ? sourceLabel : "Preview file"}
+              title={view === "preview" ? sourceLabel : "Preview"}
               aria-pressed={view === "edit"}
               onClick={() => selectView(view === "preview" ? "edit" : "preview")}
             >
-              {view === "preview" ? <Pencil aria-hidden="true" /> : <Eye aria-hidden="true" />}
+              {view === "preview" ? <SourceIcon aria-hidden="true" /> : <Eye aria-hidden="true" />}
             </Button>
           ) : null}
           <DocumentActions session={session} editable={editable} blockDirtyRefresh />
@@ -133,7 +137,7 @@ export function TextDocumentView({ session, headerAction, toolbar, notice, previ
           aria-label={`Edit ${file.name}`}
           value={content}
           wrap="soft"
-          spellCheck={previewKind !== "html" && previewKind !== "svg"}
+          spellCheck={!previewKind}
           onChange={(event) => session.change(event.target.value)}
           onKeyDown={editorKeyDown}
         />
@@ -238,8 +242,29 @@ export function DocumentPreview({
       </p>
     );
   }
+  if (kind === "app") return <AppDocumentPreview file={file} content={content} />;
   if (kind === "html") return <HtmlDocumentPreview content={content} name={file.name} path={file.path} />;
   return <SvgDocumentPreview content={content} name={file.name} />;
+}
+
+function AppDocumentPreview({ file, content }: { file: CanvasTextFileContent; content: string }) {
+  const { sessionId } = useCanvas();
+  // Saved files use the host's path resolution. Preview a draft as source so switching
+  // views neither writes the file nor silently shows an older version from disk.
+  const draft = content !== file.content;
+  const app = useMemo(() => runtimeAppSchema.safeParse(draft
+    ? { type: "jsx", source: content }
+    : { type: "app", path: file.path }), [draft, content, file.path]);
+  if (!app.success) {
+    return <p className="canvas-file-state error" role="alert">
+      {draft ? "The draft is empty or too large to preview. Return to the source to edit it." : "This file cannot be previewed. View its source instead."}
+    </p>;
+  }
+  return (
+    <div className="min-h-0 flex-1 overflow-auto" data-semantic-id="app-file-preview">
+      <RuntimeAppView app={app.data} sessionId={sessionId} />
+    </div>
+  );
 }
 
 function SvgDocumentPreview({ content, name }: { content: string; name: string }) {

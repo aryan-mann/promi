@@ -30,6 +30,7 @@ import {
 } from "../chat-open-profiler.js";
 import { AskPromiUnreadPill } from "../components/AskPromiUnreadPill.js";
 import { CatchUpAction } from "../components/CatchUpAction.js";
+import { ChatVisibilityAction } from "../components/ChatVisibilityAction.js";
 import { ChatResourcesControl } from "../components/ChatResources.js";
 import { Composer, costSummaryLabel, type ComposerDisabledReason } from "../components/Composer.js";
 import { ComposerChatChip } from "../components/ComposerChatChip.js";
@@ -315,6 +316,9 @@ export function ActiveConversation({
   const selectedModel = modelOptions.find((option) => `${option.provider}/${option.id}` === pickerModelRef);
   const modelLabel = `${selectedModel?.name ?? pickerModelRef ?? "Choose a model"}${selectedModel && thinkingLevel !== "off" ? ` · ${thinkingLevelLabel(thinkingLevel)}` : ""}`;
   const showComposerModelChip = Boolean(activeSessionId);
+  const visibilityAction = !sessionLoading && activeMetadata?.kind === "chat" &&
+    activeMetadata.id === activeSessionId && !activeCoordinatorProject
+    ? <ChatVisibilityAction chatId={activeMetadata.id} surface={modelMissing ? "chip" : "options"} /> : null;
   const chatOptions = showComposerModelChip && !modelMissing ? (
     <ComposerChatChip
       touch={mobile}
@@ -338,7 +342,9 @@ export function ActiveConversation({
       notices={activeNotices}
       runFailure={runFailure}
       compactionFailure={compactionFailure}
-    />
+    >
+      {visibilityAction}
+    </ComposerChatChip>
   ) : null;
 
   const activeTurnStartedAt = generating
@@ -437,6 +443,7 @@ export function ActiveConversation({
                 {composerTopAction}
                 <ExtensionUiPanels sessionId={activeSessionId} placement="aboveEditor" />
                 <ChatResourcesControl sessionId={activeSessionId} />
+                {modelMissing ? visibilityAction : null}
                 {!mobile ? chatOptions : null}
               </div>
               {mobile && chatOptions ? <div className="mobile-composer-options">{chatOptions}</div> : null}

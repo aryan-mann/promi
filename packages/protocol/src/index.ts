@@ -1,7 +1,13 @@
+export * from "./runtime-apps.js";
 export * from "./chat.js";
+export { NOTIFICATION_EVENTS, type NotificationEvent } from "./transcript.js";
 export * from "./http.js";
 export * from "./permissions.js";
 export * from "./message-context.js";
+export * from "./chat-content-segments.js";
+export * from "./quick-message.js";
+export * from "./sent-context.js";
+export * from "./message-preview.js";
 export * from "./message-ui.js";
 export * from "./message-ui-parser.js";
 export * from "./lifecycle.js";
@@ -97,6 +103,7 @@ export {
   type ChatResource,
   type ChatEmoji,
   type ChatFieldSetBy,
+  type ChatVisibility,
   type ChatInfo,
   type ChatMetadata,
   type ChatSearchQuery,
@@ -303,6 +310,7 @@ export {
   chatEmojiSchema,
   chatEmojiValueSchema,
   chatFieldSetBySchema,
+  chatVisibilitySchema,
   chatInfoSchema,
   MAX_CHAT_EMOJI_CODE_UNITS,
   CHAT_SNOOZE_INDEFINITE,

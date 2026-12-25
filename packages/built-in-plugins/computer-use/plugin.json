@@ -1,0 +1,21 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "computer-use",
+  "version": "0.1.0",
+  "description": "Inspect and test apps and websites, including screenshots. First use offers verified Cua Driver setup and guides you through Mac permissions in chat. You approve the target and actions separately. Screenshots and visible text may be sent to your model and saved in chat.",
+  "extensions": {
+    "com.promi": {
+      "displayName": "Computer use",
+      "category": "Optional features",
+      "defaultEnabled": false,
+      "apiVersion": 4,
+      "native": { "contract": 1, "entry": "./com.promi/tools/main.mjs", "hostTools": ["computer_use_driver"] },
+      "tools": { "pinned": ["computer"] },
+      "contributions": [{
+        "kind": "computerProvider", "id": "local", "label": "This computer",
+        "description": "Use a selected window or an isolated browser. Stop access here.",
+        "protocolVersion": 1, "capabilities": ["observe", "input"], "tool": "computer_use_driver"
+      }]
+    }
+  }
+}

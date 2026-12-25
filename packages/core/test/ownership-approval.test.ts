@@ -204,6 +204,7 @@ it("cancels an ordinary creation but lets Main prime a chat without prompting or
   await prime(store.profile()!.id);
   expect(prompts).toEqual([source]);
   expect(created()).toHaveLength(1);
+  expect(created()[0]).toMatchObject({ visibility: "background", visibilitySetBy: "model" });
   const { items } = await service.getSessionTrajectory(created()[0]!.id);
   expect(items.filter(item => item.role === "notification" && item.notificationKind === "handoff")).toHaveLength(1);
   expect(items.some(item => item.role === "assistant")).toBe(false);

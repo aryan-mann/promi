@@ -13,7 +13,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import {
   collectAssistantRenderBlocks,
@@ -29,7 +29,9 @@ import {
 } from "../assistant-work.js";
 import { hideDuplicateImageUploads } from "../sent-image-attachments.js";
 import { presentQuickMessage } from "../quick-message.js";
-import { isXmlOnlyContent } from "../chat-content-segments.js";
+import { segmentChatContent } from "../chat-content-segments.js";
+import { sentXmlContext } from "./XmlContent.js";
+import { SentDetails } from "./SentContext.js";
 import {
   responseDurationSeconds,
   responseIssue,
@@ -47,6 +49,8 @@ import { Button } from "./ui/button.js";
 import { TranscriptImage } from "./ChatImage.js";
 import { LightboxImage } from "./ImageLightbox.js";
 import { ChatMarkdown } from "./ChatMarkdown.js";
+import { ChatMarkdownSource } from "./ChatMarkdownSource.js";
+import { PromiUi } from "./PromiUi.js";
 import { CodeHighlighted } from "./CodeHighlighted.js";
 import {
   ContextMenu,
@@ -158,9 +162,6 @@ interface ToolActivityProps {
 interface AssistantTextProps {
   parts: readonly Extract<AssistantItem["content"][number], { type: "text" }>[];
   messageId: string;
-  streaming: boolean;
-  /** Forms in this message that already have a reply, from core's hidden receipts. */
-  answeredMessageUi?: readonly string[] | undefined;
 }
 
 interface WorkProps {
@@ -171,18 +172,6 @@ interface WorkProps {
   endedAt: number;
   uiInteractions: readonly Extract<AppInteraction, { kind: "ui" }>[];
   onRespond(response: AppInteractionResponse): Promise<void>;
-}
-
-function sameStringArray(
-  left: readonly string[] | undefined,
-  right: readonly string[] | undefined,
-): boolean {
-  if (left === right) return true;
-  if (!left || !right || left.length !== right.length) return false;
-  for (let index = 0; index < left.length; index += 1) {
-    if (left[index] !== right[index]) return false;
-  }
-  return true;
 }
 
 function sameWorkEntry(left: WorkEntry, right: WorkEntry): boolean {
@@ -232,9 +221,7 @@ function sameToolActivityProps(prev: ToolActivityProps, next: ToolActivityProps)
 export function sameAssistantTextProps(prev: AssistantTextProps, next: AssistantTextProps): boolean {
   if (
     prev.messageId !== next.messageId ||
-    prev.streaming !== next.streaming ||
-    prev.parts.length !== next.parts.length ||
-    !sameStringArray(prev.answeredMessageUi, next.answeredMessageUi)
+    prev.parts.length !== next.parts.length
   ) {
     return false;
   }
@@ -321,17 +308,14 @@ const ToolActivity = memo(function ToolActivity({
 }, sameToolActivityProps);
 
 export const AssistantText = memo(function AssistantText({
-  parts, messageId, streaming, answeredMessageUi,
+  parts, messageId,
 }: AssistantTextProps) {
-  // A fresh array each snapshot must not remount or re-render every form, so key it by content.
-  const answeredKey = answeredMessageUi?.join("\n") ?? "";
-  const origin = useMemo(() => ({ messageId, streaming, answered: answeredKey ? answeredKey.split("\n") : [] }), [messageId, streaming, answeredKey]);
   if (parts.length === 0) return null;
   return (
     <div className="turn" data-semantic-id="assistant-text" data-pick-message={messageId}>
       {parts.map((part, index) => (
         <div className="markdown" key={index}>
-          <ChatMarkdown origin={origin}>{part.text}</ChatMarkdown>
+          <ChatMarkdownSource>{part.text}</ChatMarkdownSource>
         </div>
       ))}
     </div>
@@ -454,6 +438,7 @@ const Work = memo(function Work({
 
 /** Props shared by every render mode's assistant turn. */
 export interface AssistantTurnProps {
+  sessionId?: string;
   items: readonly AssistantWorkItem[];
   responseState: ResponseState;
   startedAt: number;
@@ -493,6 +478,7 @@ function hasAssistantTurnCopyText(items: readonly AssistantWorkItem[]): boolean 
 
 /** One complete assistant response, including every reasoning/tool continuation. */
 export const AssistantGroup = memo(function AssistantGroup({
+  sessionId,
   items,
   responseState,
   startedAt,
@@ -513,7 +499,7 @@ export const AssistantGroup = memo(function AssistantGroup({
   const showWork = renderBlocks.some((block) => block.kind === "work");
   const latestToolPreview = latestAssistantToolPreview(renderBlocks, active);
   const lastWorkIndex = renderBlocks.reduce(
-    (last, block, index) => block.kind === "work" ? index : last,
+    (last, block, index) => block.kind === "work" ? index : block.kind === "display" ? -1 : last,
     -1,
   );
   const issue = responseIssue(items, responseState);
@@ -538,7 +524,9 @@ export const AssistantGroup = memo(function AssistantGroup({
               <BubbleContent className="message-body">
                 {renderBlocks.map((block, index) =>
                   block.kind === "text" ? (
-                    <AssistantText key={block.id} parts={block.parts} messageId={block.messageId} streaming={active} answeredMessageUi={block.answeredMessageUi} />
+                    <AssistantText key={block.id} parts={block.parts} messageId={block.messageId} />
+                  ) : block.kind === "display" ? (
+                    sessionId && <PromiUi key={block.id} node={block.node} sessionId={sessionId} />
                   ) : (
                     <Work
                       key={block.id}
@@ -561,8 +549,7 @@ export const AssistantGroup = memo(function AssistantGroup({
                   </div>
                 ) : null}
                 {active &&
-                shown.every((message) =>
-                  shownAssistantContent(message).every((part) => part.type !== "text")) ? (
+                !renderBlocks.some((block) => block.kind !== "work") ? (
                   <span className="caret" />
                 ) : null}
               </BubbleContent>
@@ -670,58 +657,59 @@ export const Message = memo(function Message({
   onRewind(messageId: string): void;
 }) {
   if (message.role !== "user") return null;
-  const onlyContent = message.content.length === 1 ? message.content[0] : undefined;
-  const quickMessage = onlyContent?.type === "text"
-    ? presentQuickMessage(onlyContent.text)
-    : undefined;
-  const xmlOnly = message.content.some((content) => content.type === "text" && isXmlOnlyContent(content.text))
-    && message.content.every((content) => content.type === "text"
-      && (content.text.trim().length === 0 || isXmlOnlyContent(content.text)));
   const images = message.content.filter(content => content.type === "image" || content.type === "storedImage");
   const claimedImages = new Set<number>();
-  const textParts = message.content.flatMap((content, index) => {
-    if (content.type !== "text") return [];
-    const text = hideDuplicateImageUploads(content.text, images, claimedImages);
-    return text.trim() ? [{ text, index }] : [];
-  });
-  const QuickMessageIcon = quickMessageIcon(quickMessage?.kind);
+  const chips: ReactNode[] = [];
+  const body: ReactNode[] = [];
+  let xmlOnly = images.length === 0;
+  for (const part of message.content) {
+    if (part.type !== "text") continue;
+    const text = hideDuplicateImageUploads(part.text, images, claimedImages);
+    // Keep unrelated Markdown together; only detach recognized, valid context.
+    let prose = "";
+    function flush() {
+      if (prose.trim()) body.push(<div className="markdown" key={body.length}><ChatMarkdown>{prose}</ChatMarkdown></div>);
+      prose = "";
+    }
+    for (const segment of segmentChatContent(text)) {
+      if (segment.kind === "markdown") {
+        if (segment.source.trim()) xmlOnly = false;
+        prose += segment.source;
+        continue;
+      }
+      const block = segment.block;
+      const quick = block.tagName === "quick-message" ? presentQuickMessage(block.raw) : undefined;
+      const context = quick ? {
+        chip: <SentDetails icon={quickMessageIcon(quick.kind)} label={quick.label}><pre>{block.body}</pre></SentDetails>,
+        note: quick.note,
+      } : sentXmlContext(block);
+      if (!context) { prose += block.raw; continue; }
+      chips.push(<Fragment key={chips.length}>{context.chip}</Fragment>);
+      if (context.note) {
+        flush();
+        xmlOnly = false;
+        body.push(<span key={body.length} className="sent-context-note" dir="auto">{context.note}</span>);
+      }
+    }
+    flush();
+  }
   return (
     <ContextMenu>
       <ContextMenuTrigger className="message-context-trigger">
-        <MessageRow
-          align="end"
-          className={quickMessage ? "message user quick-message" : xmlOnly ? "message user xml-only" : "message user"}
-        >
+        <MessageRow align="end" className={xmlOnly && body.length ? "message user xml-only" : "message user"}>
           <MessageContent>
-            <Bubble variant="tinted" align="end">
+            {chips.length > 0 && <div className="sent-context" data-semantic-id="sent-context">{chips}</div>}
+            {(body.length > 0 || images.length > 0) && <Bubble variant="tinted" align="end">
               <BubbleContent className="message-body">
-                {quickMessage ? (
-                  <>
-                    <span className="quick-message-label">
-                      <QuickMessageIcon aria-hidden="true" />
-                      {quickMessage.label}
-                    </span>
-                    {quickMessage.note ? (
-                      <span className="quick-message-note" data-semantic-id="quick-message-note">
-                        {quickMessage.note}
-                      </span>
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                    {images.length ? <div className="message-image-thumbnails" data-semantic-id="sent-image-thumbnails">
-                      {images.map((image, index) => image.type === "storedImage"
-                        ? <TranscriptImage key={index} messageId={message.id} index={image.index} alt="Uploaded image" />
-                        : <LightboxImage key={index} className="message-image"
-                          src={`data:${image.mimeType};base64,${image.data}`} alt="Uploaded image" loading="lazy" />)}
-                    </div> : null}
-                    {textParts.map(({ text, index }) => <div className="markdown" key={index}>
-                      <ChatMarkdown>{text}</ChatMarkdown>
-                    </div>)}
-                  </>
-                )}
+                {images.length ? <div className="message-image-thumbnails" data-semantic-id="sent-image-thumbnails">
+                  {images.map((image, index) => image.type === "storedImage"
+                    ? <TranscriptImage key={index} messageId={message.id} index={image.index} alt="Uploaded image" />
+                    : <LightboxImage key={index} className="message-image"
+                      src={`data:${image.mimeType};base64,${image.data}`} alt="Uploaded image" loading="lazy" />)}
+                </div> : null}
+                {body}
               </BubbleContent>
-            </Bubble>
+            </Bubble>}
           </MessageContent>
         </MessageRow>
       </ContextMenuTrigger>

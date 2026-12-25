@@ -1,4 +1,5 @@
 import type { ChatMetadata, Project, ProjectThread } from "@promi/protocol";
+import { fallbackChats } from "./chat-organization.js";
 
 /**
  * New chat reuses a plain chat that has nothing in it yet instead of piling up empty ones.
@@ -14,7 +15,7 @@ export function reusableEmptyChat(
   },
 ): string | undefined {
   const projectChats = new Set([...projects.map((project) => project.coordinatorChatId), ...projectThreads.map((thread) => thread.chatId)]);
-  const empty = chats.filter((chat) => chat.kind === "chat" && !chat.archived && neverUsed(chat)
+  const empty = fallbackChats(chats).filter((chat) => neverUsed(chat)
     && chat.parentChatId === undefined && chat.tags.length === 0 && !projectChats.has(chat.id));
   if (activeChatId && empty.some((chat) => chat.id === activeChatId)) return activeChatId;
   return empty.reduce<ChatMetadata | undefined>((newest, chat) => !newest || chat.createdAt > newest.createdAt ? chat : newest, undefined)?.id;

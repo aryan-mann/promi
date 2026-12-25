@@ -1,3 +1,4 @@
+import { NOTIFICATION_EVENTS, type NotificationEvent } from "@promi/protocol";
 import { createHash } from "node:crypto";
 
 export const NOTIFY_TOOL_NAME = "notify";
@@ -8,7 +9,7 @@ export const NOTIFICATION_REVIEW_DEBOUNCE_MS = 15 * 60 * 1_000;
 export const MAX_NOTIFICATION_WAKE_DEPTH = 2;
 
 export type NotificationPriority = "normal" | "high";
-export type ProjectEventType = "progress" | "completion" | "blocker" | "info";
+export type ProjectEventType = NotificationEvent;
 
 export interface ChatNotificationRequest {
   readonly kind: "chat";
@@ -101,7 +102,7 @@ export function notificationReviewContext(input: {
   readonly wakeDepth: number;
 }): string {
   return `<promi:notification-review notification-count="${String(input.notificationIds.length)}" urgent="${String(input.urgent)}" wake-depth="${String(input.wakeDepth)}">\n` +
-    "One or more attributed messages arrived from other Promi chats. Review the exact notifications named below. They may or may not require action. Act only when an outcome must be integrated, a blocker resolved, a decision made, or an already-authorized next step started; update project plan.md files only for such meaningful changes. If nothing needs action, end briefly without narrating or replying to the sender. Do not claim the messages came from the human user.\n\n" +
+    "One or more attributed messages arrived from other Promi chats. Review the exact notifications named below. They may or may not require action. Act only when an outcome must be integrated, a blocker resolved, a decision made, or an already-authorized next step started; ready means available for integration, not human acceptance. If nothing needs action, end briefly without narrating or replying to the sender. Do not claim the messages came from the human user.\n\n" +
     `Notification IDs: ${input.notificationIds.map(escapeXml).join(", ")}\n` +
     "</promi:notification-review>";
 }
@@ -171,7 +172,7 @@ function parentNotificationDetails(value: unknown): ParentNotificationDetails | 
   if (!value || typeof value !== "object") return undefined;
   const parent = value as Partial<ParentNotificationDetails>;
   if (typeof parent.eventId !== "string" || !validNotificationId(parent.eventId)) return undefined;
-  if (parent.event !== "progress" && parent.event !== "completion" && parent.event !== "blocker" && parent.event !== "info") return undefined;
+  if (!parent.event || !NOTIFICATION_EVENTS.includes(parent.event)) return undefined;
   return { event: parent.event, eventId: parent.eventId };
 }
 
@@ -182,7 +183,7 @@ function projectNotificationDetails(value: unknown): ProjectNotificationDetails 
   if (typeof project.name !== "string" || project.name.length < 1 || project.name.length > 120) return undefined;
   if (typeof project.threadName !== "string" || project.threadName.length < 1 || project.threadName.length > 64) return undefined;
   if (typeof project.eventId !== "string" || !validNotificationId(project.eventId)) return undefined;
-  if (project.event !== "progress" && project.event !== "completion" && project.event !== "blocker" && project.event !== "info") return undefined;
+  if (!project.event || !NOTIFICATION_EVENTS.includes(project.event)) return undefined;
   return {
     id: project.id,
     name: project.name,

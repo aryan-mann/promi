@@ -1,3 +1,5 @@
+import type { RuntimeAppAccess } from "../../apps/access.js";
+import { inspectPromiUi, prepareRuntimeApp, type RuntimeAppHost } from "../../apps/prepare.js";
 import { existsSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import type { AppPaths } from "@promi/config";
@@ -143,9 +145,12 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
         const source = actor.kind === "agent" ? options.plugins.snapshot().find(p => options.plugins.source(p.id)?.identity === actor.source && p.enabled) : undefined;
         if (actor.kind === "agent" && !source) return false;
         return this.confirm(id, command ? "Allow this assistant action?" : "Connect to this computer?",
-          `${request.target.label}\n${request.purpose}\nAccess: ${request.scopes.join(", ")}. Expires after one minute. Control can affect other apps and sensitive information.${actor.kind === "agent" ? ` Screenshots may be sent to ${options.store.get(id)?.modelRef ?? "the selected model"} and saved in history.` : ""}`,
+          `${request.target.label}\n${request.purpose}\n${source ? `Requester: ${source.name}. Driver: ${request.plugin} / ${request.provider}. ` : ""}Access: ${request.scopes.join(", ")}. Expires after ${actor.kind === "agent" && actor.semantic ? "five minutes or when this turn ends" : "one minute"}. Control can affect other apps and sensitive information.${actor.kind === "agent" ? ` Visible text and screenshots may be sent to ${options.store.get(id)?.modelRef ?? "the selected model"} and saved in history.` : ""}`,
           signal, command ? { label: "Requested action", content: JSON.stringify(command, null, 2), format: "json" } : undefined);
       },
+      confirmStep: (id, session, step, signal, label) => this.confirm(id, "Allow this assistant action?",
+        `${session.target.label} · ${session.plugin}\n${step.kind}${label ? ` on ${JSON.stringify(label)} (untrusted control label)` : ""}. Only approve the exact action shown.`, signal,
+        { label: "Requested action", content: JSON.stringify(step, null, 2), format: "json" }),
       changed: id => {
         const sessions = this.computers.sessions(id);
         options.interactions.setStatus(id, "promi.computers", sessions.length ? `Computer: ${sessions.map(s => `${s.session.target.label} (${s.phase})`).join(" · ").slice(0, 1800)}` : undefined);
@@ -181,6 +186,30 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
   setProjectSnoozedTill(id: string, at: number | null) { const p = this.options.store.setProjectSnoozedTill(id, at); if (!p) throw new AppError("not_found", "Unknown project"); this.changed("bootstrap"); return p; }
   protected filesystemPolicy(id: string) { const row = this.require(id); return this.options.trustedDirectories.policy(id, () => this.options.store.get(id)?.trustedDirectories ?? [], row.cwd ?? this.options.paths.workspaceDir); }
   listSessionFiles(id: string, path?: string, offset?: number) { return listCanvasFiles(this.filesystemPolicy(id), path, [this.options.paths.sharedAgentsDir], offset); }
+  protected readonly runtimeApps?: RuntimeAppAccess;
+  protected runtimeAppHost(): RuntimeAppHost {
+    return {
+      paths: this.options.paths,
+      resolveFile: (id, path) => this.filesystemPolicy(id).resolveTrustedPath(path),
+    };
+  }
+  inspectPromiUi(id: string, input: P.PromiUiInput) {
+    this.require(id);
+    return inspectPromiUi(this.runtimeAppHost(), id, input);
+  }
+  openRuntimeApp(id: string, app: P.RuntimeApp, theme: "dark" | "light") {
+    this.require(id);
+    const prepared = prepareRuntimeApp(this.runtimeAppHost(), id, app, theme);
+    if (prepared.tools.length && !this.runtimeApps) throw new Error("App tool access unavailable");
+    const token = this.runtimeApps?.issue(id, app, prepared);
+    return { html: prepared.html, libraries: prepared.libraries ?? [], title: prepared.title, ...(token ? { token } : {}) };
+  }
+  async invokeRuntimeApp(id: string, token: string, call: P.RuntimeToolCall, signal: AbortSignal) {
+    this.require(id);
+    if (!this.runtimeApps) throw new Error("App tool access unavailable");
+    return this.runtimeApps.call(id, token, call, signal);
+  }
+  closeRuntimeApp(id: string, token: string) { this.runtimeApps?.close(id, token); }
   readSessionFile(id: string, path: string) { return readCanvasFile(this.filesystemPolicy(id), path, this.options.skills.readableFilePaths()); }
   resolveSessionFile(id: string, path: string) { return resolveCanvasEntry(this.filesystemPolicy(id), path, this.options.skills.readableFilePaths()); }
   renameSessionFile(id: string, path: string, name: string) { return renameCanvasEntry(this.filesystemPolicy(id), path, name); }
@@ -455,6 +484,7 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
     const result = await runSpeechOutput({ output, text: request.text, signal, run: async (params, signal) => { const result = await this.runHostTool(id, plugin, output.tool, params, signal); return nativeHostResult(result); } });
     return result.status === "audio" ? { wav: result.wav } : {};
   }
+  agentComputerBroker() { return this.computers; }
   computerService() { return this; }
   listComputerProviders() { return { providers: this.computers.providers() }; }
   listComputerSessions(id: string) { this.require(id); return { sessions: this.computers.sessions(id) }; }
@@ -478,7 +508,7 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
     if (this.reviewSends.has(key)) throw new AppError("busy", "Discussions are already being sent"); this.reviewSends.add(key);
     try {
       const set = this.reviewStore.createSet(id, path, input.branch, input.ids, this.options.paths.reviewsDatabaseFile);
-      try { await this.submitSessionMessage(id, { text: formatReviewSetMessage(set), images: [] }); } catch (error) { this.reviewStore.deleteSet(set.id); throw error; }
+      try { await this.submitSessionMessage(id, { text: formatReviewSetMessage(set, path), images: [] }); } catch (error) { this.reviewStore.deleteSet(set.id); throw error; }
       this.reviewStore.updateStatuses(input.ids, "sent"); return set;
     } finally { this.reviewSends.delete(key); }
   }

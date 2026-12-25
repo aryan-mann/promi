@@ -15,7 +15,9 @@ describe("project files", () => {
     const directory = projectDirectory(root, "Website redesign!", "123e4567-e89b-12d3-a456-426614174000");
     createProjectFiles(directory, "Use the existing design system.\n");
     expect(directory).toContain("website-redesign-");
-    expect(projectFile(directory, "plan.md").content).toContain("## Threads");
+    expect(projectFile(directory, "plan.md").content).toBe("");
+    writeFileSync(join(directory, "plan.md"), "Next: review", { flag: "wx" });
+    expect(projectFile(directory, "plan.md").content).toBe("Next: review");
     const before = projectFile(directory, "instructions.md");
     expect(before.content).toContain("existing design system");
     const updated = saveProjectInstructions(directory, "Prefer accessible controls.\n", before.revision);
@@ -33,6 +35,8 @@ describe("project files", () => {
     createProjectFiles(directory, "Keep this");
     const outside = join(root, "outside.md");
     writeFileSync(outside, "outside");
+    symlinkSync(outside, join(directory, "plan.md"));
+    expect(() => projectFile(directory, "plan.md")).toThrow(/missing or invalid/i);
     rmSync(join(directory, "instructions.md"));
     symlinkSync(outside, join(directory, "instructions.md"));
     expect(() => projectFile(directory, "instructions.md")).toThrow(/missing or invalid/i);

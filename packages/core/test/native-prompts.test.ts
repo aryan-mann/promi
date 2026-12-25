@@ -14,7 +14,7 @@ function snapshot(): NativePromptSnapshot {
     resources: [{ source: "disabled", enabled: false, allowed: true, guidance: "DISABLED-GUIDANCE", skills: [{ name: "disabled-skill", description: "DISABLED-SKILL", filePath: "/disabled" }] },
       { source: "allowed", enabled: true, allowed: true, guidance: "ENABLED-RESOURCE" },
       { source: "wrong-source", enabled: true, allowed: false, guidance: "OTHER-SOURCE-SECRET" }],
-    reviewDatabaseFile: "/scratch/profile/state/reviews.sqlite", messageUiGuide: "Approved component: promi:ui with promi:submit",
+    reviewDatabaseFile: "/scratch/profile/state/reviews.sqlite",
     authenticationEntry: "Settings → Models",
   };
 }
@@ -112,7 +112,7 @@ describe("native prompts / real Harness + faux provider (UNRUN)", () => {
           return record.id;
         }, context);
         // Host-owned principal lookup. Provenance maps to Main Chat, authority deliberately does not.
-        f.byConversation.set(child, { ...snapshot(), principal: { kind: "child", childId: "worker-1", parentChatId: "main-product-id", role: "worker", assignment: "Inspect only", roots: [{ path: "/scratch/worker", access: "read" }] }, resources: [], messageUiGuide: undefined });
+        f.byConversation.set(child, { ...snapshot(), principal: { kind: "child", childId: "worker-1", parentChatId: "main-product-id", role: "worker", assignment: "Inspect only", roots: [{ path: "/scratch/worker", access: "read" }] }, resources: [] });
         const handle = (await api.conversation(child, context))!;
         const result = await (await handle.submit({ type: "input", content: "Inspect" }, context)).wait(context);
         return { output: [{ type: "text", text: result.status }] };
@@ -143,6 +143,7 @@ describe("native prompts / real Harness + faux provider (UNRUN)", () => {
       expect(seen[0]!.prompt).toContain("Read promi://connections.md directly");
       expect(seen[0]!.prompt).toContain("use that exact endpoint");
       expect(seen[0]!.prompt).toContain("human user is clearly satisfied"); expect(seen[0]!.prompt).toContain("to=project");
+      expect(seen[0]!.prompt).toContain("event=ready");
       const nested = snapshot(); nested.principal = { kind: "chat", chatId: "sub", main: false, temporary: false, automation: false, parent: { chatId: "sub", parentChatId: "ordinary", relation: "subthread" } };
       f.setData(nested); await f.run([contextProbe(seen, fauxAssistantMessage("Sub"))]); expect(seen[1]!.prompt).toContain("to=parent");
       const automated = snapshot(); automated.principal = { kind: "chat", chatId: "run", main: false, temporary: false, automation: true };

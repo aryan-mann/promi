@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import * as P from "@promi/protocol";
 import { measurePerformance } from "../lifecycle/performance.js";
+import { RuntimeAppAccess } from "../apps/access.js";
+import { prepareRuntimeApp } from "../apps/prepare.js";
+import { evaluatePolicies } from "../security/tool-policies.js";
+import { toolPolicyAliases } from "../security/tool-policy-aliases.js";
 import { assertOutsideNativeTask, type PromiRuntime } from "@promi/runtime";
 import { LiveDoc, type ConversationId, type JsonObject, type ToolExecutionApi, type Tx } from "@promi/runtime/native";
 import type { ChatLease, ChatService } from "./runtime.js";
@@ -38,6 +42,7 @@ export type { NativeProductActor, NativePromiServiceOptions } from "./service/op
  * replacement flow, per-chat executor, fabricated acknowledgement, or old extension API. */
 export class NativePromiService extends NativeProductDomain<NativePromiServiceOptions> implements ChatService<NativeChatObservation> {
   readonly native: PromiRuntime;
+  protected override readonly runtimeApps: RuntimeAppAccess;
   private readonly conversations: ChatConversations;
   private readonly observations: ChatObservations;
   private readonly modelSelection: ChatModels;
@@ -54,6 +59,27 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
   constructor(options: NativePromiServiceOptions) {
     super(options);
     this.native = options.native;
+    this.runtimeApps = new RuntimeAppAccess({
+      interactions: options.interactions,
+      prepare: (id, app) => prepareRuntimeApp(this.runtimeAppHost(), id, app),
+      actor: id => {
+        const { store, toolPolicies, automations } = options;
+        const row = store.get(id);
+        if (!options.pluginCallers || this.closed || !this.lifecycle.accepting || !row || row.archived ||
+          row.automationRun || automations.isRunChat(id) || store.projectForChat(id)?.project.archived) return;
+        // Tombstones also catch role/trust and policy changes that were undone while waiting.
+        return [rowIdentity(row), store.productRoleEpoch(id), toolPolicies.revision(),
+          toolPolicies.chatOverrides(id).revision, toolPolicies.authorityRevision(id)].join(":");
+      },
+      target: async (id, call) => {
+        const { row, conversation } = await this.conversations.resolveTarget(id, "mutate");
+        const policy = evaluatePolicies(options.toolPolicies.effectivePolicies(id), call.name, call.args, toolPolicyAliases(call.name));
+        // Refuse model-dependent rules here; an app must never start inference. An
+        // ordinary ask still runs through the native policy in addition to our prompt.
+        if (!options.pluginCallers || policy.denies.length || policy.judge.length) throw new Error("App operation unavailable");
+        return options.pluginCallers.runtimeAppTarget(conversation, id, rowIdentity(row), call, this.lifecycle);
+      },
+    });
     // Resolve sibling workflows lazily. Each consumer declares its own narrow Pick;
     // overrides such as MCP view retirement still dispatch through the service.
     const ports: ChatServicePorts = {
@@ -69,7 +95,7 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
       assertHistoricalMutationAllowed: id => this.conversations.assertHistoricalMutationAllowed(id),
       retireObservation: id => this.observations.retireObservation(id),
       reconcileRow: (id, check) => this.conversations.reconcileRow(id, check),
-      onChatRetired: id => this.onChatRetired(id),
+      onChatRetired: id => { this.runtimeApps.revoke(id); this.onChatRetired(id); },
       computers: this.computers,
       metadata: id => this.metadata(id),
     };
@@ -94,7 +120,7 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
       steer: (id, text) => this.steer(id, text),
       stop: id => this.stop(id),
       configureChat: (id, ref, effort) => this.configureChat(id, ref, effort),
-      onChatObservationDisposed: id => this.onChatObservationDisposed(id),
+      onChatObservationDisposed: id => { this.runtimeApps.revoke(id); this.onChatObservationDisposed(id); },
     });
     this.notifications = new ChatNotifications(options, lifecycle);
     this.messages = new ChatMessages(options, {
@@ -127,7 +153,10 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
   private diagnostic(source: string, message: string) { this.options.appState.addDiagnostic({ level: "error", source, message }); }
   static prepareStore(paths: NativeProductOptions["paths"]) { return ChatConversations.prepareStore(paths); }
   /** Call before native.resume(). Imported rows never get an implicit fresh-chat grant. */
-  initialize() { return this.conversations.initialize(); }
+  initialize() {
+    this.options.pluginCallers?.bindRuntimeAppTools();
+    return this.conversations.initialize();
+  }
   /** Called ONLY by the all-drained publication owner. Never widens a child. */
   rebindNativePluginResources(quiescence?: NativePublicationQuiescence) { return this.conversations.rebindNativePluginResources(quiescence); }
   nativeResourceSelection(id: string): NativeResourceSelection {
@@ -353,6 +382,7 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
 
   async close() {
     if (this.closed) return; this.closed = true;
+    this.runtimeApps.revoke();
     await this.completions.detachAndDrain();
     await this.options.scheduleView.close();
     await Promise.all([...this.observations.keys()].map(id => this.observations.retireObservation(id))); await this.closeDomain(); this.voiceModeChats.clear(); this.completions.destroyScope();

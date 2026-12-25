@@ -200,6 +200,10 @@ describe("AutomationStore", () => {
     expect(store.isRunChat(run.sessionId)).toBe(true);
     expect(store.delete(original.id, 2)).toBe(true);
     expect(store.isRunChat(run.sessionId)).toBe(true);
+    const chats = SessionStore.load(databaseFile);
+    chats.upsert({ id: run.sessionId, kind: "chat", sessionFile: "", title: "Older run", createdAt: 1, updatedAt: 1 });
+    expect(chats.productMetadataFor(run.sessionId)?.automationRun).toBe(true);
+    chats.close();
     store.close();
   });
 

@@ -17,7 +17,9 @@ Type `/umm` when replies get too detailed or full of jargon to follow. It asks f
 
 ## Custom commands
 
-A prompt template is a Markdown file whose name becomes a `/name` command that sends its text. Promi loads templates from `~/.promi/agent/prompts/` (private to Promi), then the shared `~/.agents/prompts/`, then Promi's own; the first file with a name wins, so a user's `umm.md` replaces the built-in `/umm`. Choose **Reload resources** after adding or changing one. The file can start with these settings:
+A prompt template is a Markdown file whose name becomes a command. For example, `summarize.md` gives you `/summarize`. The conversation shows the command and the note you typed. You can inspect the expanded prompt. Promi sends both the expansion and the note, even if the template doesn't use every argument. Picks, files and images travel alongside the prompt, not as arguments. If adding the command label and note would make the message too long, Promi sends the expanded text as before.
+
+Promi loads templates from `~/.promi/agent/prompts/` (private to Promi), then the shared `~/.agents/prompts/`, then Promi's own; the first file with a name wins, so a user's `umm.md` replaces the built-in `/umm`. Choose **Reload resources** after adding or changing one. The file can start with these settings:
 
 ```markdown
 ---
@@ -29,4 +31,6 @@ interrupt: true
 <user-note>$@</user-note></quick-message>
 ```
 
-`description` and `argument-hint` appear in the command menu. `$@` is everything typed after the command, and `$1`, `$2` are single words; quotes group words and are removed. `interrupt: true` is a Promi setting: sent while a response is running, the command cuts in like Wrap up instead of waiting. Wrapping the text in `<quick-message kind="…" label="…">` shows it in the conversation as a chip with that label (up to 80 characters), plus anything inside `<user-note>`; the model still receives the full text.
+`description` and `argument-hint` appear in the command menu. `$@` inserts all the arguments, and `$1`, `$2` insert individual arguments. Quotes group words and are removed during expansion. `interrupt: true` makes the command cut in like Wrap up instead of waiting for a response to finish.
+
+For a custom chip like `/umm`, wrap the template in `<quick-message kind="…" label="…">` as above. This replaces the usual command display and note: the chip uses your label (up to 80 characters) and shows only the note inside `<user-note>`. The model receives the full expanded quick message.

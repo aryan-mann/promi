@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import {
-  vaultSetupSchema, vaultUnlockSchema, vaultCreateSchema, vaultReplaceSchema,
+  vaultLockPolicySchema, vaultSetupSchema, vaultUnlockSchema, vaultCreateSchema, vaultReplaceSchema,
   vaultRevisionSchema, vaultUpdateMetadataSchema, vaultHardwarePrepareSchema, vaultHardwareFinishSchema,
 } from "@promi/protocol";
 import { z } from "zod";
@@ -99,6 +99,10 @@ export async function handleVaultRequest(
       const input = vaultUnlockSchema.parse(body);
       const state = input.method === "password" ? await vault.unlockWithPassword(input.password, input.epoch) : await vault.unlockWithIdentity(input.identity, input.epoch);
       json(request, response, 200, state); return;
+    }
+    if (method === "POST" && path === "/auto-lock") {
+      const input = vaultLockPolicySchema.parse(body);
+      json(request, response, 200, await vault.setAutoLock(input.autoLock, input.expectedRevision, input.epoch)); return;
     }
     if (method === "POST" && path === "/lock") {
       z.object({}).strict().parse(body); json(request, response, 200, await vault.lock()); return;

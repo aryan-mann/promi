@@ -26,6 +26,9 @@ export interface SubthreadRow {
 export interface ChatRow {
   id: string;
   session_file: string;
+  automation_run: number;
+  visibility: string | null;
+  visibility_set_by: string | null;
   cwd: string | null;
   title: string;
   user_managed_title: number;

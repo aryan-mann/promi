@@ -1,4 +1,5 @@
 import type { ChatMetadata, Project, ProjectThread } from "@promi/protocol";
+import { isBackground } from "./chat-organization.js";
 import { isChatSnoozed } from "./chat-snooze.js";
 import { nestingRoots } from "./project-navigation.js";
 
@@ -24,8 +25,12 @@ export function chatRailAttention(
     const parent = familyRoots.get(chat.id);
     // Snoozing keeps the underlying unread state and running work. Explicit requests
     // for a person are still surfaced, even when the chat was snoozed.
-    if (waiting.has(chat.id)) needsAction++;
-    else if (working.has(chat.id)) running++;
+    if (waiting.has(chat.id)) {
+      needsAction++;
+      continue;
+    }
+    if (isBackground(chat)) continue;
+    if (working.has(chat.id)) running++;
     else if (!snoozed.has(chat.id) && !(parent && snoozed.has(parent)) && !(project && isChatSnoozed(project, now)) &&
       (chat.needsAttention || (chat.unreadCount ?? 0) > 0)) unread++;
   }

@@ -618,6 +618,7 @@ describe("SessionStore", () => {
         "chat_tags",
         "chat_trusted_directories",
         "chat_unread_replies",
+        "chat_visibility",
         "chats",
         "deferred_wait_completions",
         "deferred_waits",

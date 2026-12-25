@@ -9,6 +9,7 @@ import {
   type AssistantTurnProps,
 } from "./Message.js";
 import { useArrivedLive } from "./TranscriptOpenedAt.js";
+import { PromiUi } from "./PromiUi.js";
 import { UiToolActivity } from "./UiToolActivity.js";
 import { Bubble, BubbleContent } from "./ui/bubble.js";
 import { Message as MessageRow, MessageContent } from "./ui/message.js";
@@ -16,6 +17,7 @@ import { AgentMark } from "./AgentMark.js";
 
 /** A texting-style assistant turn: the words Promi wrote, without the work behind them. */
 export const SimpleAssistantTurn = memo(function SimpleAssistantTurn({
+  sessionId,
   items,
   responseState,
   replayMessageId,
@@ -48,7 +50,7 @@ export const SimpleAssistantTurn = memo(function SimpleAssistantTurn({
           <SimpleBlock
             key={block.id}
             block={block}
-            streaming={active}
+            sessionId={sessionId}
             uiInteractions={uiInteractions}
             onRespond={onRespond}
           />
@@ -69,14 +71,20 @@ export const SimpleAssistantTurn = memo(function SimpleAssistantTurn({
 
 function SimpleBlock({
   block,
-  streaming,
+  sessionId,
   uiInteractions,
   onRespond,
 }: {
   block: SimpleTurnBlock;
-  streaming: boolean;
-} & Pick<AssistantTurnProps, "uiInteractions" | "onRespond">) {
+} & Pick<AssistantTurnProps, "sessionId" | "uiInteractions" | "onRespond">) {
   if (block.kind === "typing") return <TypingIndicator />;
+  if (block.kind === "display") {
+    return sessionId ? (
+      <SimpleArrival timestamp={block.timestamp} className="simple-attachment">
+        <PromiUi node={block.node} sessionId={sessionId} />
+      </SimpleArrival>
+    ) : null;
+  }
   if (block.kind === "ui") {
     return (
       <SimpleArrival timestamp={block.timestamp} className="simple-attachment">
@@ -92,7 +100,7 @@ function SimpleBlock({
   }
   return (
     <SimpleBubble timestamp={block.timestamp}>
-      <AssistantText parts={block.parts} messageId={block.messageId} streaming={streaming} answeredMessageUi={block.answeredMessageUi} />
+      <AssistantText parts={block.parts} messageId={block.messageId} />
     </SimpleBubble>
   );
 }

@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 import type { AppPaths } from "@promi/config";
 import { canonical, type PromiRuntime } from "@promi/runtime";
 import { mcpJson } from "@promi/runtime/plugins";
+import type { CredentialVault } from "../../vault/store.js";
 import type { PrivateCredentialSlots } from "../../vault/private-slots.js";
 import type { NativePrivateAuthority } from "../../vault/private-authority.js";
 import { NativeConnections } from "./connections.js";
@@ -24,7 +25,7 @@ import type { NativePluginRuntimeResources } from "../plugins/runtime-resources.
 import type { AppStateService } from "../../state/app-state.js";
 
 export function createNativeApplicationConnections(o: {
-  paths: AppPaths; runtime: PromiRuntime; privateAuthority: NativePrivateAuthority;
+  vault: CredentialVault; paths: AppPaths; runtime: PromiRuntime; privateAuthority: NativePrivateAuthority;
   roots: NativeRootCallAuthority; children: NativeSubagents; slots: PrivateCredentialSlots;
   activity: AppStateService; interactions: InteractionBroker; hostOperations: NativeHostOperations; service: NativePromiService;
   store: SessionStore; trustedDirectories: TrustedDirectories;
@@ -37,7 +38,7 @@ export function createNativeApplicationConnections(o: {
   const approvals = new ConnectionApprovals(join(o.paths.root, "connection-approvals.json"));
   const enabled = () => !disposed && getPiGlobalConfigPath() === o.paths.mcpFile && !process.env.MCP_OAUTH_DIR?.trim();
   const apps = new NativeMcpApps(o.activity, o.store);
-  const connections = new NativeConnections({ apps, paths: o.paths, runtime: o.runtime,
+  const connections = new NativeConnections({ vault: o.vault, apps, paths: o.paths, runtime: o.runtime,
     authority: o.privateAuthority, roots: o.roots, children: o.children, interactions: o.interactions, slots: o.slots, hostOperations: o.hostOperations,
     appTool: (chat, extension, tool, args, check, signal) => o.service.lifecycle.fresh(async () => {
       check();
@@ -99,6 +100,7 @@ export function createNativeApplicationConnections(o: {
       if (!background) await work;
       return { enabled: on };
     },
+    vaultUnlocked: () => { if (!stopping && o.ready() && enabled()) connections.vaultUnlocked(); },
     reconnect: connections.reconnect.bind(connections),
     signOut: connections.signOut.bind(connections),
     updateSignIn: connections.updateSignIn.bind(connections),

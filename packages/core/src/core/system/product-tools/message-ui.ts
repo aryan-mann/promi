@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  messageUiAnswerSchema, parseMessageUi, sessionMessageSchema, validateMessageUiAnswer,
+  messageContextJson, messageUiAnswerSchema, parseMessageUi, sessionMessageSchema, validateMessageUiAnswer,
   type MessageUiAnswer, type MessageUiNode, type MessageUiRegistry,
 } from "@promi/protocol";
 import { AppError } from "../../transport/errors.js";
@@ -34,7 +34,7 @@ export const MESSAGE_UI_ANSWER_ENTRY = "promi.message-ui-answer";
  * so a value can never close the wrapper early or hide it inside a code fence.
  */
 export function messageUiReplyText(uiId: string, answerId: string, values: Readonly<Record<string, string | boolean>>, title?: string): string {
-  const body = JSON.stringify(values, null, 2).replace(/[<>&`~]/gu, (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+  const body = messageContextJson(values);
   const heading = title === undefined ? "" : ` title="${title.replace(/[&<>"]/gu, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[character]!)}"`;
   return `<promi:ui-reply form="${uiId}"${heading} answer="${answerId}">\n${body}\n</promi:ui-reply>`;
 }
