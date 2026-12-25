@@ -67,6 +67,7 @@ export type CanvasPresentationOpenedResult = z.infer<typeof canvasPresentationOp
 
 export const canvasFileListRequestSchema = z
   .object({
+    offset: z.number().int().nonnegative().optional(),
     path: trustedDirectoryPathSchema.optional(),
   })
   .strict();

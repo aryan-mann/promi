@@ -148,7 +148,7 @@ export interface WebSocketListenerOptions {
     getCompactionSummary(id: string, markerId: string): CompactionSummary | Promise<CompactionSummary>;
     resolveSessionImage(id: string, path: string): LocalImageDescriptor;
     resolveSessionFileImage(id: string, path: string): LocalImageDescriptor;
-    listSessionFiles(id: string, path?: string): CanvasFileList;
+    listSessionFiles(id: string, path?: string, offset?: number): CanvasFileList;
     readSessionFile(id: string, path: string): CanvasFileContent;
     resolveSessionFile(id: string, path: string): CanvasFileEntry;
     getReviewComparison(id: string, input: ReviewDiffRequest): Promise<ReviewComparison>;

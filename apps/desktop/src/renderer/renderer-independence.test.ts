@@ -96,11 +96,11 @@ it.each(["/settings", "/settings?section=general&view=general"])("keeps a single
     value: createElement(AppSettings, { theme: "light", onThemeChange: vi.fn(), onReloaded: vi.fn(), onDelete: vi.fn(), onRestore: vi.fn() }),
   }, createElement(RouterProvider, { router })));
   await show();
-  const field = container.querySelector<HTMLInputElement>("#user-timezone");
+  const field = container.querySelector<HTMLSelectElement>("#user-timezone");
   if (!field) throw new Error("Missing profile editor");
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(field, "Europe/London");
-    field.dispatchEvent(new Event("input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")?.set?.call(field, "Europe/London");
+    field.dispatchEvent(new Event("change", { bubbles: true }));
   });
   for (const mobile of [true, false, true]) {
     layout.mobile = mobile;

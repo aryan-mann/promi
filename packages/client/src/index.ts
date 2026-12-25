@@ -425,8 +425,9 @@ export async function listSessionFiles(
   sessionId: string,
   path?: string,
   signal?: AbortSignal,
+  offset = 0,
 ): Promise<CanvasFileList> {
-  return requestJson(connection, fileHttp.list, [sessionId], path ? { path } : {}, "Could not list files", { signal });
+  return requestJson(connection, fileHttp.list, [sessionId], { path: path || undefined, offset: offset || undefined }, "Could not list files", { signal });
 }
 
 /** Folder names inside `path` (home when omitted), for the folder picker. */

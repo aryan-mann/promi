@@ -54,7 +54,6 @@ function WorkspaceFrame({ utilityBar, assistant, appBar, mobileMainComposer, com
     <div className="app" data-semantic-id="workspace-shell"
       data-testid="workspace-shell" data-mobile={mobile} data-surface={surface}
       data-center-docked-chat={centerDockedChat || undefined}>
-      <WorkspaceBackground />
       {appBar ? <div className="app-bar" data-semantic-id="app-bar">{appBar}</div> : null}
       <div className="app-body">
       {utilityBar}
@@ -71,15 +70,17 @@ function WorkspaceFrame({ utilityBar, assistant, appBar, mobileMainComposer, com
       </Group>
       {assistant}
       {mobile ? <MobileComposerHost onHost={setComposerHost}>
-        {!conversationVisible ? mobileMainComposer : null}
+        {!settingsOpen && !conversationVisible ? mobileMainComposer : null}
       </MobileComposerHost> : null}
       </div>
     </div>
   );
   return <MobileComposerContext value={{ host: composerHost, conversationVisible }}>
-    {document.documentElement.dataset.electronTitlebar !== "true" ? content : <div className="electron-window-shell">
-      <div className="electron-title-strip" data-semantic-id="electron-title-strip" />
+    <div className="app-shell">
+      <WorkspaceBackground />
+      {document.documentElement.dataset.electronTitlebar === "true" ?
+        <div className="electron-title-strip" data-semantic-id="electron-title-strip" /> : null}
       {content}
-    </div>}
+    </div>
   </MobileComposerContext>;
 }

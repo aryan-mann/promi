@@ -8,6 +8,8 @@ import { useCoreConnection } from "../app-state-query.js";
 import { useMobileLayout } from "../use-mobile-layout.js";
 import { SidebarVisibilityProvider, useSidebarVisible } from "../components/Sidebar.js";
 import { usePeekIsland, usePhoneIslandReveal } from "../components/PeekIsland.js";
+import { documentDraftKey, documentDrafts } from "./document-drafts.js";
+import { Promi } from "../components/Promi.js";
 import { CanvasIsland, isCanvasContentPeek, isCanvasPeek, type CanvasPeek } from "./CanvasIsland.js";
 import { Button } from "../components/ui/button.js";
 import { toast } from "../components/ui/toast.js";
@@ -167,6 +169,29 @@ function CanvasSession({
   const activeTab = visibleTabs.find((tab) => tab.id === selectedId &&
     (tab.request.kind !== "promi" || shownIsland.peek === "promi")) ?? visibleTabs.find(canCloseCanvasTab);
   usePhoneIslandReveal(island, mobile, canvasOpen, setCanvasOpen);
+  const keepOpen = useCallback((id: string) => {
+    setTabs(current => current.map(tab => tab.id === id && tab.preview ? { ...tab, preview: undefined } : tab));
+  }, []);
+  useEffect(() => {
+    if (!activeTab?.preview || activeTab.request.kind !== "file") return;
+    const key = documentDraftKey(sessionId, activeTab.request.config.path);
+    const retainDraft = () => { if (documentDrafts.get(key)) keepOpen(activeTab.id); };
+    retainDraft();
+    return documentDrafts.subscribe(key, retainDraft);
+  }, [activeTab, sessionId, keepOpen]);
+  const previewId = shownIsland.peek === "canvas" && (!mobile || canvasOpen) ? activeTab?.id : undefined;
+  useEffect(() => {
+    // Only newly opened link tabs are temporary. Docking or editing keeps them in this chat.
+    for (const tab of tabs) {
+      if (!tab.preview || tab.request.kind !== "file") continue;
+      const selected = tab.id === previewId;
+      if (selected && !shownIsland.pinned) continue;
+      const keep = selected || documentDrafts.get(documentDraftKey(sessionId, tab.request.config.path));
+      if (keep) keepOpen(tab.id);
+      else setTabs(current => current.filter(item => item !== tab));
+    }
+  }, [tabs, previewId, shownIsland.pinned, sessionId, keepOpen]);
+
   const islandOpen = island.open;
   // Something opening a tab shows it; on a phone that raises the island too.
   const openIsland = useCallback((peek: CanvasPeek) => {
@@ -190,8 +215,13 @@ function CanvasSession({
     if (tab.defaultKey !== undefined && saved.closed.includes(tab.defaultKey)) {
       saveCanvasTabLayout({ ...saved, closed: saved.closed.filter((key) => key !== tab.defaultKey) });
     }
-    updateTabs((current) =>
-      current.some((candidate) => candidate.id === tab.id) ? current : [...current, tab]);
+    updateTabs((current) => {
+      const existing = current.find(candidate => candidate.id === tab.id);
+      if (!existing) return [...current, tab];
+      // A presentation or explicit open takes ownership of a preview.
+      if (existing.preview && !tab.preview) return current.map(item => item === existing ? tab : item);
+      return current;
+    });
     setActiveTabId(tab.id);
     setOverlayOpen(true);
     openIsland(tab.request.kind === "promi" ? "promi" : "canvas");
@@ -220,7 +250,8 @@ function CanvasSession({
         // A link from the transcript previews a different document, not a request to dock it.
         // Following links within a pinned document keeps its pane in place.
         if (origin === "chat" && activeTabIdRef.current !== tab.id) setDocked(false);
-        openTab(tab);
+        openTab(origin === "chat" && entry.kind === "file" && placement === "side"
+          ? { ...tab, preview: true } : tab);
       })
       .catch((error: unknown) => {
         toast.add({
@@ -235,7 +266,7 @@ function CanvasSession({
           timeout: 8_000,
         });
       });
-  }, [connection, openTab, sessionId, setDocked]);
+  }, [connection, openTab, sessionId, setDocked, placement]);
 
   const replaceCanvas: CanvasActions["replace"] = useCallback((currentRequest, replacement) => {
     const currentTab = canvasTab(currentRequest);
@@ -277,7 +308,8 @@ function CanvasSession({
   useEffect(
     () => () => {
       canvasSessionSnapshots.set(sessionId, {
-        tabs: visibleTabsRef.current,
+        tabs: visibleTabsRef.current.filter(tab => !tab.preview || (tab.request.kind === "file" &&
+          documentDrafts.get(documentDraftKey(sessionId, tab.request.config.path)))),
         activeTabId: activeTabIdRef.current,
       });
     },
@@ -372,7 +404,8 @@ function CanvasSession({
       {visibleTabs.map((tab) => <CanvasTabPanel key={tab.id} tab={tab} selected={tab.id === activeTab?.id} />)}
       {!activeTab ? (
         <div className="canvas-empty canvas-launchpad" data-semantic-id="canvas-launchpad">
-          <strong>Open something alongside this chat</strong>
+          <Promi mode="idle" size={88} />
+          <strong>Open alongside this chat</strong>
           <div className="canvas-launchpad-grid">
             {launchers.map(({ label, description, icon: Icon, tab }, index) => (
               <button key={tab.id} type="button" className="canvas-launchpad-tile" onClick={() => openTab(tab)}
@@ -391,7 +424,7 @@ function CanvasSession({
     <CanvasActionsProvider value={actions}>
       <div className="canvas-workspace canvas-island-host" data-testid="canvas-workspace" data-semantic-id="canvas-workspace">
         <CanvasIsland island={shownIsland} tabs={visibleTabs} activeTab={activeTab} launchers={launchers}
-          onSelect={setActiveTabId} onOpen={openTab} onClose={closeTab} onReorder={reorderTabs} onPin={pinTab} page={children}
+          onSelect={setActiveTabId} onKeepOpen={keepOpen} onOpen={openTab} onClose={closeTab} onReorder={reorderTabs} onPin={pinTab} page={children}
           revealed={mobile ? canvasOpen : undefined}>
           <SidebarVisibilityProvider visible={isCanvasContentPeek(shownIsland.peek) && (!mobile || canvasOpen)}>
             <aside className="canvas" aria-label="Canvas" data-testid="canvas" data-semantic-id="canvas">{canvasContent}</aside>

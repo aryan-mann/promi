@@ -180,7 +180,7 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
   renameProject(id: string, name: string) { const p = this.options.store.renameProject(id, name); if (!p) throw new AppError("not_found", "Unknown project"); this.changed("bootstrap"); return p; }
   setProjectSnoozedTill(id: string, at: number | null) { const p = this.options.store.setProjectSnoozedTill(id, at); if (!p) throw new AppError("not_found", "Unknown project"); this.changed("bootstrap"); return p; }
   protected filesystemPolicy(id: string) { const row = this.require(id); return this.options.trustedDirectories.policy(id, () => this.options.store.get(id)?.trustedDirectories ?? [], row.cwd ?? this.options.paths.workspaceDir); }
-  listSessionFiles(id: string, path?: string) { return listCanvasFiles(this.filesystemPolicy(id), path, [this.options.paths.sharedAgentsDir]); }
+  listSessionFiles(id: string, path?: string, offset?: number) { return listCanvasFiles(this.filesystemPolicy(id), path, [this.options.paths.sharedAgentsDir], offset); }
   readSessionFile(id: string, path: string) { return readCanvasFile(this.filesystemPolicy(id), path, this.options.skills.readableFilePaths()); }
   resolveSessionFile(id: string, path: string) { return resolveCanvasEntry(this.filesystemPolicy(id), path, this.options.skills.readableFilePaths()); }
   renameSessionFile(id: string, path: string, name: string) { return renameCanvasEntry(this.filesystemPolicy(id), path, name); }

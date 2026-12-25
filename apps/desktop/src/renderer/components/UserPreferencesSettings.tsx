@@ -5,32 +5,29 @@ import { useState, type FormEvent } from "react";
 
 import { useCoreConnection } from "../app-state-query.js";
 import { useUserInfoQuery } from "../user-info-query.js";
-import { personalizationPreview } from "../personalization-preview.js";
 import { Button } from "./ui/button.js";
 import { useSettingsDraft } from "./SettingsDraftGuard.js";
+import { SettingsInfo } from "./SettingsSection.js";
 import { Textarea } from "./ui/textarea.js";
-import { Pencil } from "lucide-react";
-import { SettingsIconButton, SettingsRow } from "./SettingsSection.js";
 
 export function UserPreferencesSettings() {
   const connection = useCoreConnection();
   const queryClient = useQueryClient();
-  const [savedRevision, setSavedRevision] = useState<string>();
   const [editing, setEditing] = useState<{ core: string; initial: UserInfoFile }>();
   const core = `${connection?.serverId}:${connection?.httpOrigin}`;
   const { query, key } = useUserInfoQuery(connection);
 
-  if (editing?.core === core) {
+  const value = query.data ?? (editing?.core === core ? editing.initial : undefined);
+  if (value) {
     return (
       <UserPreferencesEditor
         key={core}
-        value={query.data ?? editing.initial}
+        value={value}
         refreshing={!query.data || query.isPlaceholderData || query.isError}
-        onDirty={() => setSavedRevision(undefined)}
+        onDirty={() => setEditing({ core, initial: value })}
         onClose={() => setEditing(undefined)}
         onSaved={(updated) => {
           queryClient.setQueryData(key, updated);
-          setSavedRevision(updated.revision);
           setEditing(undefined);
         }}
       />
@@ -66,19 +63,6 @@ export function UserPreferencesSettings() {
     );
   }
 
-  const preview = personalizationPreview(query.data.content);
-  return (
-    <SettingsRow
-      semanticId="personalization-summary"
-      title="Personalization"
-      info="Every chat uses these notes and standing preferences. Requests you make in a chat take priority."
-      status={<>
-        <p className="settings-preview">{preview || "Nothing yet. Add notes about you or how you want Promi to respond."}</p>
-        {savedRevision === query.data.revision ? <p className="settings-result">Saved. New messages will use these preferences.</p> : null}
-      </>}
-      control={<SettingsIconButton label="Edit" icon={Pencil} onClick={() => { if (query.data) setEditing({ core, initial: query.data }); }} />}
-    />
-  );
 }
 
 function UserPreferencesEditor({
@@ -104,7 +88,7 @@ function UserPreferencesEditor({
       if (!connection) throw new Error("Promi is not connected");
       return updateUserInfo(connection, { content: text, revision: base.revision });
     },
-    onSuccess: onSaved,
+    onSuccess: (updated) => { setEdit(undefined); onSaved(updated); },
   });
 
   const save = (event: FormEvent<HTMLFormElement>): void => {
@@ -116,13 +100,13 @@ function UserPreferencesEditor({
 
   return (
     <form className="settings-row settings-row-stack user-preferences-settings" onSubmit={save}>
-      <div>
-        <strong>Personalization</strong>
-        <p>
-          What Promi should know about you and how you like it to respond. Every chat sees these notes. Don’t include secrets.
-        </p>
+      <div className="settings-line-head">
+        <label className="settings-line-title" htmlFor="profile-notes">Personalization</label>
+        <SettingsInfo title="Personalization">These notes guide Promi in every chat. Include preferences like tone or response length. Leave out passwords and other secrets.</SettingsInfo>
       </div>
       <Textarea
+        id="profile-notes"
+        placeholder="What should Promi know about you? How should it respond?"
         className="user-preferences-editor"
         value={draft}
         onChange={(event) => {
@@ -136,14 +120,14 @@ function UserPreferencesEditor({
         spellCheck
         disabled={mutation.isPending}
       />
-      {conflict ? <p className="settings-result" role="status">Personalization changed while you were editing. Your draft is still here to copy before you close the editor.</p> : null}
-      <div className="user-preferences-actions">
+      {conflict ? <p className="settings-result" role="status">Personalization changed while you were editing. Your draft is still here to copy before you cancel.</p> : null}
+      {edit ? <div className="user-preferences-actions">
         <Button
           type="button"
           variant="ghost"
           size="sm"
           disabled={mutation.isPending}
-          onClick={onClose}
+          onClick={() => { setEdit(undefined); mutation.reset(); onClose(); }}
         >
           Cancel
         </Button>
@@ -154,7 +138,7 @@ function UserPreferencesEditor({
         >
           {mutation.isPending ? "Saving…" : "Save"}
         </Button>
-      </div>
+      </div> : null}
       {mutation.error ? (
         <p className="settings-result error">
           {mutation.error instanceof Error

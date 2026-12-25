@@ -1,6 +1,7 @@
 import { listPluginStylesheets, readPluginStylesheet } from "@promi/client";
 import type { CoreConnection, PluginStylesheet } from "@promi/protocol";
 import { queryOptions, skipToken } from "@tanstack/react-query";
+import { pluginThemeId } from "./workspace-theme.js";
 import { useSyncExternalStore } from "react";
 
 /**
@@ -113,4 +114,9 @@ export function pluginStylesheetEntryOptions(connection: CoreConnection | undefi
       : skipToken,
     staleTime: Infinity,
   });
+}
+
+/** Selection is local to this device. The core continues to publish every enabled stylesheet. */
+export function selectedStylesheet(styles: readonly PluginStylesheet[], selection: string) {
+  return styles.find(style => pluginThemeId(style.plugin) === selection);
 }

@@ -124,10 +124,7 @@ function SettingsContents(props: AppSettingsProps) {
         </WorkspacePageHeader>
         <header className="automation-page-header">
           <div>
-            {!mobile && group ? <p className="settings-split-eyebrow">{group.label}</p> : null}
             {mobile ? (group ? <h1>{title}</h1> : null) : <h2 className="settings-split-heading">{title}</h2>}
-            <p>{page?.description ?? (group ? group.pages.map((id) => SETTINGS_PAGES[id].label).join(" · ") : "Manage how Promi works for you.")}</p>
-            {!mobile && page ? <p className="settings-split-scope">{page.scope}</p> : null}
           </div>
           <div className="settings-page-actions"><SettingsSaveStatus />{!mobile ? <CloseWorkspacePage title="Settings" /> : null}</div>
         </header>

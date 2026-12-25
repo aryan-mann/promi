@@ -1,4 +1,14 @@
-import type { ManagedPlugin, ManagedPluginCopy, PluginState } from "@promi/protocol";
+import { inspectLocalPlugins } from "@promi/client";
+import { queryOptions, skipToken } from "@tanstack/react-query";
+import { coreStateKey } from "./app-state-query.js";
+import type { CoreConnection, ManagedPlugin, ManagedPluginCopy, PluginState } from "@promi/protocol";
+
+export function localPluginsOptions(connection: CoreConnection | undefined) {
+  return queryOptions({
+    queryKey: connection ? [...coreStateKey(connection, "settings"), "local-plugins"] : ["local-plugins", "offline"],
+    queryFn: connection ? () => inspectLocalPlugins(connection) : skipToken,
+  });
+}
 
 export type LocalPluginActionName = "activate" | "rollback" | "restore" | "remove";
 
@@ -24,6 +34,7 @@ export function pendingLocalPluginRow(managed: ManagedPlugin, source: string): P
   if (managed.current || !managed.pending || managed.enabled) return undefined;
   return {
     id: managed.plugin, name: managed.plugin, source, category: source,
+    ...(managed.pending.stylesheet ? { restyles: true } : {}),
     description: managed.pending.stylesheet ? "Changes how Promi looks." : "Ready to turn on.",
     activation: "disabled", preference: "disabled", status: "available",
     installed: false, enabled: false, canDisable: true, configuration: {},

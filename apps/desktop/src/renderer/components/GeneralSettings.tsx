@@ -12,7 +12,7 @@ import { UserPreferencesSettings } from "./UserPreferencesSettings.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.js";
 
 export function AboutYouSettings() {
-  return <SettingsSection title="About you"><UserPreferencesSettings /><TimezoneSettings /></SettingsSection>;
+  return <SettingsSection><UserPreferencesSettings /><TimezoneSettings /></SettingsSection>;
 }
 
 /** Theme, chat presentation and plugin styles: everything about how Promi looks, on one page. */

@@ -1,3 +1,4 @@
+import { Promi } from "../components/Promi.js";
 import { listCommands, type ChatSession } from "@promi/client";
 import type {
   AppInteraction,
@@ -375,6 +376,10 @@ export function ActiveConversation({
     ],
   );
 
+  const newChat = activeMetadata?.kind === "chat" && !busy && !failedChatId && !sessionLoading &&
+    !trajectoryPending && !modelSetupNeeded && !composerRecovery && !interactions.length &&
+    !liveTranscript.length && !history.items.length && !history.hasOlder && !history.loadingOlder;
+
   return (
     <main className="chat" data-testid="conversation" data-semantic-id="conversation" data-onboarding={modelSetupNeeded ? "true" : undefined} data-kind={activeMetadata?.kind ?? "loading"} data-status={interactions.length > 0 ? "waiting" : busy ? "running" : "idle"}>
       <ConversationViewReceipt chatId={activeMetadata?.id} onError={onShowSessionNotice}
@@ -389,6 +394,7 @@ export function ActiveConversation({
           <Transcript
             key={`transcript:${displaySessionId ?? "no-session"}`}
             sessionId={displaySessionId}
+            hidePlaceholder={newChat}
             messages={liveTranscript}
             historyMessages={history.items}
             markers={activeConversationMarkers}
@@ -422,6 +428,7 @@ export function ActiveConversation({
             unreadDivider={unreadDivider}
           />
           <MobileConversationComposer><ComposerOverlay>
+            {newChat ? <NewChatPrompt key={`prompt:${activeSessionId}`} /> : null}
             <div className="composer-context-float" key={`context:${activeSessionId ?? "no-session"}`}>
               <div className="composer-top-action" data-testid="composer-context-strip" data-semantic-id="composer-context-strip" role="region" aria-label="Conversation connections and actions" tabIndex={0}>
                 {/* Reading and tab order match priority: action needed, timely actions, status, then reference and settings. */}
@@ -475,4 +482,25 @@ export function ActiveConversation({
       )}
     </main>
   );
+}
+
+function NewChatPrompt() {
+  // Choose once when the chat opens so the heading stays still while typing.
+  const [prompt] = useState(() => {
+    const now = new Date();
+    const hour = now.getHours();
+    const day = now.getDay();
+    const pick = (choices: string[]) => choices[Math.floor(Math.random() * choices.length)];
+    if (hour < 5 || hour >= 22) return pick(["What’s on your mind?", "A late-night idea?", "What’s keeping you up?"]);
+    if (day === 1 && hour < 12) return pick(["What’s first this week?", "How shall we start the week?"]);
+    if (day === 5 && hour >= 15 && hour < 18) return pick(["What’s left for this week?", "Anything to wrap up?"]);
+    if (day === 0 || day === 6) return pick(["Any weekend ideas?", "What are you curious about?", "What’s on your mind?"]);
+    if (hour < 12) return pick(["Good morning.", "What’s first today?", "How shall we start the day?"]);
+    if (hour < 18) return pick(["What’s next?", "What are we working on?", "What’s on your mind?"]);
+    return pick(["Good evening.", "What’s on your mind tonight?", "Any ideas for tomorrow?"]);
+  });
+  return <h1 className="new-chat-prompt">
+    <Promi mode="idle" size={88} />
+    {prompt}
+  </h1>;
 }

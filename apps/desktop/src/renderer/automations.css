@@ -215,47 +215,66 @@
 .settings-workspace-option:hover { background: var(--tool-bg); }
 .settings-workspace-option strong { display: block; font-size: 14px; font-weight: 550; }
 .settings-workspace-option small { display: block; margin-top: 4px; color: var(--text-dim); font-size: 13px; }
-.settings-workspace-leaf > .settings-main-scroll { padding: 0; overflow: visible; }
+.settings-workspace-shell .settings-workspace-leaf > .settings-main-scroll { padding: 0; overflow: visible; }
 .settings-workspace-leaf { background: transparent; }
-/* Desktop Settings: one sheet inset in the page, holding a tinted nav panel beside the selected page. */
-.settings-split-page { --settings-sheet-margin: 24px; --settings-sheet-inset: 10px; padding-block: var(--settings-sheet-margin); }
+/* The shell already reserves the title bar. Fit the sheet to the remaining page. */
+.settings-split-page {
+  min-height: 0; padding-block: clamp(12px, 3vh, 24px); overflow: clip;
+}
 .settings-split {
-  display: grid; grid-template-columns: 240px minmax(0, 1fr); width: min(100%, 1120px); margin: 0 auto;
-  min-height: calc(100dvh - 2 * var(--settings-sheet-margin)); padding: var(--settings-sheet-inset);
+  display: grid; grid-template-columns: 240px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+  width: min(100%, 1120px); height: 100%; margin: 0 auto; padding: 10px;
   border: 1px solid var(--border-soft); border-radius: 20px; background: var(--bg-raised);
 }
 .settings-split-nav {
-  --settings-nav-top: calc(var(--settings-sheet-margin) + var(--settings-sheet-inset));
-  position: sticky; top: var(--settings-nav-top); align-self: start; display: flex; height: calc(100dvh - 2 * var(--settings-nav-top) - 2px);
-  flex-direction: column; gap: 16px; padding: 22px 12px; overflow: auto;
+  display: flex; flex-direction: column; gap: 16px; padding: 22px 12px 0;
   border-radius: 14px; background: color-mix(in srgb, var(--bg) 70%, var(--bg-raised));
 }
 .settings-split[data-promi-open] { grid-template-columns: minmax(0, 1fr); }
 .settings-split[data-promi-open] > .settings-split-nav { display: none; }
 .settings-split-title { margin: 0 0 4px 10px; font-size: 22px; font-weight: 600; line-height: 28px; letter-spacing: -0.03em; }
 .settings-split-search { width: 100%; }
-.settings-split-groups { display: flex; flex-direction: column; gap: 18px; }
-.settings-split-group { display: flex; flex-direction: column; gap: 1px; }
-.settings-split-group h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; padding-inline: 10px; color: var(--text-dim); font-size: 12px; font-weight: 500; line-height: 16px; }
+.settings-split-groups {
+  display: flex; flex-direction: column; gap: 18px; padding: 0 12px 18px; margin-inline: -12px;
+  overflow-y: auto; overscroll-behavior: contain;
+}
+.settings-split-group { position: relative; display: flex; flex-direction: column; gap: 1px; }
+.settings-split-group h2 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; padding-inline: 6px; color: var(--text); font-size: 13px; font-weight: 600; line-height: 16px; }
 .settings-split-group h2 svg { width: 14px; height: 14px; flex: none; }
-.settings-split-link { display: block; padding: 6px 10px 6px 32px; border-radius: 8px; color: var(--text-dim); font-size: 13.5px; line-height: 20px; text-decoration: none; }
+.settings-split-group::before {
+  content: ""; position: absolute; inset-inline-start: 13px; inset-block: 22px 4px;
+  border-inline-start: 1px solid var(--border);
+}
+.settings-split-link { display: block; margin-inline-start: 22px; padding: 6px 8px 6px 12px; border-radius: 8px; color: var(--text-dim); font-size: 13.5px; line-height: 20px; text-decoration: none; }
 .settings-split-link:hover { background: var(--tool-bg); color: var(--text); }
 .settings-split-link[aria-current="page"] { background: var(--accent-soft); color: var(--text); font-weight: 550; }
 .settings-split-link:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .settings-split-empty { margin: 0; padding-inline: 10px; color: var(--text-dim); font-size: 13px; }
-.settings-split-content { display: flex; min-width: 0; max-width: 860px; flex-direction: column; gap: 24px; padding: 22px 40px 48px; }
-.settings-split-content .settings-split-eyebrow { margin: 0 0 6px; color: var(--text-dim); font-size: 12px; font-weight: 500; line-height: 16px; }
+.settings-split-content {
+  --settings-gutter: clamp(16px, 5vw - 24px, 40px);
+  display: flex; flex-direction: column; min-width: 0; max-width: 860px;
+}
+.settings-split-content > .automation-page-header {
+  flex: none; flex-wrap: nowrap; align-items: flex-start; padding: 22px var(--settings-gutter) 16px;
+}
+.settings-split-content > .settings-main { flex: 1; }
+.settings-split-content .settings-main-scroll { overflow-y: auto; overscroll-behavior: contain; scroll-padding-block: 8px; }
+@media (max-height: 520px) {
+  /* Let long headings scroll away when the window is short. */
+  .settings-split-content { overflow-y: auto; }
+  .settings-split-content > .settings-main { flex: none; }
+  .settings-split-content .settings-main-scroll { overflow: visible; }
+}
 .settings-split-heading { margin: 0; font-size: 26px; font-weight: 600; line-height: 34px; letter-spacing: -0.035em; }
-.settings-split-content .settings-split-scope { margin-top: 6px; font-size: 12px; line-height: 16px; opacity: 0.8; }
 
 .workspace-page-with-rail { --workspace-rail-clearance: 56px; }
 @media (min-width: 761px) {
   .workspace-page-with-rail > .canvas-island-page > :is(.automations-page, .settings-workspace-page) {
     padding-inline: max(32px, var(--workspace-rail-clearance));
   }
-  /* The Settings nav starts at the page edge, so it needs a gutter beyond the floating rail. */
+  /* Keep the entire sheet clear of both floating rails. */
   .workspace-page-with-rail > .canvas-island-page > .settings-split-page {
-    padding-inline-start: calc(var(--workspace-rail-clearance) + 32px);
+    padding-inline: calc(var(--workspace-rail-clearance) + 32px);
   }
   /* Docked, the rail's spacer already makes room; keep only the gap the Settings sheet uses. */
   .workspace-page-with-rail:has(> .peek-island[data-side="right"][data-pinned="true"]) > .canvas-island-page > :is(.automations-page, .settings-workspace-page) {

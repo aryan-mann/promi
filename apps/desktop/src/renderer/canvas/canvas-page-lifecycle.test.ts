@@ -183,13 +183,22 @@ it("opens a chat link as a dismissible preview and never selects Promi after clo
     chat.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
   });
   expect(rail.getAttribute("data-open")).toBe("true");
+  const fileTab = () => rail.querySelector('[data-testid="canvas-tab"][aria-label="mockup.html"]');
+  expect(fileTab()).not.toBeNull();
   await outside();
   expect(rail.getAttribute("data-open")).toBe("false");
+  expect(fileTab()).toBeNull();
+  await click("#chat-link");
+  await click('[aria-label="Keep open"]');
+  await outside();
+  expect(fileTab()).not.toBeNull();
+  expect(rail.getAttribute("data-pinned")).toBe("false");
   await click("#chat-link");
   await click('[aria-label="Pin open"]');
   await outside();
   expect(rail.getAttribute("data-pinned")).toBe("true");
-  await click('.peek-island-head [aria-label="Close mockup.html"]');
+  expect(fileTab()).not.toBeNull();
+  await click('.canvas-island-tab-close[aria-label="Close mockup.html"]');
   expect(rail.getAttribute("data-open")).toBe("false");
   expect(rail.querySelector('[data-testid="canvas-tab"][aria-label="Promi"]')?.getAttribute("aria-expanded")).toBe("false");
 });
@@ -221,7 +230,9 @@ it("keeps Review state when resizing and restores the dock when closing an expan
   await click('[aria-label="Pin open"]');
   await click(head + ' [aria-label="Open panel full screen"]');
   expect(rail.getAttribute("data-fullscreen")).toBe("true");
-  await click(head + ' [aria-label="Exit full screen"]');
+  await click('[data-testid="canvas-rail"]');
+  expect(rail.hasAttribute("data-fullscreen")).toBe(false);
+  expect(rail.getAttribute("data-open")).toBe("true");
   expect(rail.querySelector('[aria-label="Show changed files"]')).not.toBeNull();
   expect(rail.getAttribute("data-pinned")).toBe("true");
   await click(head + ' [aria-label="Open panel full screen"]');
@@ -265,11 +276,11 @@ describe("Canvas file freshness", () => {
     api.readFile.mockResolvedValue(file("a", "<p>Preview</p>"));
     await render(id, "side", [presentFile(id)]);
     await waitForPreview("<p>Preview</p>");
-    const toolbar = container.querySelector('[data-semantic-id="canvas-document-toolbar"]')!;
+    const toolbar = container.querySelector(".peek-island-title-slot")!;
     expect(toolbar.textContent).toBe("View");
     const header = container.querySelector('[data-semantic-id="peek-header"]')!;
     expect(Array.from(header.querySelectorAll("button"), (button) => button.getAttribute("aria-label"))).toEqual([
-      "Pick", "More file actions", "Open panel full screen", "Close mockup.html", "Pin open",
+      "Pick", "More file actions", "Open panel full screen", "Pin open",
     ]);
     expect(container.querySelectorAll('[data-semantic-id="html-pick"]')).toHaveLength(1);
     await click('[aria-label="More file actions"]');

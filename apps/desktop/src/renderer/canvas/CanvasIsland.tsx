@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Layers, Pin, PinOff, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Bookmark, Layers, Pin, PinOff, Plus, X } from "lucide-react";
 import { useEffect, type ReactNode } from "react";
 
 import { PeekIsland, PeekIslandButton, type PeekIslandState } from "../components/PeekIsland.js";
@@ -20,13 +20,14 @@ const MAX_TAB_BUTTONS = 6;
  * The desktop canvas: the island *is* the tab bar. Each open tab is a button (hover to peek it,
  * right-click to pin, move or close); "+" opens anything else, including a closed default tab. The peek shows one tab under a slim header with its title and actions.
  */
-export function CanvasIsland({ island, tabs, activeTab, launchers, onSelect, onOpen, onClose, onReorder, onPin, page, children, revealed }: {
+export function CanvasIsland({ island, tabs, activeTab, launchers, onSelect, onKeepOpen, onOpen, onClose, onReorder, onPin, page, children, revealed }: {
   island: PeekIslandState<CanvasPeek>;
   tabs: readonly CanvasTab[];
   activeTab: CanvasTab | undefined;
   /** Everything the picker offers, closed default tabs first. */
   launchers: readonly LaunchableCanvasTab[];
   onSelect(id: string): void;
+  onKeepOpen(id: string): void;
   onOpen(tab: CanvasTab): void;
   onClose(id: string): void;
   onReorder(tabs: CanvasTab[]): void;
@@ -64,13 +65,14 @@ export function CanvasIsland({ island, tabs, activeTab, launchers, onSelect, onO
     const pinnable = tab.pinned || canPinCanvasTab(tab);
     const closable = canCloseCanvasTab(tab);
     return <ContextMenu key={tab.id}>
-      <ContextMenuTrigger render={<div />} className="canvas-island-tab" data-open={tabOpen} data-semantic-id="canvas-tab">
+      <ContextMenuTrigger render={<div />} className="canvas-island-tab" data-open={tabOpen} data-semantic-id="canvas-tab"
+        data-preview={tab.preview} onDoubleClick={tab.preview ? () => onKeepOpen(tab.id) : undefined}>
         <PeekIslandButton label={tab.title} kind={tab.request.kind} testId="canvas-tab" active={active} pinned={island.pinned}
           // Hovering peeks a tab that is open; a closed default tab opens on click.
           onHover={() => { if (tabOpen) island.hoverOpen(tab.request.kind === "promi" ? "promi" : "canvas", () => onSelect(tab.id)); }}
           onClick={() => { if (active) island.close(); else onOpen(tab); }}
           // A mouse click keeps the tab open (pins it); clicking the pinned tab again closes it.
-          onActivate={() => { if (active && island.pinned) island.close(); else { onOpen(tab); island.setPinned(true); } }}>
+          onActivate={() => { if (active && tab.preview) return; if (active && island.pinned) island.close(); else { onOpen(tab); island.setPinned(true); } }}>
           <Icon aria-hidden="true" />
         </PeekIslandButton>
         {tabOpen && closable ? <button type="button" className="canvas-island-tab-close" aria-label={`Close ${tab.title}`} title={`Close ${tab.title}`}
@@ -101,7 +103,11 @@ export function CanvasIsland({ island, tabs, activeTab, launchers, onSelect, onO
     <div className="canvas-island-page">{page}</div>
     <PeekIsland state={island} side="right" label="Canvas" panelLabel={adding ? launchpad ? "Open alongside this chat" : "Open" : activeTab?.title ?? "Canvas"} keepMounted
       panelId={open ? activeTab?.id : undefined} semanticId="canvas-island" testId="canvas-rail" id="mobile-canvas-island" revealed={revealed}
-      actions={activeTab && !adding ? <Button unstyled type="button" className="peek-island-action" aria-label={closeLabel}
+      title={!adding && activeTab?.preview ? <span className="canvas-preview-name" title="Temporary preview">{activeTab.title}</span> : undefined}
+      actions={activeTab?.preview && !adding ? <Button unstyled type="button" className="peek-island-action"
+        aria-label="Keep open" title="Keep open in this chat" onClick={() => onKeepOpen(activeTab.id)}>
+        <Bookmark aria-hidden="true" />
+      </Button> : activeTab && !adding && activeTab.request.kind !== "file" ? <Button unstyled type="button" className="peek-island-action" aria-label={closeLabel}
         title={closeLabel} onClick={() => { if (canCloseCanvasTab(activeTab)) onClose(activeTab.id); else island.close(); }}><X aria-hidden="true" /></Button> : null}
       buttons={<>
         {shown.map(tabButton)}

@@ -69,11 +69,10 @@ it("refreshes open notes as their core revision changes and leaves a conflicting
   publish(1);
   await mount(createElement(SettingsDraftProvider, { children: createElement(UserPreferencesSettings) }));
   await act(flush);
-  expect(container.textContent).toContain("Original notes");
+  expect(container.querySelector("textarea")?.value).toBe("Original notes");
   await act(async () => { publish(2); await flush(); });
   await act(flush);
-  expect(container.textContent).toContain("Saved from chat");
-  await act(async () => container.querySelector("button")?.click());
+  expect(container.querySelector("textarea")?.value).toBe("Saved from chat");
   const editor = container.querySelector("textarea")!;
   await act(async () => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(editor, "Keep my draft");

@@ -17,7 +17,7 @@ export function handleFileRoutes(context: HttpRouteContext): boolean {
   const { request, response, url, options } = context;
   const { service } = options;
   const run = jsonRoute(context);
-  if (run(file.list, 400, ({ path }, id) => service.listSessionFiles(id, path))
+  if (run(file.list, 400, ({ path, offset }, id) => service.listSessionFiles(id, path, offset))
     || run(file.read, 400, ({ path }, id) => service.readSessionFile(id, path))
     || run(file.resolve, 400, ({ path }, id) => service.resolveSessionFile(id, path))
     || run(file.rename, 409, ({ path, name }, id) => service.renameSessionFile(id, path, name))

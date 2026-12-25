@@ -78,7 +78,7 @@ export function TextDocumentView({ session, headerAction, toolbar, notice, previ
   };
 
   const mode = !editable || (previewKind && view === "preview") ? "View" : "Edit";
-  const title = <><CanvasFileName name={file.name} path={file.path} />{toolbar && dirty ? <CanvasUnsavedDot /> : null}</>;
+  const title = <>{toolbar ? <span className="canvas-document-mode">{mode}</span> : null}<CanvasFileName name={file.name} path={file.path} />{toolbar && dirty ? <CanvasUnsavedDot /> : null}</>;
 
   return (
     <section className="canvas-file">

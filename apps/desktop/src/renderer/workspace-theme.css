@@ -23,9 +23,96 @@
   --accent: light-dark(#25558a, #90c0fc);
   --primary: light-dark(#25558a, #365e99);
 }
-:root:is([data-scene="valley"], [data-scene="lilies"], [data-scene="wave"]) {
+:root[data-scene="night-city"] {
+  --bg: light-dark(#f1f5ff, #070c1d);
+  --bg-raised: light-dark(#f9fdff, #061225);
+  --text: light-dark(#111633, #efffff);
+  --text-dim: light-dark(#374761, #bdd2e5);
+  --accent: light-dark(#006679, #63fff5);
+  --primary: var(--accent);
+  --accent-contrast: light-dark(white, #031422);
+  --radius: 6px;
+  --radius-panel: 6px;
+  --radius-composer: 6px;
+  --font-display: var(--mono);
+  --surface-opacity: 89%;
+  --surface-blur: 10px;
+  --surface-edge: color-mix(in srgb, var(--accent) 48%, transparent);
+  --surface-shadow: inset 0 2px var(--accent), inset 0 -1px #fe6ebc, 0 8px 24px #08032140;
+  --scene-strength: .82;
+  --welcome-tint: #060c21e6;
+  --welcome-text: #efffff;
+  --welcome-hint: #8cfaf7;
+  --send-radius: 5px;
+}
+:root[data-scene="afterglow"] {
+  --bg: light-dark(#fff2f7, #100523);
+  --bg-raised: light-dark(#fffbff, #21102f);
+  --text: light-dark(#35153b, #fff7fc);
+  --text-dim: light-dark(#684060, #ebcfe4);
+  --accent: light-dark(#9f125f, #ffabe0);
+  --primary: var(--accent);
+  --accent-contrast: light-dark(white, #270828);
+  --radius: 14px;
+  --radius-panel: 26px;
+  --radius-composer: 28px;
+  --font-display: ui-rounded, "SF Pro Rounded", var(--font);
+  --display-weight: 700;
+  --surface-opacity: 83%;
+  --surface-blur: 22px;
+  --surface-finish: linear-gradient(120deg, #ff58a71c, #724fff14);
+  --surface-shadow: inset 0 1px 1px #ffffff52, 0 12px 40px #41104329;
+  --send-fill: linear-gradient(115deg, light-dark(#a81859, #ffda96), light-dark(#732aac, #ff94dc));
+  --scene-strength: .97;
+  --welcome-tint: light-dark(#fff2f5e0, #100523cd);
+}
+:root[data-scene="stillwater"] {
+  --bg: light-dark(#d8edfc, #0c2740);
+  --bg-raised: light-dark(#f3ffff, #102f4c);
+  --text: light-dark(#052d48, #f5feff);
+  --text-dim: light-dark(#254c64, #c7e8f6);
+  --accent: light-dark(#07577c, #afeeff);
+  --primary: var(--accent);
+  --accent-contrast: light-dark(white, #0a2645);
+  --font-display: "Iowan Old Style", Georgia, serif;
+  --display-weight: 500;
+  --surface-opacity: 64%;
+  --surface-blur: 20px;
+  --surface-edge: light-dark(#ffffffad, #ddf7ff59);
+  --surface-shadow: inset 0 1px 1px #ffffff30, 0 8px 32px #1238641f;
+  --scene-strength: .94;
+  --welcome-tint: light-dark(#dff3ffaa, #12345794);
+  --scene-reading: 55%;
+}
+:root[data-scene="canopy"] {
+  --bg: light-dark(#d4e6d7, #081e19);
+  --bg-raised: light-dark(#e3f0e3, #10382c);
+  --text: light-dark(#102f24, #e6faeb);
+  --text-dim: light-dark(#315846, #b3d8c1);
+  --accent: light-dark(#07543b, #83dfaa);
+  --primary: var(--accent);
+  --accent-contrast: light-dark(white, #06291e);
+  --control-tint: 19%;
+  --radius: 9px;
+  --radius-panel: 12px;
+  --radius-composer: 12px;
+  --font-display: Georgia, serif;
+  --display-weight: 500;
+  --display-style: italic;
+  --surface-opacity: 91%;
+  --surface-blur: 14px;
+  --surface-finish: linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, transparent), transparent 75%);
+  --surface-edge: color-mix(in srgb, var(--accent) 34%, transparent);
+  --surface-shadow: inset 0 1px 0 #c8f7d82e, 0 8px 28px #001d1640;
+  --scene-strength: .96;
+  --scene-reading: 86%;
+  --welcome-tint: #052d20c9;
+  --welcome-text: #f0fff0;
+  --welcome-hint: #d5f6de;
+}
+:root[data-scene]:not([data-scene="aurora"]) {
   --bg-sidebar: color-mix(in srgb, var(--bg), var(--accent) 5%);
-  --accent-soft: color-mix(in srgb, var(--bg-raised), var(--accent) 13%);
+  --accent-soft: color-mix(in srgb, var(--bg-raised), var(--accent) var(--control-tint, 13%));
   --text-faint: color-mix(in srgb, var(--text-dim), var(--bg) 12%);
   --border: color-mix(in srgb, var(--bg-raised), var(--text) 22%);
   --border-soft: color-mix(in srgb, var(--bg-raised), var(--text) 13%);
@@ -33,9 +120,63 @@
   --tool-bg: color-mix(in srgb, var(--bg), var(--text) 4%);
 }
 
-/* One continuous layer under the rails, pinned spacers and conversation. */
-.app { position: relative; isolation: isolate; }
-.app :is(.chat-panel, .canvas-conversation-panel, .chat, .transcript, .transcript-viewport),
+/* Only the large surfaces inherit translucency. Popovers, tooltips and dialogs stay solid. */
+:root {
+  --surface-opacity: 100%;
+  --surface-fill: color-mix(in srgb, var(--bg-raised) var(--surface-opacity), transparent);
+  --surface-edge: var(--border-soft);
+  --surface-finish: none;
+  --surface-filter: blur(var(--surface-blur)) saturate(1.12);
+  --sidebar-fill: var(--surface-fill);
+  --composer-fill: var(--surface-fill);
+  --settings-fill: color-mix(in srgb, var(--surface-fill) 55%, var(--bg-raised));
+  --login-fill: color-mix(in srgb, var(--bg-raised) var(--login-opacity, 78%), transparent);
+  --font-display: var(--font);
+  --radius-panel: var(--radius-composer);
+}
+:where(.peek-island-surface, .composer, .mobile-composer-row, .settings-split) {
+  -webkit-backdrop-filter: var(--surface-filter, none);
+  backdrop-filter: var(--surface-filter, none);
+}
+.peek-island-surface { background: var(--surface-finish), var(--sidebar-fill); border-radius: var(--radius-panel); }
+.composer, .mobile-composer-row, .ask-promi-launcher {
+  background: var(--surface-finish), var(--composer-fill);
+  border-radius: var(--radius-composer);
+}
+.settings-split { background: var(--surface-finish), var(--settings-fill); border-radius: var(--radius-panel); }
+.settings-split-nav { border-radius: var(--radius-surface); }
+:is(.peek-island-surface, .composer, .mobile-composer-row, .settings-split):not(:focus-within) {
+  border-color: var(--surface-edge);
+}
+:root:is([data-scene="night-city"], [data-scene="stillwater"], [data-scene="afterglow"], [data-scene="canopy"]) {
+  --scene-mask: none;
+  --reading-opacity: var(--scene-reading, 91%);
+  --login-filter: var(--surface-filter, none);
+  --login-radius: var(--radius-panel);
+  --login-opacity: min(var(--surface-opacity), 92%);
+}
+.password-gate-card {
+  background: var(--surface-finish), var(--login-fill);
+  -webkit-backdrop-filter: var(--login-filter, blur(18px) saturate(1.12));
+  backdrop-filter: var(--login-filter, blur(18px) saturate(1.12));
+  border-radius: var(--login-radius, 24px);
+}
+:is(.settings-split-title, .settings-split-heading, .password-gate-card h1, .empty-hero h1, .new-chat-prompt, .sidebar-head h2, .settings-section-head h3) {
+  font-family: var(--font-display);
+  font-style: var(--display-style, normal);
+  font-weight: var(--display-weight, 600);
+}
+.peek-island .utility-button, .settings-split-link { border-radius: var(--radius-control); }
+:is(.circle.send, .mobile-composer-send):enabled {
+  background: var(--send-fill, var(--primary));
+  color: var(--primary-foreground);
+  border-radius: var(--send-radius, var(--radius-pill));
+}
+
+/* The shell paints the entire window. Route margins reveal that same backdrop
+   even when a pinned rail moves the page. Nested sheets keep their own surfaces. */
+.app-shell .canvas-island-page > main,
+.app-shell :is(.chat-panel, .canvas-conversation-panel, .chat, .transcript, .transcript-viewport),
 .app[data-surface="conversation"] :is(.mobile-composer-host, .app-bar),
 .ask-promi-panel :is(.ask-promi-panel-head, .chat, .transcript, .transcript-viewport) {
   background: transparent;
@@ -53,24 +194,92 @@
   height: 100%;
   object-fit: cover;
   object-position: center;
+  filter: var(--art-lighting, none);
 }
 .theme-backdrop[data-scene="valley"] img { image-rendering: pixelated; object-position: 42% 50%; }
 .theme-backdrop[data-scene="wave"] img { object-position: 34% 45%; }
 .theme-backdrop[data-scene="lilies"] img { object-position: 50% 64%; }
 
+.theme-backdrop[data-scene="night-city"][data-backdrop="workspace"] { --scene-tint: linear-gradient(#08052533, #18092308); }
+.theme-backdrop[data-scene="night-city"] img { object-position: 50% 56%; }
+.theme-backdrop[data-scene="stillwater"] img { object-position: 66% 63%; }
+/* Artwork treatments belong to each backdrop, including its unselected picker sample. */
+.theme-backdrop[data-scene="canopy"] {
+  --art-blur: 2.5px;
+  --scene-tint: linear-gradient(155deg, light-dark(#9fcfa333, #001a145e), light-dark(#1b503734, #05372742) 55%, light-dark(#022f2557, #001d186b));
+}
+.theme-backdrop[data-scene="stillwater"] {
+  --art-blur: .8px;
+  --scene-tint: linear-gradient(165deg, light-dark(#ddf4fbb3, #0a263d9e), light-dark(#ade0ed52, #1b58755c) 62%, light-dark(#15668d57, #031e3e9c));
+}
+.theme-backdrop:is([data-scene="canopy"], [data-scene="stillwater"]):not([data-backdrop="sample"]) img {
+  /* Draw the blurred fringe outside the clipped frame. */
+  --bleed: calc(var(--art-blur) * 3);
+  position: absolute;
+  inset: calc(-1 * var(--bleed));
+  width: calc(100% + 2 * var(--bleed));
+  height: calc(100% + 2 * var(--bleed));
+  filter: blur(var(--art-blur)) var(--art-lighting, brightness(1));
+}
+
 /* Keep detail near the edges, with a quiet reading surface even when a rail is pinned. */
 .theme-backdrop[data-backdrop="workspace"] img {
-  opacity: .42;
-  mask-image: radial-gradient(ellipse 68% 59% at 50% 55%, #0002 0%, #0003 48%, #000 100%);
+  opacity: var(--scene-strength, .42);
+  mask-image: var(--scene-mask, radial-gradient(ellipse 68% 59% at 50% 55%, #0002 0%, #0003 48%, #000 100%));
 }
-:root[data-theme="dark"] .theme-backdrop img { filter: brightness(.61) saturate(.92); }
-:root[data-theme="dark"] .theme-backdrop[data-scene="valley"] img { filter: brightness(.6) hue-rotate(-24deg) saturate(1.25); }
+:root[data-theme="dark"] .theme-backdrop { --art-lighting: brightness(.61) saturate(.92); }
+:root[data-theme="dark"] .theme-backdrop[data-scene="valley"] { --art-lighting: brightness(.6) hue-rotate(-24deg) saturate(1.25); }
+
+:root[data-theme="dark"] .theme-backdrop[data-scene="canopy"] { --art-lighting: brightness(.83); }
+:root[data-theme="dark"] .theme-backdrop[data-scene="stillwater"] { --art-lighting: brightness(.73); }
+.theme-backdrop[data-backdrop="workspace"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--scene-tint, none);
+}
+/* Fade across the full window so moving a pinned panel never creates a seam. */
+.app-shell:has(.transcript, .automations-page:where(:not(.settings-split-page))) .theme-backdrop[data-backdrop="workspace"]::after {
+  --veil: color-mix(in srgb, var(--bg) var(--reading-opacity, 0%), transparent);
+  background: radial-gradient(ellipse 75% 95% at 50% 48%, var(--veil) 0% 38%, transparent 85%), var(--scene-tint, none);
+}
+.app-shell:has(.empty-hero, .new-chat-prompt) .theme-backdrop[data-backdrop="workspace"]::after {
+  background: radial-gradient(ellipse 56% 56% at 50% 56%, var(--welcome-tint, transparent) 0% 24%, transparent 95%), var(--scene-tint, none);
+}
+/* A single edge-to-edge surface keeps the sticky mobile header opaque over scrolled content. */
+.app[data-mobile="true"] .settings-workspace-page {
+  --settings-edge: 18px;
+  padding-inline: var(--settings-edge);
+  background: var(--bg-raised);
+}
+.app[data-mobile="true"] .settings-workspace-shell { gap: 18px; }
+.app[data-mobile="true"] .settings-workspace-shell > .workspace-page-header {
+  margin: 0 calc(-1 * var(--settings-edge));
+  padding-inline: var(--settings-edge);
+  background: var(--bg-raised);
+}
+.app[data-mobile="true"] .settings-workspace-shell .workspace-page-close {
+  border: 0;
+  background: transparent;
+  margin-inline-end: -10px;
+}
+.app[data-mobile="true"] .settings-workspace-shell .automation-page-header h1 {
+  font-size: 24px;
+  line-height: 30px;
+}
+.app[data-mobile="true"] .settings-workspace-leaf { background: transparent; }
+:root:has(style[data-promi-plugin-style]) .theme-backdrop[data-scene="aurora"][data-backdrop="workspace"]::before {
+  background: var(--scene-art, none);
+  animation: none;
+  filter: none;
+  inset: 0;
+}
 .theme-backdrop[data-backdrop="login"] img { opacity: .94; }
 .theme-backdrop[data-backdrop="login"]::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: radial-gradient(ellipse, transparent 35%, #14102833);
+  background: radial-gradient(ellipse, transparent 35%, #14102833), var(--scene-tint, none);
 }
 
 .theme-picker {
@@ -95,6 +304,7 @@
 }
 .theme-option .theme-backdrop img { position: absolute; inset: 0; }
 .theme-option .theme-backdrop::after {
+  background: var(--scene-tint, none);
   content: "";
   position: absolute;
   inset: 0;
@@ -107,24 +317,17 @@
   outline-offset: 2px;
 }
 .theme-option:has(:focus-visible) .theme-backdrop { box-shadow: 0 0 0 6px var(--accent-soft); }
-.theme-caption { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; }
-.theme-preview {
-  isolation: isolate;
+.theme-caption { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 500; overflow-wrap: anywhere; line-height: 1.22; }
+.theme-plugin {
+  display: grid;
   place-items: center;
-  height: min(65dvh, 468px);
-  border-radius: var(--radius-surface);
+  color: var(--accent);
+  background: linear-gradient(140deg, var(--accent-soft), var(--bg-raised));
 }
-.theme-preview .password-gate-card {
-  padding: 24px;
-  max-width: 64%;
-  width: 248px;
-  text-align: center;
-  font-size: 32px;
-  font-weight: 600;
-  letter-spacing: -.055em;
-}
-.theme-preview [data-slot="dialog-close"] { background: var(--bg-raised); color: var(--text); }
-@media (max-width: 620px) {
+.theme-caption small { display: block; color: var(--text-dim); margin-top: 3px; }
+.theme-option:has([data-disabled]) { opacity: .6; cursor: default; }
+.settings-main-column:has(.theme-picker) { container: appearance / inline-size; }
+@container appearance (max-width: 460px) {
   .theme-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -143,7 +346,7 @@
     radial-gradient(45% 40% at 10% 90%, light-dark(#f472b624, #f472b61f), transparent 70%);
   background-size: 160% 160%;
   filter: blur(24px) saturate(1.2);
-  animation: ask-promi-aurora 28s ease-in-out infinite alternate;
+  animation: ask-promi-aurora var(--scene-period, 28s) ease-in-out infinite alternate;
 }
 .ask-promi-panel::before { z-index: -1; }
 .theme-backdrop[data-scene="aurora"]:is([data-backdrop="sample"], [data-backdrop="login"]) {
@@ -158,7 +361,55 @@
     radial-gradient(ellipse 90% 100% at 70% 110%, light-dark(#bda6f2, #503d87), transparent 82%),
     radial-gradient(ellipse 76% 82% at 4% 94%, light-dark(#ffbaca, #7f3961), transparent 84%);
 }
+
+/* Layered light bands. Move one composited layer, leaving the text and panels still. */
+.theme-backdrop[data-scene="afterglow"] {
+  background: light-dark(#fff2f7, #100523);
+  --ribbon: radial-gradient(ellipse 68% 94% at 32% -13%, transparent 64%, #9633fb36 75%, #ff3db8b0 81%, #ffb495 82%, #ff328bc9 84%, #9325cd55 90%, transparent 98%),
+    radial-gradient(ellipse 62% 90% at 91% 111%, transparent 50%, #4229edb3 62%, #ff436686 78%, #ff8e20ad 82%, #ffe1ab 83%, #ff3e9761 85%, transparent 98%),
+    radial-gradient(ellipse 58% 65% at 5% 100%, #602ffd, transparent 88%),
+    radial-gradient(ellipse 46% 32% at 65% 0%, #8e42d783, transparent);
+}
+.theme-backdrop[data-scene="afterglow"]::before {
+  content: "";
+  position: absolute;
+  inset: -10%;
+  background: var(--ribbon);
+  opacity: var(--scene-strength, .92);
+  animation: ribbon-drift var(--scene-period, 18s) ease-in-out infinite alternate;
+}
+:root[data-theme="light"] .theme-backdrop[data-scene="afterglow"]::before { opacity: .56; }
+@keyframes ribbon-drift {
+  from { transform: translate(-4%, -4%) rotate(-4deg); }
+  to { transform: translate(3%, 4%) rotate(5deg) scale(1.04); }
+}
+
 .theme-backdrop[data-backdrop="sample"]::before { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   .theme-backdrop[data-scene]::before, :root[data-scene] .ask-promi-panel::before { animation: none; }
+}
+
+/* Center the mounted editor, including its controls, until the first message. */
+.chat > .composer-overlay:has(> .new-chat-prompt) {
+  bottom: max(0px, (100% - var(--composer-overlay-height)) / 2);
+}
+.mobile-composer-host:has(.new-chat-prompt):not(:has(.ask-promi-launcher)) {
+  bottom: max(0px, (100% - var(--mobile-composer-inset)) / 2);
+}
+.composer-overlay > .new-chat-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px 12px;
+  color: var(--welcome-text, var(--text));
+  text-align: center;
+  font-size: clamp(28px, 3.2vw, 40px);
+  line-height: 1.15;
+  text-wrap: balance;
+  letter-spacing: -0.025em;
+  pointer-events: none;
+}
+@media (max-height: 540px) {
+  .new-chat-prompt .promi-picture { display: none; }
 }

@@ -1,9 +1,8 @@
-import { openConnections } from "./composer/suggestion-queries.js";
 import { AppRoute } from "../../../scripts/app-routes.mjs";
 import type { CoreStateEnvelope } from "@promi/protocol";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { AlarmClock, ChevronRight, MessagesSquare, PanelLeftClose, PanelLeftOpen, Plus, Search, SlidersHorizontal, VenetianMask } from "lucide-react";
+import { AlarmClock, ArrowUpRight, ChevronRight, MessagesSquare, PanelLeftClose, PanelLeftOpen, Plus, Search, SlidersHorizontal, VenetianMask } from "lucide-react";
 import { SETTINGS_GROUP_ICONS } from "../settings-icons.js";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { activityStateOptions, automationStateOptions, bootstrapStateOptions, chatStateOptions, useCoreConnection } from "../app-state-query.js";
@@ -18,7 +17,7 @@ import { assetUrl } from "../asset-url.js";
 import { Link } from "@tanstack/react-router";
 
 import { useSettingsNavigation } from "./SettingsNavigation.js";
-import { PeekHeaderActions, PeekIsland, PeekIslandButton, type PeekIslandState, usePeekIsland, usePhoneIslandReveal } from "./PeekIsland.js";
+import { PeekIsland, PeekIslandButton, type PeekIslandState, usePeekIsland, usePhoneIslandReveal } from "./PeekIsland.js";
 import { useAskPromiBesidePage } from "./AskPromiPanel.js";
 import { pagePanelTurn, type PagePanels } from "../page-panel-turns.js";
 import { Button } from "./ui/button.js";
@@ -260,7 +259,7 @@ function NavIslandContents({ newChat, chats, search, automationsActive, onOpenAu
   // Hover peeks; a click does the button's own thing. Chats and Search have no page of their own,
   // so a click pins their peek open (and a second click closes it).
   const pin = (id: NavPeek) => () => { if (pinned && peek === id) island.close(); else { island.open(id); island.setPinned(true); } };
-  const activate: Partial<Record<NavPeek, () => void>> = {
+  const activate: Record<NavPeek, () => void> = {
     chats: pin("chats"),
     search: pin("search"),
     automations: () => { dismiss(); onOpenAutomations(); },
@@ -272,6 +271,10 @@ function NavIslandContents({ newChat, chats, search, automationsActive, onOpenAu
   return <PeekIsland state={island} side="left" label="Promi" semanticId="nav-island" testId="utility-bar"
     id="mobile-nav-island" revealed={mobile ? navOpen : undefined}
     panelLabel={peek ? NAV_PEEK_LABELS[peek] : ""} title={title}
+    openAction={peek === "settings" || peek === "automations" ? <Button unstyled type="button" className="peek-island-action"
+      aria-label={`Open ${NAV_PEEK_LABELS[peek]}`} title={`Open ${NAV_PEEK_LABELS[peek]}`} onClick={activate[peek]}>
+      <ArrowUpRight aria-hidden="true" />
+    </Button> : undefined}
     buttons={<>
       {/* Things that act straight away sit on top, set apart from the buttons that open a menu. */}
       <div className="nav-island-actions" data-semantic-id="nav-island-actions">{newChat}</div>
@@ -285,15 +288,9 @@ function NavIslandContents({ newChat, chats, search, automationsActive, onOpenAu
     </>}>
     {peek === "chats" ? <div className="nav-peek-chats">{chats}</div>
       : peek === "search" ? <div className="nav-peek-search">{search}</div>
-      : peek === "automations" ? <AutomationsPeek onOpen={() => { dismiss(); onOpenAutomations(); }} />
-        : <>
-          <PeekHeaderActions>
-            <Button unstyled type="button" className="nav-peek-link" onClick={() => { dismiss(); openConnections(); }}>Connections</Button>
-            <Button unstyled type="button" className="nav-peek-link" onClick={() => { dismiss(); openSettings(); }}>Open</Button>
-          </PeekHeaderActions>
-          <SettingsPeek groups={settingsGroups} group={openGroup} onGroup={setSettingsGroup}
-            onOpen={(view) => { dismiss(); openSettings(view); }} />
-        </>}
+      : peek === "automations" ? <AutomationsPeek onOpen={activate.automations} />
+        : <SettingsPeek groups={settingsGroups} group={openGroup} onGroup={setSettingsGroup}
+          onOpen={(view) => { dismiss(); openSettings(view); }} />}
   </PeekIsland>;
 }
 
@@ -322,8 +319,7 @@ function usePagePanelTurns(island: PeekIslandState<NavPeek>, { page, settingsOpe
 function AutomationsPeek({ onOpen }: { onOpen(): void }) {
   const connection = useCoreConnection();
   const { data: automations } = useQuery({ ...automationStateOptions(connection), select: selectAutomations });
-  return <>
-    <PeekHeaderActions><Button unstyled type="button" className="nav-peek-link" onClick={onOpen}>Open</Button></PeekHeaderActions>
+  return (
     <div className="nav-peek-list">
       {automations === undefined ? <p className="nav-peek-empty">Loading…</p>
         : automations.length === 0 ? <div className="nav-peek-blank">
@@ -338,7 +334,7 @@ function AutomationsPeek({ onOpen }: { onOpen(): void }) {
             <ChevronRight className="island-row-chevron" aria-hidden="true" />
           </button>)}
     </div>
-  </>;
+  );
 }
 
 function SettingsPeek({ groups, group, onGroup, onOpen }: {

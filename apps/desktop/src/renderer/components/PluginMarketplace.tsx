@@ -1,7 +1,7 @@
 import { ComposerSendAccess } from "./ComposerSendAccess.js";
 import { VaultReferenceInput } from "./VaultReferenceInput.js";
 import { PluginPageApprovals } from "./PluginPageApprovals.js";
-import { inspectLocalPlugins, reloadApp, runPluginLifecycle, updatePlugin } from "@promi/client";
+import { reloadApp, runPluginLifecycle, updatePlugin } from "@promi/client";
 import { resolveCredentialField } from "@promi/protocol";
 import type {
   CoreStateEnvelope,
@@ -20,8 +20,9 @@ import {
   settingsStateOptions,
   useCoreConnection,
 } from "../app-state-query.js";
-import { localPluginControls, pendingLocalPluginRow, type LocalPluginActionName, type LocalPluginControls } from "../local-plugins.js";
-import { pluginStylesheetsOptions, setPluginStylesOff, usePluginStylesOff } from "../plugin-styles.js";
+import { localPluginsOptions, localPluginControls, pendingLocalPluginRow, type LocalPluginActionName, type LocalPluginControls } from "../local-plugins.js";
+import { workspaceTheme } from "../workspace-theme.js";
+import { selectedStylesheet, pluginStylesheetsOptions, setPluginStylesOff, usePluginStylesOff } from "../plugin-styles.js";
 import {
   modelEffortSelection,
   modelRefConfigurationUpdate,
@@ -121,16 +122,15 @@ export function PluginStylesSettings() {
   const off = usePluginStylesOff();
   const settingsRevision = useQuery({ ...settingsStateOptions(connection), select: (state) => state.revision }).data;
   const stylesheetsQuery = useQuery(pluginStylesheetsOptions(connection, settingsRevision));
-  const stylesheets = stylesheetsQuery.data ?? [];
+  const selected = selectedStylesheet(stylesheetsQuery.data ?? [], workspaceTheme.use());
   const controlId = useId();
   if (!off && stylesheetsQuery.isPending) return <p role="status">Loading plugin styles…</p>;
   if (!off && stylesheetsQuery.error) return <div className="settings-row settings-row-stack"><p role="alert">{stylesheetsQuery.error.message}</p><Button type="button" variant="outline" onClick={() => void stylesheetsQuery.refetch()}>Try again</Button></div>;
-  if (stylesheets.length === 0 && !off) return <SettingsRow title="Plugin styles" status="No plugin is restyling Promi."
-    info="When an enabled plugin restyles Promi, you can turn its styles off here. You can also open Promi with ?noPluginStyles=1." />;
-  const names = stylesheets.map((stylesheet) => stylesheet.plugin).join(", ");
+  if (!selected && !off) return <SettingsRow title="Plugin styles" status="No plugin theme selected."
+    info="Choose plugin themes in Appearance. To recover from a broken theme, open Promi with ?noPluginStyles=1." />;
   return (
     <SettingsRow semanticId="plugin-styles" title="Plugin styles" htmlFor={controlId}
-      description={off ? `Off in this browser${names ? `; ${names} would restyle Promi` : ""}.` : `${names} ${stylesheets.length === 1 ? "restyles" : "restyle"} Promi.`}
+      description={off ? "Off on this device." : selected?.plugin}
       info={<>If a plugin style makes Promi hard to use, turn this off, or open Promi with <code>?noPluginStyles=1</code>. Saved in this browser.</>}
       control={<Switch id={controlId} checked={!off} aria-label="Plugin styles" onCheckedChange={(on) => setPluginStylesOff(!on)} />} />
   );
@@ -380,6 +380,7 @@ function PluginRow({
           {managed?.applyPending ? <p className="plugin-condition" role="status">{managed.applyPending}</p> : null}
         </>}
         control={<>
+          {plugin.restyles ? <span className="plugin-condition">Select in Appearance</span> : <>
           <Switch
             checked={on}
             disabled={disconnected || updating || !plugin.canDisable}
@@ -400,7 +401,7 @@ function PluginRow({
                 : plugin.enabled
                   ? "Enabled"
                   : "Disabled"}
-          </span>
+          </span></>}
           <SettingsIconButton label={`Settings for ${plugin.name}`} icon={Ellipsis} onClick={onConfigure} />
         </>} />
     </motion.article>
@@ -471,15 +472,7 @@ function EnabledPluginSettings() {
     },
     onError: () => { toast.add({ title: "Couldn’t apply the plugin change", type: "error" }); },
   });
-  const localPluginsKey = connection ? [...coreStateKey(connection, "settings"), "local-plugins"] as const : ["local-plugins", "offline"] as const;
-  const { data: localPlugins = [] } = useQuery({
-    queryKey: localPluginsKey,
-    enabled: Boolean(connection),
-    queryFn: () => {
-      if (!connection) throw new Error("Promi is not connected");
-      return inspectLocalPlugins(connection);
-    },
-  });
+  const { data: localPlugins = [] } = useQuery(localPluginsOptions(connection));
   const lifecycle = useMutation({
     mutationFn: async (request: PluginLifecycleRequest) => {
       if (!connection) throw new Error("Promi is not connected");
@@ -570,11 +563,15 @@ function EnabledPluginSettings() {
           disabled={!connection || (mutation.isPending && mutation.variables?.id === selectedPlugin.id)}
           onUpdate={update}
           management={<>
+            {selectedPlugin.restyles ? <SettingsRow title="Theme" description="Choose this theme in Settings → Appearance on each device."
+              control={selectedPlugin.enabled && selectedPlugin.canDisable ?
+                <Button variant="outline" size="sm" disabled={!connection || mutation.isPending || lifecycle.isPending}
+                  onClick={() => update(selectedPlugin.id, { preference: "disabled" })}>Disable plugin</Button> : null} /> :
             <SettingsRow title="Enabled" description={pendingIds.has(selectedPlugin.id) ? "Turn on the prepared copy." : selectedPlugin.canDisable ? "Turn this plugin off without removing it." : "This plugin is required and can’t be turned off."}
               control={<Switch checked={selectedPlugin.status === "installing" ? selectedPlugin.preference !== "disabled" : selectedPlugin.enabled}
                 disabled={!connection || mutation.isPending || lifecycle.isPending || (pendingIds.has(selectedPlugin.id) && Boolean(selectedManaged?.applyPending)) || !selectedPlugin.canDisable}
                 aria-label={`Enable ${selectedPlugin.name}`}
-                onCheckedChange={(enabled) => update(selectedPlugin.id, { preference: enabled ? "enabled" : "disabled" })} />} />
+                onCheckedChange={(enabled) => update(selectedPlugin.id, { preference: enabled ? "enabled" : "disabled" })} />} />}
             {selectedPlugin.status === "unavailable" ? <SettingsRow title="Try loading again" status={selectedPlugin.message}
               control={<Button type="button" variant="outline" size="sm" disabled={!connection || retry.isPending || mutation.isPending || lifecycle.isPending}
                 onClick={() => retry.mutate(selectedPlugin.id)}><RefreshCw aria-hidden="true" />Retry</Button>} /> : null}

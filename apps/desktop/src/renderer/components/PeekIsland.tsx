@@ -166,7 +166,7 @@ export function usePhoneIslandReveal<T extends string>(state: PeekIslandState<T>
   }, [enabled, revealed, reset, rootRef, setRevealed]);
 }
 
-export function PeekIsland<T extends string>({ state, side, label, buttons, children, contentKey, panelId, panelLabel, title, actions, keepMounted = false, semanticId, testId, id, revealed }: {
+export function PeekIsland<T extends string>({ state, side, label, buttons, children, contentKey, panelId, panelLabel, title, actions, openAction, keepMounted = false, semanticId, testId, id, revealed }: {
   state: PeekIslandState<T>;
   side: "left" | "right";
   label: string;
@@ -183,6 +183,8 @@ export function PeekIsland<T extends string>({ state, side, label, buttons, chil
   title?: ReactNode;
   /** Header actions, before the pin. Contents can add their own through {@link PeekHeaderActions}. */
   actions?: ReactNode;
+  /** A dedicated page replaces the fullscreen toggle. */
+  openAction?: ReactNode;
   /** Keep the contents mounted while closed (live pages, unsaved edits). */
   keepMounted?: boolean;
   semanticId?: string;
@@ -194,7 +196,7 @@ export function PeekIsland<T extends string>({ state, side, label, buttons, chil
   const { peek, pinned } = state;
   const reduceMotion = useReducedMotion() ?? false;
   const open = peek !== undefined;
-  const { fullscreen, toggle } = usePanelFullscreen(open && revealed !== false ? panelId ?? peek : undefined);
+  const { fullscreen, toggle, exitFullscreen } = usePanelFullscreen(!openAction && open && revealed !== false ? panelId ?? peek : undefined);
   const buttonsRef = useRef<HTMLDivElement>(null);
   const [base, setBase] = useState({ width: 0, height: 0 });
   const [content, setContent] = useState({ width: 0, height: 0 });
@@ -226,7 +228,7 @@ export function PeekIsland<T extends string>({ state, side, label, buttons, chil
   const mouse = (event: { pointerType: string }) => event.pointerType === "mouse";
   const key = contentKey ?? peek ?? "";
   const panel = (present: boolean) => <PeekPanel key={keepMounted ? "kept" : key} side={side} offset={base.width}
-    peek={keepMounted ? key : peek ?? ""} panelLabel={panelLabel} title={title ?? panelLabel} actions={<>{toggle}{actions}</>} open={present} reduceMotion={reduceMotion} onSize={fullscreen ? undefined : setContent}
+    peek={keepMounted ? key : peek ?? ""} panelLabel={panelLabel} title={title ?? panelLabel} actions={<>{openAction ?? toggle}{actions}</>} open={present} reduceMotion={reduceMotion} onSize={fullscreen ? undefined : setContent}
     pinned={pinned} onPin={state.setPinned} keepMounted={keepMounted}>{children}</PeekPanel>;
 
   return <>
@@ -235,6 +237,9 @@ export function PeekIsland<T extends string>({ state, side, label, buttons, chil
       style={{ "--peek-rail-clearance": `${base.width ? base.width + dockInset : 0}px` } as CSSProperties}
       animate={{ width: docked ? surface.width + dockInset : 0 }} transition={transition} />
     <nav ref={state.rootRef} id={id} className="peek-island" aria-label={label} data-side={side} data-open={open} data-pinned={docked} data-fullscreen={fullscreen || undefined}
+      onClick={event => {
+        if (fullscreen && event.target === event.currentTarget) exitFullscreen();
+      }}
       data-revealed={revealed} inert={revealed === false ? true : undefined}
       style={{ "--peek-island-base": `${base.width}px`, "--peek-island-base-height": `${base.height}px` } as CSSProperties}
       data-semantic-id={semanticId} data-testid={testId}

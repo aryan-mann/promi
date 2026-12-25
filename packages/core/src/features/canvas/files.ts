@@ -40,21 +40,22 @@ export function listCanvasFiles(
   policy: TrustedDirectoryPolicy,
   input?: string,
   rootPaths?: readonly string[],
+  offset = 0,
 ): CanvasFileList {
   const virtualRoots = new Set(rootPaths?.map((path) => realpathSync(path)) ?? []);
   if (!input && virtualRoots.size === 1) {
-    return listCanvasFiles(policy, [...virtualRoots][0], rootPaths);
+    return listCanvasFiles(policy, [...virtualRoots][0], rootPaths, offset);
   }
   if (!input) {
     const roots = rootPaths ? [...virtualRoots] : [...new Set(policy.listedRoots())];
     return {
       path: null,
-      entries: roots.map((path) => ({
+      entries: roots.slice(offset, offset + MAX_CANVAS_DIRECTORY_ENTRIES).map((path) => ({
         name: basename(path) || path,
         path,
         kind: "directory",
       })),
-      truncated: false,
+      truncated: roots.length > offset + MAX_CANVAS_DIRECTORY_ENTRIES,
     };
   }
 
@@ -87,8 +88,8 @@ export function listCanvasFiles(
   });
   return {
     path: directory,
-    entries: entries.slice(0, MAX_CANVAS_DIRECTORY_ENTRIES),
-    truncated: entries.length > MAX_CANVAS_DIRECTORY_ENTRIES,
+    entries: entries.slice(offset, offset + MAX_CANVAS_DIRECTORY_ENTRIES),
+    truncated: entries.length > offset + MAX_CANVAS_DIRECTORY_ENTRIES,
   };
 }
 

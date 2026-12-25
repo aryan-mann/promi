@@ -51,6 +51,7 @@ interface TranscriptProps {
   streaming: boolean;
   phase?: SessionPhase;
   loading: boolean;
+  hidePlaceholder?: boolean;
   renderMode?: ChatRenderMode;
   interactions: readonly AppInteraction[];
   operations: readonly InterruptibleOperation[];
@@ -80,6 +81,7 @@ export const Transcript = memo(function Transcript({
   streaming,
   phase,
   loading,
+  hidePlaceholder,
   renderMode = "default",
   interactions,
   operations,
@@ -167,7 +169,7 @@ export const Transcript = memo(function Transcript({
               historyMessages.length === 0 &&
               !loadingOlder &&
               !hasOlder ? (
-              !CHAT_RENDER_MODES[renderMode].emptyPlaceholder ? null : (
+              hidePlaceholder || !CHAT_RENDER_MODES[renderMode].emptyPlaceholder ? null : (
                 <MessageScrollerItem messageId="empty">
                   <div className="placeholder empty-hero" data-semantic-id="empty-chat-hero">
                     <span className="empty-hero-mark"><AgentMark state="idle" size={56} /></span>

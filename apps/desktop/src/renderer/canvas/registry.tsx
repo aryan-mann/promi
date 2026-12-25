@@ -107,7 +107,7 @@ export const CanvasRegistry = {
   project: defineCanvas({
     configSchema: canvasConfigSchemas.project,
     component: ProjectCanvas,
-    defaultTab: { key: "project", description: "This project’s plan and threads", icon: FolderKanban },
+    defaultTab: { key: "project", description: "Plans and threads", icon: FolderKanban },
     request: (config) => ({ kind: "project", config }),
     tabId: ({ projectId }) => `project:${projectId}`,
     tabTitle: () => "Project",
@@ -124,7 +124,7 @@ export const CanvasRegistry = {
   promi: defineCanvas({
     configSchema: canvasConfigSchemas.promi,
     component: AskPromiCanvas,
-    defaultTab: { key: "promi", description: "Keep Main Chat beside this conversation", icon: AgentMark, config: {} },
+    defaultTab: { key: "promi", description: "Open Main Chat", icon: AgentMark, config: {} },
     request: (config) => ({ kind: "promi", config }),
     tabId: () => "promi",
     tabTitle: () => "Promi",
@@ -138,7 +138,7 @@ export const CanvasRegistry = {
       icon: FolderOpen,
       config: { path: "" },
     },
-    defaultTab: { key: "workspace", description: "Your shared workspace folder", icon: FolderOpen, config: {} },
+    defaultTab: { key: "workspace", description: "Shared workspace folder", icon: FolderOpen, config: {} },
     pinnable: ({ path }) => Boolean(path),
     request: (config) => ({ kind: "file_tree", config }),
     tabId: ({ path }) => path === undefined
@@ -166,7 +166,7 @@ export const CanvasRegistry = {
     component: ReviewCanvas,
     launcher: {
       label: "Review changes",
-      description: "Inspect a local worktree and leave comments",
+      description: "Comment on changes",
       icon: FolderGit2,
       config: { repoPath: "" },
     },
@@ -199,6 +199,8 @@ export const CanvasRegistry = {
 };
 
 export interface CanvasTab {
+  /** A chat link opened this file just for the current peek. */
+  preview?: true;
   id: string;
   title: string;
   request: CanvasRequest;

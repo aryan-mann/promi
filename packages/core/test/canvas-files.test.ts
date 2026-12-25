@@ -33,6 +33,19 @@ describe("canvas files", () => {
     for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
   });
 
+  it("pages through a large folder without skipping or repeating names", () => {
+    const { paths, policy } = setup();
+    const folder = join(paths.workspaceDir, "many");
+    mkdirSync(folder, { recursive: true });
+    const names = Array.from({ length: 503 }, (_, i) => String(i).padStart(3, "0"));
+    for (const name of names) writeFileSync(join(folder, name), "");
+    const first = listCanvasFiles(policy, folder);
+    const second = listCanvasFiles(policy, folder, undefined, first.entries.length);
+    expect(first.truncated).toBe(true);
+    expect(second.truncated).toBe(false);
+    expect([...first.entries, ...second.entries].map((entry) => entry.name)).toEqual(names);
+  });
+
   function setup() {
     const home = mkdtempSync(join(tmpdir(), "prom-canvas-files-"));
     roots.push(home);

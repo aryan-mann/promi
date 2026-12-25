@@ -11,14 +11,18 @@ export function usePanelFullscreen(panelId: string | undefined) {
   if (expanded !== undefined && expanded !== panelId) setExpanded(undefined);
   const fullscreen = expanded !== undefined && expanded === panelId;
 
+  const exitFullscreen = () => {
+    setExpanded(undefined);
+    button.current?.focus({ preventScroll: true });
+  };
+
   useEffect(() => {
     if (!fullscreen) return;
     const restore = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       if (event.target instanceof Element && event.target.closest("[data-base-ui-portal]")) return;
       event.preventDefault();
-      setExpanded(undefined);
-      button.current?.focus({ preventScroll: true });
+      exitFullscreen();
     };
     document.addEventListener("keydown", restore);
     return () => document.removeEventListener("keydown", restore);
@@ -43,5 +47,5 @@ export function usePanelFullscreen(panelId: string | undefined) {
       {fullscreen ? <Minimize2 aria-hidden="true" /> : <Maximize2 aria-hidden="true" />}
     </Button>
   );
-  return { fullscreen, toggle };
+  return { fullscreen, toggle, exitFullscreen };
 }

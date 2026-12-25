@@ -15,7 +15,7 @@ export function CanvasDocumentToolbar({ mode, dirty, children }: {
   children: ReactNode;
 }) {
   return <span className="canvas-document-toolbar" data-semantic-id="canvas-document-toolbar">
-    <span className="canvas-document-mode">{mode}</span>
+    <PeekTitleBadge><span className="canvas-document-mode">{mode}</span></PeekTitleBadge>
     {dirty ? <PeekTitleBadge><CanvasUnsavedDot /></PeekTitleBadge> : null}
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger aria-label="More file actions" title="More file actions" data-keep-peek-open

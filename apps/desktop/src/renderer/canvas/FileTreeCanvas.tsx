@@ -4,17 +4,19 @@ import {
   modifyChatTrustedDirectories,
   renameSessionFile,
 } from "@promi/client";
-import type { CanvasFileEntry } from "@promi/protocol";
+import type { CanvasFileEntry, CanvasFileList } from "@promi/protocol";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FolderSearch,
   GitCompareArrows,
   Pencil,
   RefreshCw,
+  Search,
   Trash2,
 } from "lucide-react";
-import { useState, type FormEvent, type ReactElement } from "react";
+import { useEffect, useState, type FormEvent, type ReactElement } from "react";
 
+import { homePath } from "../display-path.js";
 import { useCoreConnection } from "../app-state-query.js";
 import { Button } from "../components/ui/button.js";
 import {
@@ -50,6 +52,8 @@ function FileTreeBrowser({ config }: { config: CanvasConfig<"file_tree"> }) {
   const { sessionId } = canvas;
   const queryClient = useQueryClient();
   const roots = useQuery(fileListOptions(connection, sessionId, config.path));
+  const [search, setSearch] = useState("");
+  const query = search.trim().toLowerCase();
   const workspace = config.path === undefined;
 
   return (
@@ -60,7 +64,7 @@ function FileTreeBrowser({ config }: { config: CanvasConfig<"file_tree"> }) {
     >
       <CanvasContentHead title={(
           <div>
-            <span title={config.path}>{workspace ? "Workspace" : config.path}</span>
+            <span title={config.path}>{config.path === undefined ? "Workspace" : homePath(config.path)}</span>
           </div>
         )}>
         {workspace ? null : (
@@ -96,7 +100,22 @@ function FileTreeBrowser({ config }: { config: CanvasConfig<"file_tree"> }) {
           <RefreshCw className={roots.isFetching ? "spin" : undefined} />
         </Button>
       </CanvasContentHead>
-      <div className="canvas-tree-scroll" role="tree" aria-label="Readable files">
+      <div className="canvas-tree-search">
+        <Search aria-hidden="true" />
+        <Input type="search" aria-label="Search files and folders" placeholder="Search files and folders…"
+          value={search} onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && search) {
+              event.stopPropagation();
+              event.preventDefault();
+              setSearch("");
+            }
+          }} />
+      </div>
+      {query && roots.data ? (
+        <FileMatches key={roots.dataUpdatedAt} root={roots.data} query={query} />
+      ) : null}
+      <div hidden={Boolean(query && roots.data)} className="canvas-tree-scroll" role="tree" aria-label="Readable files">
         {roots.isPending ? <FileTreeState>Loading files…</FileTreeState> : null}
         {roots.error ? <FileTreeState tone="error">{errorMessage(roots.error)}</FileTreeState> : null}
         {roots.data?.entries.length === 0 ? (
@@ -109,8 +128,122 @@ function FileTreeBrowser({ config }: { config: CanvasConfig<"file_tree"> }) {
             <FileNode key={entry.path} entry={entry} depth={0} />
           ),
         )}
+        {roots.data?.truncated && <MoreFiles path={roots.data.path ?? undefined} depth={0} offset={roots.data.entries.length} />}
       </div>
     </section>
+  );
+}
+
+function MoreFiles({ path, depth, offset }: { path?: string; depth: number; offset: number }) {
+  const connection = useCoreConnection();
+  const { sessionId } = useCanvas();
+  const [enabled, setEnabled] = useState(false);
+  const page = useQuery({
+    queryKey: [...fileListOptions(connection, sessionId, path).queryKey, offset],
+    enabled: enabled && !!connection,
+    queryFn: ({ signal }) => listSessionFiles(connection!, sessionId, path, signal, offset),
+  });
+  if (!enabled || !page.data) {
+    return <Button variant="ghost" disabled={page.isFetching}
+      onClick={() => enabled ? void page.refetch() : setEnabled(true)}>
+      {page.isFetching ? "Loading…" : page.error ? "Retry loading files" : "Load more"}
+    </Button>;
+  }
+  return <>
+    {page.data.entries.map((entry) => entry.kind === "directory"
+      ? <DirectoryNode key={entry.path} entry={entry} depth={depth} />
+      : <FileNode key={entry.path} entry={entry} depth={depth} />)}
+    {page.data.truncated && <MoreFiles path={path} depth={depth} offset={offset + page.data.entries.length} />}
+  </>;
+}
+
+// Keep the index only while searching. Refining the query reuses the same walk.
+function FileMatches({ root, query }: { root: CanvasFileList; query: string }) {
+  const connection = useCoreConnection();
+  const { sessionId } = useCanvas();
+  const [entries, setEntries] = useState(root.entries);
+  const [page, setPage] = useState({ query, size: 50 });
+  const limit = page.query === query ? page.size : 50;
+  const [resume, setResume] = useState<() => void>();
+  const [status, setStatus] = useState("Searching…");
+
+  useEffect(() => {
+    if (!connection) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const walk = async () => {
+      const seen = new Set([root.path]);
+      type Task = { path: string | undefined; offset: number };
+      const pending: Task[] = [];
+      const deferred: Task[] = [];
+      let partial = false;
+      function enqueue(list: CanvasFileList, offset = 0) {
+        if (list.truncated) pending.unshift({ path: list.path ?? undefined, offset: offset + list.entries.length });
+        for (const entry of list.entries) {
+          if (entry.kind !== "directory" || seen.has(entry.path)) continue;
+          if (root.path && !entry.path.startsWith(root.path.replace(/[\\/]+$/, "") + (root.path.includes("\\") ? "\\" : "/"))) continue;
+          seen.add(entry.path);
+          const lowPriority = entry.name === "node_modules" || entry.name === ".git";
+          (lowPriority ? deferred : pending).push({ path: entry.path, offset: 0 });
+        }
+      }
+      enqueue(root);
+      let scanned = 0;
+      while (!signal.aborted && (pending.length || deferred.length)) {
+        if (scanned >= 500) {
+          setStatus("");
+          await new Promise<void>((resolve) => {
+            setResume(() => resolve);
+            signal.addEventListener("abort", () => resolve(), { once: true });
+          });
+          if (signal.aborted) return;
+          setResume(undefined);
+          setStatus("Searching…");
+          scanned = 0;
+        }
+        const batch = (pending.length ? pending : deferred).splice(0, 4);
+        scanned += batch.length;
+        const lists = await Promise.allSettled(batch.map(({ path, offset }) =>
+          listSessionFiles(connection, sessionId, path, signal, offset)));
+        if (signal.aborted) return;
+        const next: CanvasFileEntry[] = [];
+        for (const [index, result] of lists.entries()) {
+          if (result.status === "rejected") {
+            partial = true;
+            continue;
+          }
+          enqueue(result.value, batch[index]?.offset);
+          next.push(...result.value.entries);
+        }
+        if (next.length) setEntries((previous) => previous.concat(next));
+      }
+      if (!signal.aborted) setStatus(partial || pending.length || deferred.length ? "Some folders could not be fully searched." : "");
+    };
+    const timer = setTimeout(() => void walk(), 220);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [connection, root, sessionId]);
+
+  const matches = entries.filter((entry) => entry.name.toLowerCase().includes(query));
+  return (
+    <div className="canvas-tree-scroll" role="tree" aria-label="Search results">
+      {matches.slice(0, limit).map((entry) => {
+        const relative = root.path ? entry.path.slice(root.path.length) : homePath(entry.path);
+        const parent = relative.replaceAll("\\", "/").replace(/^\//, "").split("/").slice(0, -1).join("/");
+        const Node = entry.kind === "directory" ? DirectoryNode : FileNode;
+        return <Node key={entry.path} entry={entry} depth={0} parent={parent} />;
+      })}
+      {matches.length > limit ? (
+        <Button variant="ghost" onClick={() => setPage({ query, size: limit + 50 })}>Load more</Button>
+      ) : resume ? (
+        <Button variant="ghost" onClick={() => resume()}>Search more folders</Button>
+      ) : null}
+      <div role="status" className="canvas-tree-state">
+        {status || (!matches.length && !resume ? "No matches" : null)}
+      </div>
+    </div>
   );
 }
 
@@ -174,7 +307,7 @@ function FileTreeSetup({ config }: { config: CanvasConfig<"file_tree"> }) {
   );
 }
 
-function DirectoryNode({ entry, depth }: { entry: CanvasFileEntry; depth: number }) {
+function DirectoryNode({ entry, depth, parent }: { entry: CanvasFileEntry; depth: number; parent?: string }) {
   const [expanded, setExpanded] = useState(false);
   return (
     <div>
@@ -183,7 +316,7 @@ function DirectoryNode({ entry, depth }: { entry: CanvasFileEntry; depth: number
         mutable={depth > 0}
         trigger={
           <FileTreeRow
-            name={entry.name}
+            name={parent ? <>{entry.name}<small className="canvas-match-path">{parent}</small></> : entry.name}
             path={entry.path}
             depth={depth}
             kind="directory"
@@ -218,13 +351,13 @@ function DirectoryChildren({ path, depth }: { path: string; depth: number }) {
         ),
       )}
       {contents.data.truncated ? (
-        <FileTreeState depth={depth}>Only the first 500 items are shown.</FileTreeState>
+        <MoreFiles path={path} depth={depth} offset={contents.data.entries.length} />
       ) : null}
     </div>
   );
 }
 
-function FileNode({ entry, depth }: { entry: CanvasFileEntry; depth: number }) {
+function FileNode({ entry, depth, parent }: { entry: CanvasFileEntry; depth: number; parent?: string }) {
   const canvas = useCanvas();
   return (
     <FileTreeItemMenu
@@ -232,7 +365,7 @@ function FileNode({ entry, depth }: { entry: CanvasFileEntry; depth: number }) {
       mutable={depth > 0}
       trigger={
         <FileTreeRow
-          name={entry.name}
+          name={parent ? <>{entry.name}<small className="canvas-match-path">{parent}</small></> : entry.name}
           path={entry.path}
           depth={depth}
           kind="file"
