@@ -20,6 +20,9 @@ export function remotePasswordGate(password: string): PasswordGate;
 export class PasswordGate {
   constructor(verifier: PasswordVerifier | undefined);
   readonly enabled: boolean;
+  readonly verifierId: string | undefined;
+  verify(password: unknown, address?: string): true | undefined;
+  issueSession(): string;
   authenticate(password: unknown, address?: string): string | undefined;
   authorized(token: string | undefined): boolean;
   protectSocket(token: string | undefined, socket: Duplex, disconnect: () => void): void;

@@ -1,3 +1,4 @@
+import { hasMacKeychain, MacVault } from "./MacVault.js";
 import { canEnterVaultSecrets, unlockVault } from "@promi/client";
 import type { CoreConnection, VaultStatus } from "@promi/protocol";
 import { useQueryClient } from "@tanstack/react-query";
@@ -15,7 +16,7 @@ export function VaultPasswordUnlock({ connection, status }: { connection: CoreCo
   const form = usePrivateForm();
   const password = useRef<HTMLInputElement>(null);
   const id = useId();
-  return <form ref={form.ref} className="vault-form" autoComplete="off" data-semantic-id="vault-unlock" onSubmit={(event) => {
+  const regular = <form ref={form.ref} className="vault-form" autoComplete="off" data-semantic-id="vault-unlock" onSubmit={(event) => {
     event.preventDefault();
     const node = event.currentTarget;
     void action.run(async () => {
@@ -23,7 +24,7 @@ export function VaultPasswordUnlock({ connection, status }: { connection: CoreCo
       void refreshVaultMetadata(client, connection);
     }, node);
   }}>
-    <Label htmlFor={id}>Recovery password</Label>
+    <Label htmlFor={id}>Recovery password or code</Label>
     <Input ref={password} id={id} type="password" required maxLength={1024} autoComplete="off" disabled={action.busy || !canEnterVaultSecrets()} />
     <div className="vault-actions">
       <Button type="submit" disabled={action.busy || !canEnterVaultSecrets()}>{action.busy ? "Unlocking…" : "Unlock vault"}</Button>
@@ -36,4 +37,5 @@ export function VaultPasswordUnlock({ connection, status }: { connection: CoreCo
     </div>
     {action.error ? <p role="alert">{action.error}</p> : null}
   </form>;
+  return hasMacKeychain() ? <MacVault connection={connection} status={status}>{regular}</MacVault> : regular;
 }

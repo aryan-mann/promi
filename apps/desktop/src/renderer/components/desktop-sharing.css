@@ -19,7 +19,7 @@
 .remote-address { padding: 10px 14px; justify-content: space-between; overflow-wrap: anywhere; background: var(--accent-soft); border-radius: 10px; margin-bottom: 16px; }
 .desktop-sharing form { padding: 18px 0; }
 .remote-password { margin: 9px 0; gap: 6px; }
-.remote-actions { justify-content: flex-end; margin-top: 16px; }
+.remote-actions { justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
 .remote-note { padding-inline: 10px; }
 .remote-note p { margin: 0; }
 .remote-card > button { margin-bottom: 18px; }
@@ -27,3 +27,17 @@
   .remote-card { padding: 0 14px; }
   .remote-heading,.remote-controls { gap: 7px; }
 }
+
+.remote-pair { padding-block: 16px; border-top: 1px solid var(--border); }
+.remote-pair .remote-address { margin: 12px 0 6px; background: var(--muted); }
+.remote-pair code { font-size: 16px; letter-spacing: .04em; }
+.remote-row.remote-fallback { justify-content: space-between; border: 0; align-items: center; }
+
+.remote-keys { margin-bottom: 14px; padding-bottom: 18px; }
+.remote-keys .remote-heading { padding-bottom: 10px; flex-wrap: wrap; }
+.remote-keys > p { margin-bottom: 6px; }
+.remote-keys .remote-row { margin-top: 12px; padding-bottom: 4px; }
+.remote-keys .remote-pair { margin-top: 12px; padding-bottom: 0; }
+.remote-keys .remote-pair button { margin-top: 6px; }
+.remote-keys .remote-row + .remote-row { margin-top: 8px; }
+.remote-login p { overflow-wrap: anywhere; }

@@ -28,6 +28,7 @@ import { SettingsDraftProvider, useSettingsDirty } from "./SettingsDraftGuard.js
 import { SkillSettings } from "./SkillSettings.js";
 import { WorkspaceSettings } from "./WorkspaceSettings.js";
 import { VaultSettings } from "./VaultSettings.js";
+import { WebSignInSettings } from "./RemoteLogin.js";
 import { DesktopSharingSettings } from "./DesktopSharingSettings.js";
 import { TailscaleSharingSettings } from "./TailscaleSharingSettings.js";
 import { ChevronRight, Search } from "lucide-react";
@@ -184,7 +185,6 @@ function useSettingsContent({ onReloaded, theme, onThemeChange, onRestore, onDel
     {web ? <SettingsSection title="This device">
       <InstallSetting />
       <SettingsDisclosure title="Name, icon & login" summary="Customize how this address looks and installs"><PwaIdentitySetting /></SettingsDisclosure>
-      <TailscaleSharingSettings />
     </SettingsSection> : null}
     <SettingsSection title="Recovery"><PluginStylesSettings /></SettingsSection>
   </>;
@@ -200,7 +200,11 @@ function useSettingsContent({ onReloaded, theme, onThemeChange, onRestore, onDel
     "plugin-styles": extras,
     "app-identity": extras,
     installation: extras,
-    "remote-access": <DesktopSharingSettings />,
+    "remote-access": web ? <>
+      {window.location.protocol === "https:" ? <WebSignInSettings /> :
+        <p>Open your Tailscale HTTPS address to set up passkeys. The CLI manages your local server password.</p>}
+      <TailscaleSharingSettings />
+    </> : <DesktopSharingSettings />,
     models: <ModelSettings />,
     "model-selector": modelPreferences,
     compaction: modelPreferences,

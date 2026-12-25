@@ -6,6 +6,7 @@ import { chatDisplayDefault } from "../chat-display-default.js";
 import type { ChatRenderMode } from "../chat-render-mode.js";
 import type { Theme } from "../theme.js";
 import { SettingsRow, SettingsSection } from "./SettingsSection.js";
+import { ThemePicker } from "./ThemePicker.js";
 import { TimezoneSettings } from "./TimezoneSettings.js";
 import { UserPreferencesSettings } from "./UserPreferencesSettings.js";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select.js";
@@ -21,7 +22,7 @@ export function AppearanceSettings({ theme, onThemeChange, notifications }: {
   notifications: ReactNode;
 }) {
   return <>
-    <SettingsSection title="Theme"><ThemeSetting theme={theme} onThemeChange={onThemeChange} /></SettingsSection>
+    <ThemePicker><ThemeSetting theme={theme} onThemeChange={onThemeChange} /></ThemePicker>
     <SettingsSection title="Chats"><ChatDisplayDefaultSetting /></SettingsSection>
     {notifications ? <SettingsSection title="Notifications">{notifications}</SettingsSection> : null}
   </>;

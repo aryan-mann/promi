@@ -13,6 +13,8 @@ import { join, resolve } from "node:path";
 
 import { createLifecycleSupervisor } from "./lifecycle-supervisor.mjs";
 import { createCoreReadinessReader } from "./lifecycle-process.mjs";
+import { PasskeyLogin, withPasskeys } from "./remote-passkeys.mjs";
+import { setSessionCookie } from "./password-auth.mjs";
 import { createProductionBrowser, lifecycleRequest } from "./lifecycle-browser.mjs";
 import { createPwaIdentity } from "./pwa-identity.mjs";
 import { createBrowserSharing } from "./tailscale-sharing-host.mjs";
@@ -335,7 +337,10 @@ async function startProductionBrowser() {
     guardWebSocket: (request, socket, disconnect) => passwordGate.protectSocket(
       sessionCookie(request, tailscaleMode, browserPublicOrigin()), socket, disconnect,
     ),
-    passwordMiddleware: createBrowserPasswordMiddleware(passwordGate, { secure: tailscaleMode, origin: browserPublicOrigin }),
+    passwordMiddleware: withPasskeys(
+      createBrowserPasswordMiddleware(passwordGate, { secure: tailscaleMode, origin: browserPublicOrigin }),
+      tailscaleMode && passwordGate.enabled ? new PasskeyLogin(passwordProfileRoot(), passwordGate) : undefined,
+      browserPublicOrigin, setSessionCookie),
     debugMiddleware: createTranscriptDebugMiddleware({
       enabled: transcriptDebugEnabled,
       getConnection: () => lifecycleSupervisor ? lifecycleSupervisor.connection() : connection,

@@ -1,3 +1,4 @@
+import { hasMacKeychain, MacVault } from "./MacVault.js";
 import { canEnterVaultSecrets, lockVault } from "@promi/client";
 import type { CoreConnection, VaultStatus } from "@promi/protocol";
 import { useQueryClient } from "@tanstack/react-query";
@@ -53,7 +54,9 @@ export function VaultSettings() {
       <VaultDisclosure title="Where keys are used" description="Review destinations and choose a key">
         <PrivateCredentialSlotsPanel />
       </VaultDisclosure>
-      {state.state === "unlocked" ? <VaultDisclosure key={`hardware:${state.vaultId}:${state.epoch}`} title="Passkey"
+      {state.state === "unlocked" && hasMacKeychain() ? <VaultDisclosure title="Mac Keychain" description="Manage unlock on this Mac">
+        <MacVault connection={connection} status={state} />
+      </VaultDisclosure> : state.state === "unlocked" ? <VaultDisclosure key={`hardware:${state.vaultId}:${state.epoch}`} title="Passkey"
         description={state.hardwareEnrolled ? "Set up" : "Not set up"}>
         <VaultHardwareEnrollment connection={connection} status={state} />
       </VaultDisclosure> : null}

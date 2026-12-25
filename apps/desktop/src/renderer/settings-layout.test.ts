@@ -7,12 +7,12 @@ const pages = (search: string) => searchSettingsGroups(groups, search).flatMap((
 const desktop = availableSettingsGroups({ web: false });
 
 describe("focused Settings navigation", () => {
-  it("only exposes the desktop sharing controls on supported hosts", () => {
+  it("keeps sign-in under This app on supported Macs and browsers", () => {
     const mac = availableSettingsGroups({ web: false, desktopSharing: true });
     expect(settingsPageFor(mac, "other", "remote-access")).toBe("remote-access");
-    for (const host of [groups, desktop]) {
-      expect(host.flatMap(group => group.pages)).not.toContain("remote-access");
-    }
+    expect(settingsPageFor(groups, "other", "remote-access")).toBe("remote-access");
+    expect(pages("1password")).toEqual(["remote-access"]);
+    expect(desktop.flatMap(group => group.pages)).not.toContain("remote-access");
   });
   it("places every page exactly once, either in a group or merged into a page that is", () => {
     const placed: SettingsView[] = SETTINGS_GROUPS.flatMap((group) => [...group.pages]);

@@ -2,7 +2,7 @@ import { nativeDistributionAssets } from "../apps/desktop/scripts/native-distrib
 
 // Explicit review, not directory discovery. Only helpers in these two groups may
 // be imported directly by the probe. Application entries are parsed, never run.
-const bundledHelpers = ["development-profile", "pwa-identity-wire", "tailscale-sharing-wire"];
+const bundledHelpers = ["remote-passkeys", "development-profile", "pwa-identity-wire", "tailscale-sharing-wire"];
 const copiedHelpers = [
   "password-auth", "runtime-manifest", "transcript-debug", "tailscale-owner", "tailscale-whois",
   "start-options", "upgrade", "pwa-identity", "pwa-icons", "pwa-color", "private-credentials-wire", "computer-wire",

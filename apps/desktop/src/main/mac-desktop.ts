@@ -142,7 +142,7 @@ export function installMacMenu(icon: string, open: () => void, remote: () => voi
     const quit: MenuItemConstructorOptions = {
       label: "Quit Promi Completely", accelerator: "Command+Q", click: () => app.quit(),
     };
-    const access = { label: "Remote Access…", click: remote };
+    const access = { label: "Sign-in & Remote Access…", click: remote };
     const background = preference(backgroundKey);
     const showTray = background || preference(trayKey);
     const backgroundItem: MenuItemConstructorOptions = {

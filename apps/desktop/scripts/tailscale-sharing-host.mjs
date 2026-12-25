@@ -1,4 +1,6 @@
 import { join } from "node:path";
+import { PasskeyLogin, withPasskeys } from "./remote-passkeys.mjs";
+import { setSessionCookie } from "./password-auth.mjs";
 import { createProductionBrowser } from "./lifecycle-browser.mjs";
 import { createPwaIdentity } from "./pwa-identity.mjs";
 import { createBrowserPasswordMiddleware, sessionCookie } from "./password-auth.mjs";
@@ -24,7 +26,9 @@ export async function createBrowserSharing({ profileRoot, binary, supervisor, re
         trustedProxyOrigin: origin,
         authorize: async (request) => authorize(request),
         passwordAuthorized,
-        passwordMiddleware: createBrowserPasswordMiddleware(passwordGate, { secure: true, origin: publicOrigin }),
+        passwordMiddleware: withPasskeys(
+          createBrowserPasswordMiddleware(passwordGate, { secure: true, origin: publicOrigin }),
+          desktop?.passkeys ?? new PasskeyLogin(profileRoot, passwordGate), publicOrigin, setSessionCookie),
         guardWebSocket(request, socket, disconnect) {
           passwordGate.protectSocket(sessionCookie(request, true, origin), socket, disconnect);
           socket.prependListener("data", () => { if (!authorize(request)) disconnect(); });

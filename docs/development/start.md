@@ -38,7 +38,7 @@ Enable **Promi → Run in Background** to keep the core running without a Dock i
 
 ### Porting custom changes from a Mac installation
 
-To open the same workspace from another device, use **Promi → Remote Access…**. Choose an unused HTTPS port, enable Tailscale and set a session password. See [Tailscale Serve sharing](tailscale-serve.md) for prerequisites and cleanup.
+To open the same workspace from another device, use **Promi → Sign-in & Remote Access…**. Choose **Create passkey**, confirm sharing, save the passkey in your browser and approve it on this Mac. See [Tailscale Serve sharing](tailscale-serve.md) for prerequisites and cleanup.
 
 The packaged Mac app has no editable source tree and may have no runtime manifest. Do not edit the signed bundle. User plugins and their lifecycle records belong to the profile and survive app replacement. Check for a plugin compatibility or name conflict before assuming data was lost.
 

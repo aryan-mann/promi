@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "scope": "Conservative notice collection, not a release SBOM or legal sign-off. Production-name inventory plus selected bundled renderer dependencies, copied source and optional speech runtime. Platform artifacts require separate review.",
-  "lockfileSha256": "c15822a9322782c93ec2e03992005add50046dca663c1978de663441f7cbe3eb",
+  "lockfileSha256": "398a6598a9cce8ffcd2b7769cb7c54e04e7ccd0c3e2d71f53baf11f26d857871",
   "patches": [
     {
       "file": "patches/@anthropic-ai__sdk@0.129.0.patch",
@@ -53,6 +53,348 @@
     }
   ],
   "components": [
+    {
+      "name": "@hexagon/base64",
+      "version": "1.1.28",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/b9c657e3785c8b54b6165808e2a2744dfa33251f5bb8f2324ac5f70ff0d9af57.txt",
+          "sha256": "b9c657e3785c8b54b6165808e2a2744dfa33251f5bb8f2324ac5f70ff0d9af57",
+          "source": {
+            "kind": "installed-package",
+            "package": "@hexagon/base64",
+            "version": "1.1.28",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "4442456b51131c248c39189a13f1f3341146f2840eb36ed9a07afd77675ea819"
+    },
+    {
+      "name": "@levischuck/tiny-cbor",
+      "version": "0.2.13",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/5871de52772b5b8e6a7054616a4b59f3f7a7949adb588af7eddcf825c8db86b8.txt",
+          "sha256": "5871de52772b5b8e6a7054616a4b59f3f7a7949adb588af7eddcf825c8db86b8",
+          "source": {
+            "kind": "installed-package",
+            "package": "@levischuck/tiny-cbor",
+            "version": "0.2.13",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "0218bf00e7e1cee4da9d3ee05bc04b2c60a493c0207b9f987f92924b962dc4f8"
+    },
+    {
+      "name": "@peculiar/asn1-android",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/3ee7c4b649b783688f1186c9aa0da50e331027514c9bfa143f27983e23783c71.txt",
+          "sha256": "3ee7c4b649b783688f1186c9aa0da50e331027514c9bfa143f27983e23783c71",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-android",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "ea67ad4846a1a1331ca0833705e8529a9c4a44329a046ed0063d90129a7d694d"
+    },
+    {
+      "name": "@peculiar/asn1-asym-key",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/1a00d37fb9fca78a7f792fa6c8fd13f0123388756d81b471bcec11484316ff73.txt",
+          "sha256": "1a00d37fb9fca78a7f792fa6c8fd13f0123388756d81b471bcec11484316ff73",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-asym-key",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "6eef66a719361d08411cd181bb740dd94386715c44ea5adc28d599e28b10cece"
+    },
+    {
+      "name": "@peculiar/asn1-cms",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/1ecdd8e8977af83c07c5f97bec87b47d27059b7ea323ca3160fbfa2314f5d99c.txt",
+          "sha256": "1ecdd8e8977af83c07c5f97bec87b47d27059b7ea323ca3160fbfa2314f5d99c",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-cms",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "072201ec3785e950c763adc3f77d5346ab058f29c087df1ba75c70f7dfb53414"
+    },
+    {
+      "name": "@peculiar/asn1-csr",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a.txt",
+          "sha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-csr",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "93dbae420054f6a3f515b4d11efe171e40a7936624e73079687cb2d57c91dc9b"
+    },
+    {
+      "name": "@peculiar/asn1-ecc",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a.txt",
+          "sha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-ecc",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "20edf5360803a635abd51f5b8b32f75730c473d3a5bbd18c38f896b47c44e8ac"
+    },
+    {
+      "name": "@peculiar/asn1-pfx",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a.txt",
+          "sha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-pfx",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "34b57c627300bc881da7c89b12166bde3019cd78bfbf0882afa3f19b125e9ab8"
+    },
+    {
+      "name": "@peculiar/asn1-pkcs8",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a.txt",
+          "sha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-pkcs8",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "49369f65c33d1d37438203f57faa6ff14aeb49ecf2706b48d7c6ac20b63c88fe"
+    },
+    {
+      "name": "@peculiar/asn1-pkcs9",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/3ee7c4b649b783688f1186c9aa0da50e331027514c9bfa143f27983e23783c71.txt",
+          "sha256": "3ee7c4b649b783688f1186c9aa0da50e331027514c9bfa143f27983e23783c71",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-pkcs9",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "6c44f16420ca2d0f3ffc63be80cf0b750affd6577aeebe501f55dbd2a23774ed"
+    },
+    {
+      "name": "@peculiar/asn1-rsa",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a.txt",
+          "sha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-rsa",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "78c48af4e5822d32bb71b11d61220b4ec522b91859e50768fe4debad997af961"
+    },
+    {
+      "name": "@peculiar/asn1-x509-attr",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a.txt",
+          "sha256": "031b1aac1313d91559ecc89cb6ce7c822f39f1a1259fae0f9b8d01a90c35c85a",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-x509-attr",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "e96b57d60d6972e7386a78400b98d3c087a717f97389c1a334d04ec6464b89f5"
+    },
+    {
+      "name": "@peculiar/asn1-x509-post-quantum",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/1a00d37fb9fca78a7f792fa6c8fd13f0123388756d81b471bcec11484316ff73.txt",
+          "sha256": "1a00d37fb9fca78a7f792fa6c8fd13f0123388756d81b471bcec11484316ff73",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-x509-post-quantum",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "cbdf2bea6cc8f62e32ff329655c17c8709089aeb7c740d6392e4336ddf0d1812"
+    },
+    {
+      "name": "@peculiar/asn1-x509",
+      "version": "2.11.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/1ecdd8e8977af83c07c5f97bec87b47d27059b7ea323ca3160fbfa2314f5d99c.txt",
+          "sha256": "1ecdd8e8977af83c07c5f97bec87b47d27059b7ea323ca3160fbfa2314f5d99c",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/asn1-x509",
+            "version": "2.11.1",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "09d491af84575cc3e9ff3800d5b7008e870f7a5dae209d70c2fdea33005705d1"
+    },
+    {
+      "name": "@peculiar/x509",
+      "version": "2.2.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/3d5d1b1150b1fc25144d342daaba3875899b8dc2fcb172ea4810cc69affbe4d3.txt",
+          "sha256": "3d5d1b1150b1fc25144d342daaba3875899b8dc2fcb172ea4810cc69affbe4d3",
+          "source": {
+            "kind": "installed-package",
+            "package": "@peculiar/x509",
+            "version": "2.2.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "a991678a61158ae5c697d12af55dff22617ed7352ab6e0f498e2960ef520bc66"
+    },
+    {
+      "name": "@simplewebauthn/server",
+      "version": "14.2.1",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/bd9e3f45696472076c7160c7f66e54b2d62d38bc2646c812d19be83ee4400c63.txt",
+          "sha256": "bd9e3f45696472076c7160c7f66e54b2d62d38bc2646c812d19be83ee4400c63",
+          "source": {
+            "kind": "installed-package",
+            "package": "@simplewebauthn/server",
+            "version": "14.2.1",
+            "path": "LICENSE.md"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "87c793aae6389bc7ce4621bf667af1c9effb01e86c8af31a5e522c7bb0b102ba"
+    },
+    {
+      "name": "reflect-metadata",
+      "version": "0.2.2",
+      "declaredLicense": "Apache-2.0",
+      "notices": [
+        {
+          "file": "texts/c5217b0544ea9c91d010863582d6f6b35ec50e4146c34dee085ddcec5dd92def.txt",
+          "sha256": "c5217b0544ea9c91d010863582d6f6b35ec50e4146c34dee085ddcec5dd92def",
+          "source": {
+            "kind": "installed-package",
+            "package": "reflect-metadata",
+            "version": "0.2.2",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "e0f6d5cf809e02e338f501d3030e917fa57e3a10044387de890cbf142b4f4083"
+    },
+    {
+      "name": "tslib",
+      "version": "1.14.1",
+      "declaredLicense": "0BSD",
+      "notices": [
+        {
+          "file": "texts/210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751.txt",
+          "sha256": "210b19e543130388c68654b7497e967119ce17145f66ab7d85688fbd70f08751",
+          "source": {
+            "kind": "installed-package",
+            "package": "tslib",
+            "version": "1.14.1",
+            "path": "LICENSE.txt"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "f685f35daa1c75b3e6e3e2e9158de36130e34aee095498f65af9e508ea2d56b0"
+    },
+    {
+      "name": "tsyringe",
+      "version": "4.10.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/27ebda9d51f0a56b7e281ccd8230a27236dcb51c05f64b07869ecf6e965d68b0.txt",
+          "sha256": "27ebda9d51f0a56b7e281ccd8230a27236dcb51c05f64b07869ecf6e965d68b0",
+          "source": {
+            "kind": "installed-package",
+            "package": "tsyringe",
+            "version": "4.10.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "d62f650419534a5f60d404d7d9cbf578ec7bca83b4b46a7a4a16a024969f95b1"
+    },
     {
       "name": "@anthropic-ai/sandbox-runtime",
       "version": "0.0.83",

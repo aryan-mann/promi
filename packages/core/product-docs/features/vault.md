@@ -35,6 +35,8 @@ This does not make arbitrary provider/MCP/plugin fields credential-aware.
 
 ## Unlock and recovery
 
+In the packaged Mac app, **Create Vault with Keychain** generates a recovery code. Save it outside Promi before confirming. The code works in the recovery password field and is essential if you lose Keychain access. Existing Vaults can enable Keychain by confirming the current password. The native app stores an encrypted copy in the profile protected by the Mac login Keychain. Use Touch ID where available or confirm locally. Removing Keychain unlock requires your recovery password or code. Remote login passkeys cannot decrypt a locked Vault. The running core shares unlocked credential use across its clients.
+
 The recovery password decrypts the vault; Promi cannot recover a forgotten password. Keep it safe
 and back up the encrypted vault with your private profile. No environment variable is needed.
 The vault locks after five minutes without a private change or approved credential use (background metadata reads do not renew it); **Lock** stops new credential use
@@ -46,7 +48,7 @@ You may enroll a passkey or security key when your browser and authenticator sup
 encryption. Native biometric/PIN/device-password verification releases actual decryption material;
 it is not merely a successful sign-in flag. Enrollment verifies a round trip before saving. It may
 prompt several times and replaces the previous hardware enrollment. Support depends on the browser,
-OS and authenticator. Passkey encryption needs a secure browser address; Electron’s file-origin UI uses password unlock. Password unlock remains the independent recovery path. Passkeys are tied to
+OS and authenticator. Passkey encryption needs a secure browser address; the Mac app offers Keychain or password unlock. Password unlock remains the independent recovery path. Passkeys are tied to
 the enrollment host name, so a different Promi address may require password unlock and re-enrollment.
 Real hardware/platform acceptance must be checked before relying on that unlock method.
 

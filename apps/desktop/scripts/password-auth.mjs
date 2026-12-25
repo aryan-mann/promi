@@ -194,7 +194,13 @@ export class PasswordGate {
 
   get enabled() { return Boolean(this.#verifier); }
 
+  get verifierId() { return this.#verifier?.salt; }
+
   authenticate(password, address = "local") {
+    return this.verify(password, address) ? this.issueSession() : undefined;
+  }
+
+  verify(password, address = "local") {
     if (!this.#verifier) return undefined;
     const now = Date.now();
     const attempts = (this.#failures.get(address) ?? []).filter((at) => now - at < FAILURE_WINDOW_MS);
@@ -210,6 +216,12 @@ export class PasswordGate {
       return undefined;
     }
     this.#failures.delete(address);
+    return true;
+  }
+
+  issueSession() {
+    if (!this.#verifier) throw new Error("Authentication unavailable");
+    const now = Date.now();
     // Avoid retaining unbounded expired sessions in a long-running service.
     for (const [key, expiresAt] of this.#sessions) if (expiresAt <= now) this.#sessions.delete(key);
     if (this.#sessions.size >= 100) this.#sessions.delete(this.#sessions.keys().next().value);

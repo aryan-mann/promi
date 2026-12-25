@@ -5,6 +5,7 @@ import { useMobileLayout } from "../use-mobile-layout.js";
 import { useSettingsNavigation } from "./SettingsNavigation.js";
 import { MobileComposerContext, MobileComposerHost } from "./MobileComposerWorkspace.js";
 import { createSidebarGroup, Sidebar, SidebarGroupContext, toggleSidebar, useSidebarState, type SidebarHandle, type SidebarState } from "./Sidebar.js";
+import { WorkspaceBackground } from "./ThemeBackdrop.js";
 import { useWorkspaceNavigation, WorkspaceNavigationProvider } from "./WorkspaceNavigation.js";
 
 const SIDEBAR_SIZES = { default: 288, collapsed: 0, collapseThreshold: 100, max: 420 };
@@ -53,6 +54,7 @@ function WorkspaceFrame({ utilityBar, assistant, appBar, mobileMainComposer, com
     <div className="app" data-semantic-id="workspace-shell"
       data-testid="workspace-shell" data-mobile={mobile} data-surface={surface}
       data-center-docked-chat={centerDockedChat || undefined}>
+      <WorkspaceBackground />
       {appBar ? <div className="app-bar" data-semantic-id="app-bar">{appBar}</div> : null}
       <div className="app-body">
       {utilityBar}

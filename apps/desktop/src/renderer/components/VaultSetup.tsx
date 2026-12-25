@@ -1,3 +1,4 @@
+import { hasMacKeychain, MacVault } from "./MacVault.js";
 import { canEnterVaultSecrets, setupVault } from "@promi/client";
 import type { CoreConnection } from "@promi/protocol";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,7 +17,7 @@ export function VaultSetup({ connection }: { connection: CoreConnection }) {
   const confirmation = useRef<HTMLInputElement>(null);
   const [validation, setValidation] = useState("");
   const id = useId();
-  return <form ref={form.ref} className="vault-form" autoComplete="off" data-semantic-id="vault-setup" onSubmit={(event) => {
+  const regular = <form ref={form.ref} className="vault-form" autoComplete="off" data-semantic-id="vault-setup" onSubmit={(event) => {
     event.preventDefault();
     if ((password.current?.value.length ?? 0) < 12 || password.current?.value !== confirmation.current?.value) {
       setValidation("Use at least 12 characters and make both passwords match.");
@@ -38,4 +39,5 @@ export function VaultSetup({ connection }: { connection: CoreConnection }) {
     <div className="vault-actions"><Button type="submit" disabled={action.busy || !canEnterVaultSecrets()}>{action.busy ? "Setting up…" : "Create vault"}</Button><Button type="button" variant="ghost" disabled={action.busy} onClick={() => { form.current?.reset(); setValidation(""); }}>Clear</Button></div>
     {validation || action.error ? <p role="alert">{validation || action.error}</p> : null}
   </form>;
+  return hasMacKeychain() ? <MacVault connection={connection}>{regular}</MacVault> : regular;
 }

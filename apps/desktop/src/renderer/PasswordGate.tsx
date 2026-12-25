@@ -1,16 +1,15 @@
+import { RemoteLogin } from "./components/RemoteLogin.js";
 import { Check } from "lucide-react";
 import { onPasswordRequired } from "@promi/client";
 import type { CoreConnection } from "@promi/protocol";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "./components/ui/button.js";
 import { Input } from "./components/ui/input.js";
 import { PASSWORD_REQUIRED_EVENT, api, errorMessage, isPasswordRequiredError } from "./api.js";
 import { coreConnectionKey } from "./app-state-query.js";
-import { assetUrl } from "./asset-url.js";
-import { loginAppearanceOptions } from "./pwa-identity.js";
-import { isWebAppEnvironment } from "./pwa.js";
+import { LoginBackground } from "./components/ThemeBackdrop.js";
 import { saveDraftsBeforeRefresh } from "./refresh-drafts.js";
 
 type Access = { kind: "checking" } | { kind: "ready" } | { kind: "unlocking" } | { kind: "password"; error?: string } |
@@ -91,8 +90,20 @@ export function PasswordGate({ children }: { children: ReactNode }) {
     }
   }
 
+  async function signedIn() {
+    queryClient.setQueryData(coreConnectionKey, await api().coreConnection());
+    setAccess({ kind: "unlocking" });
+  }
   if (access.kind === "ready") return children;
   const unlocking = access.kind === "unlocking";
+  const passwordForm = <form onSubmit={(event) => void login(event)}>
+            <label htmlFor="promi-password">Password</label>
+            <Input id="promi-password" name="password" type="password" autoComplete="off" data-1p-ignore="true" required autoFocus
+              // Read-only rather than disabled while checking: a disabled field drops focus.
+              ref={passwordField} readOnly={submitting || unlocking} aria-busy={submitting || undefined} />
+            {access.kind === "password" && access.error ? <p role="alert">{access.error}</p> : null}
+            <Button type="submit" disabled={submitting || unlocking} aria-live="polite">{unlocking ? <><Check aria-hidden="true" /> Unlocked</> : submitting ? "Checking…" : "Unlock"}</Button>
+          </form>;
   return (
     <main className="password-gate" data-semantic-id="password-gate">
       <LoginBackground />
@@ -105,29 +116,11 @@ export function PasswordGate({ children }: { children: ReactNode }) {
             <Button type="button" onClick={() => window.location.reload()}>Try again</Button>
           </>
         ) : (
-          <form onSubmit={(event) => void login(event)}>
-            <label htmlFor="promi-password">Password</label>
-            <Input id="promi-password" name="password" type="password" autoComplete="off" data-1p-ignore="true" required autoFocus
-              // Read-only rather than disabled while checking: a disabled field drops focus.
-              ref={passwordField} readOnly={submitting || unlocking} aria-busy={submitting || undefined} />
-            {access.kind === "password" && access.error ? <p role="alert">{access.error}</p> : null}
-            <Button type="submit" disabled={submitting || unlocking} aria-live="polite">{unlocking ? <><Check aria-hidden="true" /> Unlocked</> : submitting ? "Checking…" : "Unlock"}</Button>
-          </form>
+          window.location.protocol === "https:" && !window.promi ? <RemoteLogin onLogin={signedIn}>{passwordForm}</RemoteLogin> : passwordForm
         )}
       </div>
     </main>
   );
-}
-
-function LoginBackground() {
-  const { data } = useQuery({ ...loginAppearanceOptions(), enabled: isWebAppEnvironment() });
-  const url = data?.loginBackgroundUrl ?? assetUrl("login-background.webp");
-  return <BackgroundImage key={url} url={url} />;
-}
-
-function BackgroundImage({ url }: { url: string }) {
-  const [failed, setFailed] = useState(false);
-  return <img className="password-gate-background" src={failed ? assetUrl("login-background.webp") : url} alt="" referrerPolicy="no-referrer" decoding="async" onError={() => setFailed(true)} />;
 }
 
 function UnlockConfetti() {

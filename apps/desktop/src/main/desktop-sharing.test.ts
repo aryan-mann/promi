@@ -23,10 +23,11 @@ describe("desktop remote access", () => {
     expect(() => inspectServeRoute({ ...config, AllowFunnel: { [dns + ":1337"]: true } }, origin)).toThrow();
   });
 
-  it("requires a separate password and does not accept a caller-supplied identity", () => {
+  it("defaults to passkeys, validates optional passwords and rejects caller-supplied identities", () => {
     const password = randomUUID();
     const command = { action: "enable", revision: randomUUID(), httpsPort: 1337, password };
     expect(desktopSharingCommandSchema.safeParse(command).success).toBe(true);
+    expect(desktopSharingCommandSchema.safeParse({ action: "enable", revision: command.revision, httpsPort: 1337 }).success).toBe(true);
     for (const extra of [{ allowedLogin: "other@example.org" }, { password: "short" }, { httpsPort: 65536 }]) {
       expect(desktopSharingCommandSchema.safeParse({ ...command, ...extra }).success).toBe(false);
     }

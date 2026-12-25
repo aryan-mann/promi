@@ -6,7 +6,7 @@ export function createBrowserSharing(options: {
   profileRoot: string;
   binary?: string;
   supervisor?: LifecycleSupervisor;
-  desktop?: { connection(): import("@promi/protocol").CoreConnection | undefined; generation: string };
+  desktop?: { passkeys: import("./remote-passkeys.mjs").PasskeyLogin; connection(): import("@promi/protocol").CoreConnection | undefined; generation: string };
   rendererOutput: string;
   passwordGate: {
     readonly enabled: boolean;
