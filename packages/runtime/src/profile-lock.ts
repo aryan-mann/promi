@@ -1,13 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { readLockEvidence } from "./profile-lock-evidence.js";
 import {
+  closeSync,
+  fstatSync,
   mkdirSync,
+  openSync,
   readFileSync,
   renameSync,
   rmSync,
   rmdirSync,
   unlinkSync,
   writeFileSync,
+  writeSync,
 } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -141,8 +145,38 @@ export function acquireProfileLock(
       } catch (error) { state = "lost"; throw error; }
     },
   };
+  if (process.platform === "linux") {
+    try {
+      waitForLockClock(lockDirectory);
+    } catch (error) {
+      lock.release(); // Revalidates ownership before cleaning up a failed acquisition.
+      throw error;
+    }
+    assertHeld();
+  }
   acquiredLocks.set(lock, Object.freeze({ path: lockDirectory, assertHeld }));
   return lock;
+}
+
+/** Linux can stamp a rename and restore with the original ctime within one kernel tick.
+ * Before handing out the lock, observe a later tick on the same filesystem without
+ * modifying the lock itself. The probe is unlinked before we start waiting. */
+function waitForLockClock(lockDirectory: string): void {
+  const path = join(dirname(lockDirectory), `.promi-clock-${randomUUID()}`);
+  const fd = openSync(path, "wx", 0o600);
+  try {
+    unlinkSync(path);
+    const start = fstatSync(fd, { bigint: true }).ctimeNs;
+    const pause = new Int32Array(new SharedArrayBuffer(4));
+    for (let attempt = 0; attempt < 64; attempt++) {
+      Atomics.wait(pause, 0, 0, 1);
+      writeSync(fd, ".");
+      if (fstatSync(fd, { bigint: true }).ctimeNs > start) return;
+    }
+    throw new Error("Cannot verify profile lock: filesystem timestamps did not advance");
+  } finally {
+    closeSync(fd);
+  }
 }
 
 function ownerFile(lockDirectory: string): string {

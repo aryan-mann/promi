@@ -74,7 +74,8 @@ export async function runBashWorker(
         phase = "wrap";
         command = await SandboxManager.wrapWithSandbox(
           command,
-          undefined,
+          // Scheduled observations allow only system tools, not a Bash from the host's PATH.
+          request.restrictNetwork ? "/bin/bash" : undefined,
           undefined,
           combinedSignal,
           {

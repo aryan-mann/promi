@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
+import { resolveApplySeccompPath } from "../bash/sandbox.js";
 import type { BashSupervisor } from "../bash/supervisor.js";
 
 const MAX_OUTPUT_BYTES = 8_192;
-const SYSTEM_READ = ["/bin", "/usr/bin", "/usr/lib", "/lib", "/lib64", "/System", "/Library/Developer/CommandLineTools", "/dev/null",
+// On merged-/usr Linux the ELF loader under /lib64 needs its target visible in the sandbox.
+const SYSTEM_READ = ["/bin", "/usr/bin", "/usr/lib", "/usr/lib64", "/lib", "/lib64", "/System", "/Library/Developer/CommandLineTools", "/dev/null",
   "/etc/ssl", "/etc/resolv.conf", "/etc/hosts", "/private/etc/ssl", "/private/etc/resolv.conf"];
 const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
 const reject = (): never => { throw new Error("Use one literal observation command from the supported Bash checks."); };
@@ -44,6 +46,7 @@ export async function runUntilBash(options: {
   signal: AbortSignal; redact(text: string): string;
 }) {
   const { observation, signal } = options;
+  const applyPath = resolveApplySeccompPath();
   const limit = new AbortController();
   const chunks: Buffer[] = [];
   let bytes = 0;
@@ -54,7 +57,12 @@ export async function runUntilBash(options: {
       GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0",
     } },
     sandbox: {
-      filesystem: { denyRead: ["/"], allowRead: [...options.readRoots, ...SYSTEM_READ], denyWrite: ["/"], allowWrite: [], allowGitConfig: false },
+      filesystem: {
+        denyRead: ["/"],
+        allowRead: [...options.readRoots, ...SYSTEM_READ, ...(applyPath ? [{ path: applyPath, literal: true as const }] : [])],
+        denyWrite: ["/"], allowWrite: [], allowGitConfig: false,
+      },
+      ...(applyPath ? { seccomp: { applyPath } } : {}),
       network: { allowedDomains: observation.host ? [observation.host] : [], deniedDomains: [], allowLocalBinding: false, allowAllUnixSockets: false },
       allowAppleEvents: false,
     },

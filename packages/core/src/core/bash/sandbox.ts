@@ -194,8 +194,8 @@ function credentialEnvironmentRules(
   }));
 }
 
-/** Resolve the runtime helper explicitly so Promi can make it visible inside deny-home sandboxes. */
-function resolveApplySeccompPath(): string | undefined {
+/** Resolve the runtime helper explicitly so both Bash policies can allow just this file. */
+export function resolveApplySeccompPath(): string | undefined {
   if (process.platform !== "linux") return undefined;
   const architecture =
     process.arch === "x64" ? "x64" : process.arch === "arm64" ? "arm64" : undefined;
