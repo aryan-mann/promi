@@ -8284,8 +8284,8 @@ button.skill-reference:focus-visible {
 }
 
 .password-gate-card {
-  width: min(100%, 380px);
-  padding: clamp(28px, 5vw, 40px);
+  width: min(100%, 324px);
+  padding: clamp(18px, 6vw, 26px);
   border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
   border-radius: 24px;
   background: color-mix(in srgb, var(--bg-raised) 78%, transparent);
@@ -8294,8 +8294,44 @@ button.skill-reference:focus-visible {
   box-shadow: var(--surface-shadow, 0 24px 64px color-mix(in srgb, var(--bg) 45%, transparent), inset 0 1px 0 color-mix(in srgb, var(--text) 5%, transparent));
 }
 
-.password-gate-card h1 { margin: 0 0 32px; font-size: clamp(44px, 8vw, 52px); font-weight: 600; letter-spacing: -.055em; text-align: center; line-height: 1.1; }
-.remote-login { display: grid; gap: 4px; }
+.password-gate-card h1 {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 0 0 22px;
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: -.035em;
+  line-height: 1.1;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.password-gate-card h1 img { width: 39px; flex: none; }
+.remote-login { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.remote-login .login-methods {
+  width: 100%;
+  padding: 3px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+}
+.remote-login .login-methods button {
+  flex: 1;
+  min-height: 34px;
+  margin: 0;
+  border-radius: 9px;
+  color: var(--text-dim);
+}
+.remote-login .login-methods button[aria-pressed="true"] {
+  background: var(--bg-raised);
+  color: var(--text);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--text) 12%, transparent);
+}
+.password-gate-card form.login-password { grid-template-columns: minmax(0, 1fr) 44px; gap: 8px; }
+.password-gate-card .login-password button { width: 44px; margin: 0; }
+.password-gate-card .login-password input { font-size: 16px; }
+.login-password [role="alert"] { grid-column: 1 / -1; }
+.password-gate-card .remote-login > button { margin-top: 0; }
 .remote-login p { font-size: 13px; line-height: 1.5; text-align: center; }
 .password-gate-card form { display: grid; gap: 14px; }
 .password-gate-card p { color: var(--text-dim); }

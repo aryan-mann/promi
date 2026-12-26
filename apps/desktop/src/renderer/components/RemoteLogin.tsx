@@ -4,6 +4,8 @@ import { useRef, useState, type ReactNode } from "react";
 import { z } from "zod";
 import { Button } from "./ui/button.js";
 import { Input } from "./ui/input.js";
+import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group.js";
+import { promiImageSource } from "./Promi.js";
 import { LoginBackground } from "./ThemeBackdrop.js";
 
 async function exchange(body: object) {
@@ -56,7 +58,7 @@ export function BrowserEnrollment({ launch }: { launch: string }) {
   return <main className="password-gate">
     <LoginBackground />
     <div className="password-gate-card">
-      <h1>Promi</h1>
+      <LoginIdentity />
       <div className="remote-login">
         <p className="break-all">{location.host}</p>
         {!supported() ? <p role="alert">Use a browser with passkey support. Start again from the Mac app.</p>
@@ -115,21 +117,38 @@ export function WebSignInSettings() {
   </section>;
 }
 
-export function RemoteLogin({ children, onLogin }: { children: ReactNode; onLogin(): Promise<void> }) {
+export function LoginIdentity() {
+  const name = document.querySelector<HTMLMetaElement>('meta[name="apple-mobile-web-app-title"]')?.content || "Promi";
+  return <h1><img src={promiImageSource("idle")} alt="" /><span>{name}</span></h1>;
+}
+
+export function loginMethods(registered: boolean, password: boolean, supported: boolean, preferPassword: boolean) {
+  const passkey = registered && supported;
+  return {
+    switchable: passkey && password,
+    selected: password && (!passkey || preferPassword) ? "password" : passkey ? "passkey" : null,
+  };
+}
+
+export function RemoteLogin({ children, onLogin, locked }: { children: ReactNode; onLogin(): Promise<void>; locked: boolean }) {
   const auth = useLoginStatus();
-  const [page, setPage] = useState<"login" | "register" | "password" | "setup">();
+  const [preferPassword, setPreferPassword] = useState(false);
+  const [setup, setSetup] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   if (auth.isPending) return <p role="status">Checking sign-in options…</p>;
   if (!auth.data) return <>{children}</>;
   const { pairing, registered, password } = auth.data;
-  if (!supported()) return password ? <>{children}</> :
-    <p role="alert">Use a browser with passkey support, or enable a fallback password on your Mac.</p>;
-  const mode = page ?? (registered ? "login" : !pairing ? "register" : password ? "password" : "setup");
-  function change(next: "login" | "register" | "password") {
-    setPage(next);
-    setMessage("");
-  }
+  const { switchable, selected } = loginMethods(registered, password, supported(), preferPassword);
+  const disabled = locked || busy;
+  if (pairing && setup) return <div className="remote-login">
+    <RegisterForm desktop onSaved={() => {
+      setSetup(false);
+      setPreferPassword(false);
+      void auth.refetch();
+    }} />
+    <Button variant="ghost" onClick={() => setSetup(false)}>Back</Button>
+  </div>;
   async function signIn() {
     if (busy) return;
     setBusy(true);
@@ -146,14 +165,27 @@ export function RemoteLogin({ children, onLogin }: { children: ReactNode; onLogi
     finally { setBusy(false); }
   }
   return <div className="remote-login">
-    <p className="break-all">{location.host}</p>
-    {mode === "password" ? children : mode === "register" ? (
-      <RegisterForm desktop={pairing} onSaved={() => { void auth.refetch(); setPage("login"); setMessage("Passkey saved. Sign in to continue."); }} />
-    ) : mode === "setup" ? <p>No passkey yet for this address. In the Promi Mac app, open Sign-in &amp; remote access and choose Create passkey.</p>
-      : <Button disabled={busy} onClick={() => void signIn()}><Fingerprint />Sign in with a passkey</Button>}
+    {switchable && selected ? (
+      <ToggleGroup className="login-methods" aria-label="Sign-in method" disabled={disabled}
+        value={[selected]}
+        onValueChange={([method]) => {
+          if (!method) return;
+          setPreferPassword(method === "password");
+          setMessage("");
+        }}>
+        <ToggleGroupItem value="passkey">Passkey</ToggleGroupItem>
+        <ToggleGroupItem value="password">Password</ToggleGroupItem>
+      </ToggleGroup>
+    ) : null}
+    {selected === "password" ? children : selected === "passkey" ? (
+      <Button disabled={disabled} onClick={() => void signIn()}>
+        <Fingerprint className="size-5" />{busy ? "Signing in…" : "Sign in with passkey"}
+      </Button>
+    ) : <p role="status">{!supported() ? "Use a browser with passkey support." : pairing
+      ? "Create a passkey in Sign-in & remote access on your Mac."
+      : "No sign-in method is available. Check your server settings."}</p>}
     {message ? <p role="status">{message}</p> : null}
-    {mode !== "login" && registered ? <Button variant="ghost" disabled={busy} onClick={() => change("login")}>Use a passkey</Button> : null}
-    {mode !== "register" ? <Button variant="ghost" disabled={busy} onClick={() => change("register")}>{pairing ? "I have a setup code" : "Add a passkey"}</Button> : null}
-    {mode !== "password" && password ? <Button variant="ghost" disabled={busy} onClick={() => change("password")}>Use password instead</Button> : null}
+    {pairing && supported() ? <Button variant="ghost" disabled={disabled}
+      onClick={() => { setMessage(""); setSetup(true); }}>I have a setup code</Button> : null}
   </div>;
 }

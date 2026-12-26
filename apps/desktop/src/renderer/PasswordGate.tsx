@@ -1,5 +1,5 @@
-import { RemoteLogin } from "./components/RemoteLogin.js";
-import { Check } from "lucide-react";
+import { LoginIdentity, RemoteLogin } from "./components/RemoteLogin.js";
+import { ArrowRight, Check, LoaderCircle } from "lucide-react";
 import { onPasswordRequired } from "@promi/client";
 import type { CoreConnection } from "@promi/protocol";
 import { useQueryClient } from "@tanstack/react-query";
@@ -96,27 +96,31 @@ export function PasswordGate({ children }: { children: ReactNode }) {
   }
   if (access.kind === "ready") return children;
   const unlocking = access.kind === "unlocking";
-  const passwordForm = <form onSubmit={(event) => void login(event)}>
-            <label htmlFor="promi-password">Password</label>
-            <Input id="promi-password" name="password" type="password" autoComplete="off" data-1p-ignore="true" required autoFocus
-              // Read-only rather than disabled while checking: a disabled field drops focus.
-              ref={passwordField} readOnly={submitting || unlocking} aria-busy={submitting || undefined} />
-            {access.kind === "password" && access.error ? <p role="alert">{access.error}</p> : null}
-            <Button type="submit" disabled={submitting || unlocking} aria-live="polite">{unlocking ? <><Check aria-hidden="true" /> Unlocked</> : submitting ? "Checking…" : "Unlock"}</Button>
-          </form>;
+  const submitLabel = unlocking ? "Unlocked" : submitting ? "Checking…" : "Sign in";
+  const passwordForm = (
+    <form className="login-password" onSubmit={(event) => void login(event)}>
+      <Input id="promi-password" name="password" type="password" aria-label="Password" placeholder="Password"
+        autoComplete="off" data-1p-ignore="true" required autoFocus
+        ref={passwordField} readOnly={submitting || unlocking} aria-busy={submitting || undefined} />
+      <Button type="submit" size="icon" disabled={submitting || unlocking} aria-label={submitLabel} title={submitLabel}>
+        {unlocking ? <Check /> : submitting ? <LoaderCircle className="spin" /> : <ArrowRight />}
+      </Button>
+      {access.kind === "password" && access.error ? <p role="alert">{access.error}</p> : null}
+    </form>
+  );
   return (
     <main className="password-gate" data-semantic-id="password-gate">
       <LoginBackground />
       {unlocking ? <UnlockConfetti /> : null}
       <div className="password-gate-card" data-unlocking={unlocking || undefined}>
-        <h1>Promi</h1>
+        <LoginIdentity />
         {access.kind === "checking" ? <p>Connecting…</p> : access.kind === "unavailable" ? (
           <>
             <p role="alert">{access.error}</p>
             <Button type="button" onClick={() => window.location.reload()}>Try again</Button>
           </>
         ) : (
-          window.location.protocol === "https:" && !window.promi ? <RemoteLogin onLogin={signedIn}>{passwordForm}</RemoteLogin> : passwordForm
+          window.location.protocol === "https:" && !window.promi ? <RemoteLogin onLogin={signedIn} locked={submitting || unlocking}>{passwordForm}</RemoteLogin> : passwordForm
         )}
       </div>
     </main>
