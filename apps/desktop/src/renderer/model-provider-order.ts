@@ -1,4 +1,4 @@
-import type { ModelProviderState } from "@promi/protocol";
+import type { ModelProviderState, ModelProviderUpdate } from "@promi/protocol";
 
 /** Keep the core's preferred order within each user-relevant availability group. */
 export function orderModelProviders(
@@ -12,12 +12,36 @@ export function filterModelProviders(
   providers: readonly ModelProviderState[],
   query: string,
   enabledOnly = true,
+  editOrder: readonly string[] = [],
 ): ModelProviderState[] {
   const search = query.trim().toLowerCase();
   const matches = (value: string) => value.toLowerCase().includes(search);
-  return providers.filter((provider) => (!enabledOnly || provider.enabled) &&
+  const positions = new Map(editOrder.map((id, index) => [id, index]));
+  const visible = providers.filter((provider) => (!enabledOnly || provider.enabled || positions.has(provider.id)) &&
     (!search || matches(provider.name) || matches(provider.id) ||
       provider.models.some((model) => matches(model.name) || matches(model.id))));
+  return positions.size ? visible.sort((a, b) =>
+    (positions.get(a.id) ?? positions.size) - (positions.get(b.id) ?? positions.size)) : visible;
+}
+
+export function previewProvider(savedProvider: ModelProviderState, pending?: ModelProviderUpdate): ModelProviderState {
+  return pending ? {
+    ...savedProvider,
+    enabled: pending.enabled ?? savedProvider.enabled,
+    models: savedProvider.models.map(model => ({
+      ...model, enabled: pending.models?.[model.id] ?? model.enabled,
+    })),
+  } : savedProvider;
+}
+
+/** Bulk actions cover the provider, not just the visible page. */
+export function modelVisibilityChanges(provider: ModelProviderState, enabled: boolean) {
+  return Object.fromEntries(provider.models.filter(model => model.enabled !== enabled)
+    .map(model => [model.id, enabled]));
+}
+
+export function editableModels(provider: ModelProviderState, kept: readonly string[]) {
+  return provider.models.filter(model => model.enabled || kept.includes(model.id));
 }
 
 export const SETUP_MODEL_PAGE_SIZE = 8;

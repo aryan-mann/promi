@@ -2,6 +2,9 @@ import type { ModelProviderState } from "@promi/protocol";
 import { describe, expect, it } from "vitest";
 
 import {
+  editableModels,
+  modelVisibilityChanges,
+  previewProvider,
   filterModelProviders,
   orderModelProviders,
   pageModels,
@@ -126,3 +129,42 @@ function provider(
     models: [],
   };
 }
+
+it("keeps a disabled provider in position until the filter resets", () => {
+  const off = provider("first", false, true);
+  const on = provider("second", true, true);
+  const rows = [on, off, provider("other", false, true)];
+  const order = [off.id, on.id];
+  expect(filterModelProviders(rows, "", true, order)).toEqual([off, on]);
+  expect(filterModelProviders(rows, "second", true, order)).toEqual([on]);
+  expect(filterModelProviders(rows, "")).toEqual([on]);
+  expect(previewProvider(off, { enabled: true }).enabled).toBe(true);
+  expect(off.enabled).toBe(false);
+});
+
+it("previews a model switch without losing the row or overwriting the rollback value", () => {
+  const saved = provider("example", true, true);
+  saved.models = [{ id: "test", name: "Test", enabled: true, available: true,
+    reasoning: false, contextWindow: 32000 }];
+  const preview = previewProvider(saved, { models: { test: false } });
+  expect(editableModels(preview, ["test"]).map(model => model.enabled)).toEqual([false]);
+  expect(editableModels(preview, [])).toEqual([]);
+  expect(previewProvider(saved).models[0]?.enabled).toBe(true);
+});
+
+it("disables a mixed provider across pages and keeps the last page available for undo", () => {
+  const saved = provider("example", true, true);
+  saved.models = Array.from({ length: 11 }, (_, index) => ({
+    id: `model-${index}`, name: `Model ${index}`, enabled: index !== 0,
+    available: true, reasoning: false, contextWindow: 32000,
+  }));
+  const kept = editableModels(saved, []).map(model => model.id);
+  const models = modelVisibilityChanges(saved, false);
+  expect(Object.keys(models)).toEqual(kept);
+  const preview = previewProvider(saved, { models });
+  expect(preview.enabled).toBe(true);
+  expect(editableModels(preview, [])).toEqual([]);
+  expect(pageModels(editableModels(preview, kept), 1).items.map(model => model.id))
+    .toEqual(["model-9", "model-10"]);
+  expect(modelVisibilityChanges(saved, true)).toEqual({ "model-0": true });
+});
