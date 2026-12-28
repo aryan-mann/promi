@@ -64,6 +64,8 @@ The packaged Mac menu checks public GitHub metadata without credentials. Automat
 
 ## Public-source CI and dependency review
 
-The source workflow declares macOS 15 and Ubuntu 22.04 jobs on Node 22.19.0 and 24.19.0. It installs Linux sandbox prerequisites without weakening host namespace policy, uses frozen dependencies, runs strict notices/typecheck/tests, and compiles the browser without launching it. Electron downloads are omitted for these browser/core checks. Configuration is not proof of successful hosted execution or platform/browser acceptance.
+On pull requests and pushes to `main`, **Verify source** checks the frozen install, notices, installer syntax, public docs and types on Ubuntu 22.04 with Node 24.19.0. It does not run the full suite or compile the browser automatically. This does not change the local [pre-push gate](verification.md).
+
+For a full hosted check, choose **Actions → Verify source → Run workflow** on the intended ref. This repeats the checks on Ubuntu 22.04 and macOS 15 with Node 22.19.0 and 24.19.0, installs Linux sandbox prerequisites where needed, runs `pnpm test:full` and compiles the browser without launching it. Configuration is not evidence of a successful run or native-platform acceptance.
 
 A separate pinned Gitleaks job scans reachable Git history with exact reviewed fixture fingerprints; it emits metadata, not source/secret excerpts. Dependency audit runs separately and blocks high/critical advisories and registry errors. Do not bypass either check to publish. Read [dependency security](../dependency-security.md), [contribution guidance](../../CONTRIBUTING.md) and the [open-source checklist](../open-source-checklist.md) for assessment and publication boundaries. Application dependency updates must include notice/lockfile review; automatic GitHub Actions update proposals do not merge themselves.

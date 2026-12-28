@@ -10,21 +10,22 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: verify-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   verify:
     name: Source (${{ matrix.os }}, Node ${{ matrix.node }})
     strategy:
       fail-fast: false
+      # Actions → Verify source → Run workflow is the only full-suite entry point.
       matrix:
-        os: [macos-15, ubuntu-22.04]
-        node: [22.19.0, 24.19.0]
+        os: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["ubuntu-22.04","macos-15"]' || '["ubuntu-22.04"]') }}
+        node: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["22.19.0","24.19.0"]' || '["24.19.0"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 40 || 10 }}
     env:
-      # Canonical short paths prevent macOS Unix-socket path and realpath failures.
+      # Keep Unix-socket paths short and canonical on macOS.
       TMPDIR: ${{ matrix.os == 'macos-15' && '/private/tmp' || '/tmp' }}
       ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
     steps:
@@ -38,7 +39,7 @@ jobs:
         with:
           run_install: false
       - name: Install Linux sandbox prerequisites
-        if: runner.os == 'Linux'
+        if: github.event_name == 'workflow_dispatch' && runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y bubblewrap socat ripgrep
       - name: Install locked dependencies in the disposable runner
         run: pnpm install --frozen-lockfile
@@ -54,8 +55,10 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
       - name: Standard unit and deterministic core workflows
+        if: github.event_name == 'workflow_dispatch'
         run: pnpm test:full
       - name: Compile the browser surface (no app launch or Electron build)
+        if: github.event_name == 'workflow_dispatch'
         run: pnpm --filter @promi/desktop build:browser
 
   secrets:
