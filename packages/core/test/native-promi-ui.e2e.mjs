@@ -19,17 +19,18 @@ try {
   const ui = (id, args) => fauxAssistantMessage(fauxToolCall("promi_ui", args, { id }), { stopReason: "toolUse" });
   const display = { type: "jsx", source: "export default function App() { return <strong>Ready</strong>; }", height: 180 };
   const outputText = result => result.content.filter(part => part.type === "text").map(part => part.text).join("\n");
-  let retryErrors;
+  let retryErrors, declarations;
   f.faux.setResponses([
     ui("ui-schema", { ...display, height: "180" }), // Native coercion must not validate a different input.
     ui("ui-compile", { type: "jsx", source: "export const App = () => <strong>Missing default</strong>;" }),
     context => {
+      declarations = context.messages.flatMap(item => item.toolsAdded ?? []);
       retryErrors = context.messages.filter(item => item.role === "toolResult" && item.toolName === "promi_ui" && item.isError).map(outputText);
-      return ui("ui-retry", display);
+      return ui("ui-retry", { ...display, usage: "Preview the corrected component" });
     },
     ui("ui-list", { type: "list" }),
     ui("ui-describe", { type: "describe", name: "masonry" }),
-    fauxAssistantMessage(fauxToolCall("call_tools", { tool: { name: "promi_ui" }, parameters: display }, { id: "ui-nested" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("call_tools", { intent: "Preview the component", tool: { name: "promi_ui" }, parameters: display }, { id: "ui-nested" }), { stopReason: "toolUse" }),
     fauxAssistantMessage("INLINE_UI_DONE"),
   ]);
   await chat.submit("Present the corrected component, then discover and inspect the masonry preset.");
@@ -40,10 +41,21 @@ try {
     ["ui-schema", "error"], ["ui-compile", "error"], ["ui-retry", "complete"],
     ["ui-list", "complete"], ["ui-describe", "complete"], ["ui-nested", "error"],
   ]);
+  const gateway = declarations.find(tool => tool.name === "call_tools");
+  assert.ok(gateway.parameters.required.includes("intent"));
+  assert.ok(!Object.hasOwn(gateway.parameters.properties, "usage"), "Only one activity label per call");
+  const script = declarations.find(tool => tool.name === "codemode");
+  assert.deepEqual(script.parameters.required, ["code"]);
+  assert.equal(script.constrainedSampling.type, "grammar");
+  assert.match(script.description, /\/\/ @intent:/);
   assert.match(retryErrors[0], /height/i);
   assert.match(retryErrors[1], /default export/i);
   const [, , shown, listed, described] = uiRows;
   assert.deepEqual(shown.input, display);
+  assert.equal(shown.usageHint, "Preview the corrected component");
+  assert.equal(listed.usageHint, undefined);
+  assert.equal(uiRows.at(-1).usageHint, "Preview the component");
+  assert.deepEqual(uiRows.at(-1).input, { intent: "Preview the component", tool: { name: "promi_ui" }, parameters: display });
   assert.deepEqual(shown.details, { presented: true });
   assert.deepEqual(JSON.parse(outputText(shown)), { presented: true });
   assert.deepEqual(uiRows.filter(item => item.details?.presented).map(item => item.toolCallId), ["ui-retry"]);

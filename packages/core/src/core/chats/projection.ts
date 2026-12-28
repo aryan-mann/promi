@@ -2,6 +2,7 @@ import { SystemEntry, CompactionEntry, ResetEntry } from "@promi/runtime/native"
 import { conversationExecution, isOrdinaryQueuedMessage, queueItemId as pendingSubmissionId } from "@promi/runtime";
 import type { AgentState, ConversationView, EntryRecord, InboxState, LiveState, Message, ToolCall } from "@promi/runtime";
 import { chatSnapshotSchema, type SessionSnapshot, type TranscriptItem } from "@promi/protocol";
+import { toolUsageHint } from "../models/tool-usage.js";
 import { boundedTranscriptSuffix, presentationJson, visibleTranscriptItem } from "./transcript-items.js";
 
 /** Native context control entries are never ordinary transcript messages. */
@@ -33,7 +34,7 @@ export function projectDurableConversation(view: ConversationView, metadata: {
     const input = "arguments" in slot ? slot.arguments : call?.arguments ?? {};
     transcript.push({
       id: `d-tool-${slot.taskId ?? slot.callId}`, timestamp: metadata.updatedAt, role: "tool",
-      toolCallId: slot.callId, toolName: slot.name, input: presentationJson(input),
+      toolCallId: slot.callId, toolName: slot.name, input: presentationJson(input), ...toolUsageHint(call),
       content: slot.output ? [{ type: "text", text: slot.output }] : [],
       ...(slot.details === undefined ? {} : { details: presentationJson(slot.details) }),
       status: "running", isError: false,

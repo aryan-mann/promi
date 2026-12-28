@@ -588,6 +588,9 @@ importers:
       '@modelcontextprotocol/server':
         specifier: 2.4.0
         version: 2.4.0
+      '@side-labs/meta-harness':
+        specifier: file:vendor/side-labs-meta-harness-0.0.2.tgz
+        version: file:packages/runtime/vendor/side-labs-meta-harness-0.0.2.tgz(@earendil-works/chord@1.5.2)(@earendil-works/pi-ai@1.5.2(patch_hash=4c52101962187588be8252f615d34e8f18ba5e16d1d86cc2a8a03723c5c2a2f2)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@7.2.0)(undici@7.30.1)(zod@4.6.7))(@earendil-works/pi-durable@1.5.2(patch_hash=be9e46e4b6c4b8837731c70f29c8a1a080f035e5db7e71a8ac2e9f102372c513)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@7.2.0)(undici@7.30.1)(zod@4.6.7))(@earendil-works/pi-schema@1.5.2)
       vite:
         specifier: ^8.4.4
         version: 8.4.4(@types/node@26.6.6)(jiti@2.7.0)(yaml@2.9.1)
@@ -1915,6 +1918,16 @@ packages:
   '@shadcn/registry@0.2.1':
     resolution: {integrity: sha512-wMvZ3DGdnhCwtpeFbwKybSGfCcP52bZX77jMKgZvupmirgyA5KRLlkeQXkI2RGHIaD8TX2iWe2wcIEjjqzg2FQ==}
     engines: {node: '>=20.18.1'}
+
+  '@side-labs/meta-harness@file:packages/runtime/vendor/side-labs-meta-harness-0.0.2.tgz':
+    resolution: {integrity: sha512-qtoILmDdgSgUIVbYgqpJGp4WXfukIE1j8F+dO85uViDXd6AYUtra14NETF+ckh8AZWgCcKGa0D8dgy7kDAnOUw==, tarball: file:packages/runtime/vendor/side-labs-meta-harness-0.0.2.tgz}
+    version: 0.0.2
+    engines: {node: '>=22.19.0'}
+    peerDependencies:
+      '@earendil-works/chord': 1.5.2
+      '@earendil-works/pi-ai': 1.5.2
+      '@earendil-works/pi-durable': 1.5.2
+      '@earendil-works/pi-schema': 1.5.2
 
   '@silvia-odwyer/photon@0.3.3':
     resolution: {integrity: sha512-8BhUjEch4slwRe8uXnaA4vcA5uiiOTT90UMsxulOj2gN98X1p0q9Z4Ysk4DkD05uNgbR9XoSqtZ37w+33w4QKQ==}
@@ -7053,6 +7066,13 @@ snapshots:
       zod: 4.6.7
     transitivePeerDependencies:
       - supports-color
+
+  '@side-labs/meta-harness@file:packages/runtime/vendor/side-labs-meta-harness-0.0.2.tgz(@earendil-works/chord@1.5.2)(@earendil-works/pi-ai@1.5.2(patch_hash=4c52101962187588be8252f615d34e8f18ba5e16d1d86cc2a8a03723c5c2a2f2)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@7.2.0)(undici@7.30.1)(zod@4.6.7))(@earendil-works/pi-durable@1.5.2(patch_hash=be9e46e4b6c4b8837731c70f29c8a1a080f035e5db7e71a8ac2e9f102372c513)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@7.2.0)(undici@7.30.1)(zod@4.6.7))(@earendil-works/pi-schema@1.5.2)':
+    dependencies:
+      '@earendil-works/chord': 1.5.2
+      '@earendil-works/pi-ai': 1.5.2(patch_hash=4c52101962187588be8252f615d34e8f18ba5e16d1d86cc2a8a03723c5c2a2f2)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@7.2.0)(undici@7.30.1)(zod@4.6.7)
+      '@earendil-works/pi-durable': 1.5.2(patch_hash=be9e46e4b6c4b8837731c70f29c8a1a080f035e5db7e71a8ac2e9f102372c513)(@aws-sdk/credential-provider-node@3.972.92)(@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7))(@smithy/signature-v4@5.7.5)(supports-color@7.2.0)(undici@7.30.1)(zod@4.6.7)
+      '@earendil-works/pi-schema': 1.5.2
 
   '@silvia-odwyer/photon@0.3.3': {}
 

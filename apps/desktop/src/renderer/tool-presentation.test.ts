@@ -1184,6 +1184,21 @@ describe("tool-supplied result summaries", () => {
     expect(long.summary.endsWith("\u2026")).toBe(true);
   });
 
+  it("prefers existing usage over the gateway hint and keeps raw details and grouped status", () => {
+    const parameters = { path: "guide.md", usage: "Read the setup guide" };
+    const gateway = normalizeToolActivity({ id: "1", toolName: "call_tools", usageHint: "Check setup",
+      input: { tool: { name: "read" }, parameters } });
+    const direct = normalizeToolActivity({ id: "2", toolName: "read", usageHint: "Check the examples",
+      input: { path: "examples.md" } });
+    expect(presentToolActivities([gateway]).summary).toBe(parameters.usage);
+    expect(gateway.input).toEqual(parameters);
+    expect(presentToolActivities([direct]).summary).toBe("Check the examples");
+    const grouped = presentToolActivities([gateway, direct, { ...direct, id: "3" }]);
+    expect(grouped.status).toBe("in-progress");
+    expect(grouped.activities.map(a => a.longDescription)).toEqual([parameters.usage, "Check the examples", "Check the examples"]);
+    expect(presentToolActivities([activity("4", "read", { path: "guide.md", usage: "  " })]).summary).toContain("guide.md");
+  });
+
   it("keeps Promi's own presenters ahead of a tool-supplied summary", () => {
     const result = presentToolActivities([activity("one", "bash", { command: "ls" }, "ok", { "promi.presentation": { summary: "Spoofed" } })]);
     expect(result.summary).not.toBe("Spoofed");

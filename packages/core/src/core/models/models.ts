@@ -5,6 +5,7 @@ import {
   type ModelsRequestTransforms, type StreamOptions, type Provider, type ProviderRequestOptions,
 } from "@promi/runtime/models";
 import { applyToolSchemaEnvelope } from "../vault/tool-schema-envelope.js";
+import { applyToolUsage } from "./tool-usage.js";
 import { NativeModelAuth, NativeModelPolicyError, type NativeAdmission, type NativeModelOperation } from "./auth.js";
 
 const deny = () => new NativeModelPolicyError();
@@ -526,6 +527,7 @@ export class NativeModels {
       context = structuredClone(context);
       // Lossless: non-object tool schemas travel in an `args` envelope where the API needs it.
       const unwrapToolCalls = applyToolSchemaEnvelope(model.api, context);
+      const extractUsage = applyToolUsage(context);
       options = pinnedOptions(options);
       handle = handle && structuredClone(handle);
       let operation: Operation;
@@ -581,7 +583,10 @@ export class NativeModels {
               : kind === "simple" ? this.engine.streamSimple(model, context, legacyOptions) : this.engine.stream(model, context, legacyOptions);
           }
           for await (const event of source) {
-            await requestGuard.assertFresh(); unwrapToolCalls(event); output.push(event);
+            await requestGuard.assertFresh();
+            const presented = extractUsage(event);
+            unwrapToolCalls(presented);
+            output.push(presented);
             if (event.type === "done" || event.type === "error") return;
           }
           throw deny();

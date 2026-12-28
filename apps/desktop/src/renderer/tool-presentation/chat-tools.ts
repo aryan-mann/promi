@@ -16,7 +16,7 @@ export const chatToolPresentations: readonly ToolPresentation[] = [
     groupKey: (input) => stringValue(input.operation) || "unknown",
     shortDescription: (input) => thisThreadDescription(input),
     longDescription: (input) => thisThreadDescription(input),
-    pluralizedDescription: (count, activities) => activities[0]?.input.operation === "update" ? `Organized ${count} chats` : `Read chat details ${count} times`,
+    pluralizedDescription: (count, activities) => activities[0]?.input.operation === "update" ? `Organized ${count} chats` : `${thisThreadDescription(activities[0]?.input ?? {})} ${count} times`,
   },
   {
     id: "threads-read",
@@ -100,6 +100,9 @@ function threadsDescription(input: Readonly<Record<string, unknown>>): string {
 }
 
 function thisThreadDescription(input: Readonly<Record<string, unknown>>): string {
+  if (input.operation === "workers") return "Checked background threads";
+  if (input.operation === "archive_workers") return "Requested archiving background threads";
+  if (input.operation === "restore_workers") return "Requested restoring background threads";
   if (input.operation !== "update") return "Read chat details";
   const changed = ["title", "description", "emoji", "tags", "archived", "project_id", "snooze_seconds", "links"].filter((key) => input[key] !== undefined);
   if (changed.length === 1 && changed[0] === "archived") return input.archived === true ? "Archived the chat" : "Restored the chat";

@@ -15,6 +15,15 @@ runtime dependencies. Installed-root coverage is broader than an artifact runtim
 copied registry source, generated helpers and actual packaged payloads remain separate
 review inputs.
 
+## Meta Harness
+
+The runtime bundles the tool-intent extension and label reader from the local
+`@side-labs/meta-harness` 0.0.2 archive built from [Side Labs f600021](https://github.com/aryan-mann/side-labs/commit/f60002107dc3b843056b3c25954361b3545af7f9).
+Its Pi and Chord peers resolve to the runtime's existing 1.5.2 cohort. The manifest
+records the archive digest and the upstream README's [License section](texts/d2a278dad7e8c9899a7cc911d04eb56b02d8fb4cd1fb9e14470c6c31980ebd87.txt).
+Side Labs reserves all rights. This local integration does not establish third-party
+redistribution rights. Review permission before distributing Promi with this component.
+
 ## Provider artwork
 
 The renderer bundles local SVGs from Lobe Icons 1.107.0 and Simple Icons 16.41.0.

@@ -25,10 +25,8 @@ export const mcpToolPresentations: readonly ToolPresentation[] = [
       result,
       result ? "complete" : "in-progress",
     ),
-    shortDescription: (input, result, status) =>
-      mcpScriptActivityDescription(input, result, status),
-    longDescription: (input, result, status) =>
-      mcpScriptActivityDescription(input, result, status),
+    shortDescription: mcpScriptActivityDescription,
+    longDescription: mcpScriptActivityDescription,
     pluralizedDescription: (count, activities) => {
       const first = activities[0];
       const status = first
@@ -42,10 +40,8 @@ export const mcpToolPresentations: readonly ToolPresentation[] = [
   {
     id: "codemode",
     matches: (toolName) => toolName === "codemode",
-    shortDescription: (input, result, status) =>
-      stringValue(input.usage) || codemodeDescription(result, status),
-    longDescription: (input, result, status) =>
-      stringValue(input.usage) || codemodeDescription(result, status),
+    shortDescription: (_input, result, status) => codemodeDescription(result, status),
+    longDescription: (_input, result, status) => codemodeDescription(result, status),
     pluralizedDescription: (count, activities) => {
       const status = activities[0]?.status ?? "complete";
       if (status === "in-progress") return `Running ${count} scripts`;
@@ -91,13 +87,10 @@ function codemodeDescription(
 }
 
 function mcpScriptActivityDescription(
-  input: Readonly<Record<string, unknown>>,
+  _input: Readonly<Record<string, unknown>>,
   result: ToolResultPresentation | undefined,
   status: ToolActivityStatus,
 ): string {
-  const usage = stringValue(input.usage);
-  if (usage) return usage;
-
   const effectiveStatus = mcpActivityStatus(result, status);
   if (effectiveStatus === "in-progress") return "Running MCP script";
   if (effectiveStatus === "error") return "Couldn't run MCP script";

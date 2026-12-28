@@ -26,8 +26,8 @@ export const desktopToolPresentations: readonly ToolPresentation[] = [
 export const shellToolPresentation: ToolPresentation = {
   id: "shell",
   matches: (toolName) => toolName === "bash",
-  shortDescription: (input) => stringValue(input.usage) || "Ran a command",
-  longDescription: (input) => stringValue(input.usage) || "Ran a shell command",
+  shortDescription: () => "Ran a command",
+  longDescription: () => "Ran a shell command",
   pluralizedDescription: (count) => `Ran ${count} commands`,
 };
 

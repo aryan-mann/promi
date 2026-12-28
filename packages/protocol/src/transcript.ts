@@ -61,6 +61,8 @@ const toolFields = {
   toolCallId: Type.String({ minLength: 1, maxLength: TOOL_CALL_ID_MAX_LENGTH }),
   toolName: identifier,
   input: JsonValueSchema,
+  /** Presentation only; never part of tool arguments or token accounting. */
+  usageHint: Type.Optional(Type.String({ maxLength: 240 })),
 };
 const toolCall = Type.Object({ type: Type.Literal("toolCall"), ...toolFields }, strict);
 const base = { id: identifier, timestamp: count };

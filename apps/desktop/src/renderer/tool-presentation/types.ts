@@ -12,6 +12,7 @@ export interface RawToolActivity {
   readonly id: string;
   readonly toolName: string;
   readonly input: unknown;
+  readonly usageHint?: string;
   readonly result?: ToolResultPresentation;
   readonly assistantStatus?: string;
 }
@@ -23,6 +24,7 @@ export interface NormalizedToolActivity {
   readonly result?: ToolResultPresentation;
   readonly status: ToolActivityStatus;
   readonly sourceToolName: string;
+  readonly usageHint?: string;
 }
 
 export interface ToolPresentation {

@@ -3,6 +3,7 @@ import type { AgentMessage } from "@earendil-works/pi-agent-core";
 import type { AssistantMessage, ToolCall } from "@earendil-works/pi-ai";
 import type { AssistantTranscriptItem, TranscriptItem, UserTranscriptItem } from "@promi/protocol";
 
+import { toolUsageHint } from "../models/tool-usage.js";
 import { NOTIFICATION_CUSTOM_TYPE, notificationDetails } from "../system/product-tools/notify.js";
 
 /** A host-inserted message, such as an attributed notification, stored alongside model messages. */
@@ -165,6 +166,7 @@ export function visibleTranscriptItem(
     toolCallId: call.id,
     toolName: call.name,
     input: presentationJson(call.arguments),
+    ...toolUsageHint(call),
     content: message.content.map((part) =>
       part.type === "text"
         ? { type: "text", text: part.text }
@@ -203,6 +205,7 @@ function assistantItem(
             toolCallId: part.id,
             toolName: part.name,
             input: presentationJson(part.arguments),
+            ...toolUsageHint(part),
           });
         break;
     }

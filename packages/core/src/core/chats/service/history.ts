@@ -9,6 +9,7 @@ import { bg, ProductChat, hash, rowIdentity } from "../../system/product-tools/s
 import { attributedInput } from "../../system/product-tools/notifications.js";
 import { HistoryImports } from "../history-intent.js";
 import { attributedTranscript, productSnapshot } from "../observation.js";
+import { toolUsageHint } from "../../models/tool-usage.js";
 import { isContextEntry, projectDurableEntries } from "../projection.js";
 import { detectImageContentType } from "../../filesystem/local-images.js";
 import type { StoredSession } from "../session-store.js";
@@ -259,7 +260,7 @@ function legacyTrajectory(row: StoredSession, frozen: FrozenLegacy): P.SessionTr
   for (const entry of path.reverse()) {
     if (entry.type !== "message") continue; const m = entry.message, base = { id: `legacy-${entry.id}`, timestamp: m.timestamp };
     if (m.role === "user") items.push(P.sessionHistoryItemSchema.parse({ ...base, role: "user", content: typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content }));
-    else if (m.role === "assistant") items.push(P.sessionHistoryItemSchema.parse({ ...base, role: "assistant", content: m.content.map(b => b.type === "toolCall" ? { type: "toolCall", toolCallId: b.id, toolName: b.name, input: b.arguments } : b.type === "thinking" ? { type: "thinking", thinking: b.thinking, ...(b.redacted ? { redacted: true } : {}) } : { type: "text", text: b.text }), model: { provider: m.provider, id: m.model }, status: m.stopReason === "error" ? "error" : m.stopReason === "aborted" ? "aborted" : "complete", stopReason: ["stop", "length", "toolUse", "error", "aborted"].includes(m.stopReason) ? m.stopReason : "aborted" }));
+    else if (m.role === "assistant") items.push(P.sessionHistoryItemSchema.parse({ ...base, role: "assistant", content: m.content.map(b => b.type === "toolCall" ? { type: "toolCall", toolCallId: b.id, toolName: b.name, input: b.arguments, ...toolUsageHint(b) } : b.type === "thinking" ? { type: "thinking", thinking: b.thinking, ...(b.redacted ? { redacted: true } : {}) } : { type: "text", text: b.text }), model: { provider: m.provider, id: m.model }, status: m.stopReason === "error" ? "error" : m.stopReason === "aborted" ? "aborted" : "complete", stopReason: ["stop", "length", "toolUse", "error", "aborted"].includes(m.stopReason) ? m.stopReason : "aborted" }));
     else if (m.role === "toolResult") items.push(P.sessionHistoryItemSchema.parse({ ...base, role: "tool", toolCallId: m.toolCallId, toolName: m.toolName, input: {}, content: m.content, isError: m.isError, status: m.isError ? "error" : "complete", ...(m.details === undefined ? {} : { details: m.details }) }));
     else if (m.role === "custom" && m.customType === "promi.notification" && m.details && typeof m.details === "object" && !Array.isArray(m.details)) items.push(P.sessionHistoryItemSchema.parse({ ...base, role: "notification", ...m.details, content: "" }));
   }

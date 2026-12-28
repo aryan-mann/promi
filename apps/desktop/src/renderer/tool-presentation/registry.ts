@@ -81,38 +81,14 @@ export function presentToolActivities(
 
   const grouped = [...groups.values()];
   const descriptions = grouped.map(({ presentation, activities }) => {
-    if (activities.length === 1) {
-      const activity = activities[0] as NormalizedToolActivity;
-      return descriptionForStatus(
-        presentation.shortDescription(
-          activity.input,
-          resultForPresentation(activity),
-          activity.status,
-        ),
-        activity.status,
-      );
-    }
-    if (grouped.length === 1 && activities.length === 2) {
-      const first = activities[0] as NormalizedToolActivity;
-      const second = activities[1] as NormalizedToolActivity;
-      return joinMatchingDescriptions(
-        descriptionForStatus(
-          presentation.shortDescription(
-            first.input,
-            resultForPresentation(first),
-            first.status,
-          ),
-          first.status,
-        ),
-        descriptionForStatus(
-          presentation.shortDescription(
-            second.input,
-            resultForPresentation(second),
-            second.status,
-          ),
-          second.status,
-        ),
-      );
+    const describe = (activity: NormalizedToolActivity) => activity.usageHint ?? descriptionForStatus(
+      presentation.shortDescription(activity.input, resultForPresentation(activity), activity.status),
+      activity.status,
+    );
+    const [first, second] = activities;
+    if (first && activities.length === 1) return describe(first);
+    if (first && second && grouped.length === 1 && activities.length === 2) {
+      return joinMatchingDescriptions(describe(first), describe(second));
     }
     return descriptionForStatus(
       presentation.pluralizedDescription(activities.length, activities),
@@ -128,7 +104,7 @@ export function presentToolActivities(
       const presentation = presentationFor(activity.toolName);
       return {
         activity,
-        longDescription: descriptionForStatus(
+        longDescription: activity.usageHint ?? descriptionForStatus(
           presentation.longDescription(
             activity.input,
             resultForPresentation(activity),

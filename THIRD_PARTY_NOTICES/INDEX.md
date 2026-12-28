@@ -171,6 +171,7 @@ Generated from the reviewed manifest. Full license/notice texts are linked below
 - **@rolldown/binding-darwin-arm64@1.5.1** — MIT; [text 1](texts/23ecfff35a5a2e80d92142f75228912c3b1abc4b5a8337a821ff4397e2f9f734.txt)
 - **@rolldown/pluginutils@1.0.1** — MIT; [text 1](texts/e1919b3b98b8bf6c1b99fcc60a0ed46027c97ac947432e1278446c9606f50161.txt)
 - **@shadcn/react@0.3.1** — MIT; [text 1](texts/1564074e13439397221ffd522e2e504d56561994a23d371aa5e3ad43e4f5423f.txt)
+- **@side-labs/meta-harness@0.0.2** — All rights reserved; [text 1](texts/d2a278dad7e8c9899a7cc911d04eb56b02d8fb4cd1fb9e14470c6c31980ebd87.txt)
 - **@silvia-odwyer/photon-node@0.3.4** — Apache-2.0; [text 1](texts/c984c291167af70cc5fb7c7f4cec9b4560565110b766a718b3e12aba650327a7.txt)
 - **@simplewebauthn/server@14.2.1** — MIT; [text 1](texts/bd9e3f45696472076c7160c7f66e54b2d62d38bc2646c812d19be83ee4400c63.txt)
 - **@sinclair/typebox@0.34.52** — MIT; [text 1](texts/a62f9f2edd97ed0d92f0ef93584dd109a7d34299795abc7780b8b5a85ff00671.txt)

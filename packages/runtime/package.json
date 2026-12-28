@@ -73,6 +73,7 @@
     "dist"
   ],
   "devDependencies": {
+    "@side-labs/meta-harness": "file:vendor/side-labs-meta-harness-0.0.2.tgz",
     "@modelcontextprotocol/server": "2.4.0",
     "vite": "^8.4.4"
   }

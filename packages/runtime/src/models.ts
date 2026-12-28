@@ -1,6 +1,7 @@
 // The native model cohort stays owned by this compiled runtime package, independently of
 // the browser transport's pinned Chord version. These are the actual public native APIs.
 export * from "@earendil-works/pi-ai";
+export { toolIntent } from "@side-labs/meta-harness";
 export { MODEL_THINKING_LEVELS } from "@earendil-works/pi-ai/providers/model-schema";
 export { parseNativeStoredModel } from "./native-model-codec";
 export { nativeConfiguredChatApi, nativeConfiguredRadiusProvider } from "./native-model-api-factories";

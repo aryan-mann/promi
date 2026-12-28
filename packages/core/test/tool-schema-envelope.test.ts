@@ -1,4 +1,6 @@
 import { expect, it } from "vitest";
+import { fauxAssistantMessage, fauxToolCall, type Tool } from "@promi/runtime/models";
+import { applyToolUsage, toolUsageHint } from "../src/core/models/tool-usage.js";
 import { applyToolSchemaEnvelope, envelopeSchema } from "../src/core/vault/tool-schema-envelope.js";
 
 const union = { anyOf: [
@@ -6,6 +8,38 @@ const union = { anyOf: [
   { type: "object", properties: { kind: { const: "subagents" } }, required: ["kind"] },
 ] };
 const object = { type: "object", properties: { command: { type: "string" } } };
+
+it.each(["anthropic-messages", "openai-responses"])("keeps %s usage outside tool validation during streaming and replay", api => {
+  const wrapped = api === "anthropic-messages";
+  const toolsAdded: Tool[] = [
+    { name: "wait", description: "", parameters: union },
+    { name: "plugin", description: "", parameters: { type: "object", properties: { usage: { type: "string", description: "Existing label" } } } },
+    { name: "codemode", description: "", parameters: { type: "object", properties: { code: { type: "string" } }, required: ["code"] },
+      constrainedSampling: { type: "grammar", variants: { openai_lark: "start: /.+/" } } },
+  ];
+  const system = { role: "system" as const, content: "", timestamp: 0, toolsAdded };
+  const ctx = { messages: [system] };
+  const unwrap = applyToolSchemaEnvelope(api, ctx);
+  const extract = applyToolUsage(ctx);
+  const required = { required: expect.arrayContaining(["usage"]) };
+  expect(toolsAdded[0]?.parameters).toMatchObject(wrapped ? required : { anyOf: [required, required] });
+  expect(toolsAdded[1]?.parameters).toMatchObject({ properties: { usage: { description: "Existing label" } } });
+  expect(toolsAdded[2]?.parameters).toMatchObject({ required: ["code"] });
+  const args = { kind: "seconds", seconds: 5 };
+  const call = fauxToolCall("wait", { usage: "Pause briefly", ...wrapped ? { args } : args });
+  const plugin = fauxToolCall("plugin", { usage: "Keep my input" });
+  const script = fauxToolCall("codemode", { code: "// @options: {}\n// @intent: Count rows\ntext(3)" });
+  const message = fauxAssistantMessage([call, plugin, script]);
+  const end = extract({ type: "toolcall_end", partial: message, toolCall: call, contentIndex: 0 });
+  unwrap(end);
+  const clean = { arguments: args, promiUsage: "Pause briefly" };
+  expect(end).toMatchObject({ toolCall: clean, partial: { content: [clean, plugin, script] } });
+  const done = extract({ type: "done", reason: "toolUse", message });
+  unwrap(done);
+  expect(done).toMatchObject({ message: { content: [clean, plugin, script] } });
+  expect(toolUsageHint(script)).toEqual({ usageHint: "Count rows" });
+  expect(call.arguments.usage).toBe("Pause briefly");
+});
 const context = () => ({ messages: [
   { role: "system", content: "", toolsAdded: [{ name: "wait", description: "", parameters: union }, { name: "bash", description: "", parameters: object }] },
   { role: "user", content: "hi" },

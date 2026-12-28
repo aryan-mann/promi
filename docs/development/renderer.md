@@ -37,8 +37,14 @@ See `docs/message-queue.md` for uncertain delivery.
   `MessageScroller` owns scroll and anchors, `Message` and `Bubble` own rows, and
   `Marker` owns status. Keep transport out. Add stable `data-semantic-id` role names
   to meaningful containers, not every descendant or as a substitute for test selectors.
-- Use `tool-presentation.ts` for activity labels. Keep original arguments and results
-  available in details without rewriting the transcript. Command completion inserts
+- Use `tool-presentation.ts` for activity labels. Prefer a tool's own `usage`, then
+  the transcript's `usageHint`, then the registered description. `runtime/src/foundation.ts`
+  installs Meta Harness on discovery and codemode. Its `intent` (a leading `// @intent:`
+  in raw JavaScript) stays on the assistant call, not in execution arguments. Direct tools
+  use the provider adapter in `core/models/tool-usage.ts` for unions, exact recovery proofs
+  and inline display validation. Both paths use the same label reader. Never use hints as
+  approval evidence. Keep original arguments and results available in details without
+  rewriting the transcript. Command completion inserts
   text only; submission still uses normal admission.
 - Register typed interaction views in `components/Interaction.tsx`. Return only the
   validated choice to the [host](promi://dev/host-boundaries.md). Never serialize a

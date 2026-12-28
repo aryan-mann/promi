@@ -1,0 +1,3 @@
+## License
+
+Copyright © 2026 Aryan Mann. All rights reserved. Side Labs has no open-source license. Third-party dependencies retain their own licenses.

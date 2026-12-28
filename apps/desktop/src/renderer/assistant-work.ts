@@ -69,6 +69,7 @@ export function normalizeWorkToolEntry(entry: ToolWorkEntry): NormalizedToolActi
     id: entry.id,
     toolName: entry.content.toolName,
     input: entry.content.input,
+    usageHint: entry.content.usageHint ?? entry.result?.usageHint,
     ...(entry.result ? { result: entry.result } : {}),
     assistantStatus: entry.status,
   });

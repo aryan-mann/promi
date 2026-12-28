@@ -16,6 +16,10 @@ export function normalizeToolActivity(raw: RawToolActivity): NormalizedToolActiv
   const gatewayToolName = stringValue(gatewayTool.name);
   const toolName = gatewayToolName || raw.toolName;
   const input = gatewayToolName ? recordValue(rawInput.parameters) : rawInput;
+  // Prefer a target's own usage to the outer gateway hint. Neither changes
+  // the arguments shown on expansion or the status derived from the result.
+  const usageHint = (stringValue(input.usage) || stringValue(raw.usageHint) || stringValue(rawInput.usage))
+    .replace(/\s+/gu, " ").slice(0, 240);
   const mcpResultFailed = (toolName === "mcp" || toolName === "mcpScript")
     && mcpActivityStatus(raw.result, "complete") === "error";
   const status: ToolActivityStatus =
@@ -36,6 +40,7 @@ export function normalizeToolActivity(raw: RawToolActivity): NormalizedToolActiv
     ...(raw.result ? { result: raw.result } : {}),
     status,
     sourceToolName: raw.toolName,
+    ...(usageHint ? { usageHint } : {}),
   };
 }
 

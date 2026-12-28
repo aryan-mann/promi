@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "scope": "Conservative notice collection, not a release SBOM or legal sign-off. Production-name inventory plus selected bundled renderer dependencies, copied source and optional speech runtime. Platform artifacts require separate review.",
-  "lockfileSha256": "cad165945afc268b06c347e6ac86e886baf029cc11794c22e1c8fa2ebfe9ec4f",
+  "lockfileSha256": "13dd35e510947c6d4c031aacad756274b2d9353b759a181d88c866f9a50d803b",
   "patches": [
     {
       "file": "patches/@anthropic-ai__sdk@0.129.0.patch",
@@ -3505,6 +3505,24 @@
         }
       ],
       "installedPackageJsonSha256": "2ab1c7e00bd8a025c39b6603db5a2e492b4ee7ccf93729ccca30d7c9adfd0cab"
+    },
+    {
+      "name": "@side-labs/meta-harness",
+      "version": "0.0.2",
+      "declaredLicense": "All rights reserved",
+      "notices": [
+        {
+          "file": "texts/d2a278dad7e8c9899a7cc911d04eb56b02d8fb4cd1fb9e14470c6c31980ebd87.txt",
+          "sha256": "d2a278dad7e8c9899a7cc911d04eb56b02d8fb4cd1fb9e14470c6c31980ebd87",
+          "source": {
+            "kind": "repository-at-commit",
+            "url": "https://raw.githubusercontent.com/aryan-mann/side-labs/f60002107dc3b843056b3c25954361b3545af7f9/README.md",
+            "section": "License",
+            "versionEvidence": "https://raw.githubusercontent.com/aryan-mann/side-labs/f60002107dc3b843056b3c25954361b3545af7f9/packages/meta-harness/package.json",
+            "archiveSha256": "3633bb05dde7cdc9fffc1f754006d69b2dc5e1ee47faca33630d945fa09a2e2a"
+          }
+        }
+      ]
     },
     {
       "name": "@silvia-odwyer/photon-node",

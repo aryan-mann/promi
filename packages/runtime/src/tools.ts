@@ -97,7 +97,7 @@ export function createHostTools(host: NativeToolHost, options: { prefix?: string
   });
   const bash = defineTool({
     name: prefix + "bash", description: "Execute a command through the host's protected worker. The default timeout is 600 seconds. Cancellation cannot undo effects already performed.",
-    replay: "unsafe", parameters: obj({ usage: str(), command: str(), timeout: opt(num({ exclusiveMinimum: 0 })) }),
+    replay: "unsafe", parameters: obj({ usage: opt(str({ description: "Briefly explain the purpose of this command to the user." })), command: str(), timeout: opt(num({ exclusiveMinimum: 0 })) }),
     structuredOutputSchema: obj({ output: str(), truncated: bool(), exit_code: num(), wall_time_seconds: num() }),
     outputLimits: { maxBytes: 50 * 1024, maxLines: 2000, retain: "tail" },
     async execute(args, api, context) {
