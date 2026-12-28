@@ -8,6 +8,7 @@ import {
 import { WorkerVaultCodec, type VaultCodec } from "./codec.js";
 import { VaultError, safeError, type VaultErrorCode } from "./errors.js";
 import { readPrivateFile, writePrivateFile } from "./private-file.js";
+import { PLUGIN_CONSUMER_PREFIX } from "./plugin-consumer.js";
 import { parseVaultEnvelope as envelope, parseVaultEnvelopeValue, type VaultEnvelope as Envelope } from "./envelope.js";
 export { parseVaultEnvelope } from "./envelope.js";
 
@@ -703,6 +704,9 @@ export class CredentialVault {
       if (!entry) throw new VaultError("NOT_FOUND");
       entry.value = request.value;
       entry.updatedAt = this.time();
+      // A replacement may identify a different external account. Revoke plugin
+      // access in the same write; host-owned provider rotations are independent.
+      data.bindings = data.bindings.filter(b => b.entryId !== id || !b.consumer.startsWith(PLUGIN_CONSUMER_PREFIX));
       await this.commit(generation, session.identity, data, this.requireFile().keyCapsule, false, guardScope);
       return metadata(entry, data);
     }, options);

@@ -43,8 +43,9 @@ Add a string setting named `apiKey` with `"format": "secret-ref"` ([settings](pr
   manifest rather than chosen per request, so a plugin can't put the key somewhere an approved
   service would pass it on (for example inside a URL a reader service then fetches).
 - `keyHints` suggest matching saved keys by name or tag. They don't grant anything.
-- Choosing a key in Settings approves it for this plugin version and destination. Changing the
-  plugin's code or destination asks the person to choose again.
+- After a restart, unlock Vault. The approval still applies to the same plugin installation,
+  contents, settings and destinations. A rebuild alone does not change a bundled plugin's identity.
+  If those details change or the key value is replaced, review access and approve again.
 
 ## Use it from a tool
 

@@ -42,11 +42,22 @@ and no redirects (even to other approved hosts). Use literal, nonempty path segm
 `users/@me` with an optional query. No leading slash, dot segments or path escapes. Only bounded
 JSON comes back (2 MiB decoded, 15 seconds per read), never headers, raw bytes or upstream errors.
 
-A durable subscription is **not** a durable key grant. The binding fingerprint includes the source
-revision, which changes on Core restart even for identical code. Unlock the Vault, then if polling
-reports `approval-required`, review the current plugin, destination and hosts and choose the key
-again using the private card or plugin Settings. Never silently rebind by reference, reuse an older fingerprint or widen
-host access to resume polling.
+A watch is not a key grant. After a restart, unlock Vault. A matching explicit approval can be
+used again; if polling reports `approval-required`, review the plugin and destinations and choose
+the key again in the private card or Settings. Never rebind by reference or widen host access.
+
+## Persistent approval vs. live authority
+
+- `credentialBinding().consumer` is the encrypted Vault binding identifier. Its versioned slot
+  identifies the plugin, installation and field. Only host-bundled plugins use a logical root;
+  external installations retain their real path. The consumer pins the verified inventory digest,
+  applied settings, field declaration, canonical endpoint, hosts and key placement. Vault checks
+  the reference and entry UUID and enforces host coverage on use. Replacing the value removes
+  plugin approvals atomically. Old runtime-only approvals require one explicit reselection.
+- `approvalContext` also includes the live source revision. Settings echoes it in the wire
+  `consumer` field; chat approvals, private handles and passive reads check the live publication.
+  Never persist this context as the grant or treat the durable identifier as a live lease.
+  Runtime source proofs, task ownership, Vault lock and revision checks still apply.
 
 ## Files
 

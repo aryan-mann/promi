@@ -27,7 +27,7 @@ export async function authorizePluginKey(
   if (new URL(binding.endpoint).port) throw new Error("Plugin keys require the default HTTPS port.");
   const recheck = () => {
     const active = lookup();
-    if (!active?.enabled || pluginSnapshot(active).revision !== revision || service.pluginKeyBinding(id, field).consumer !== binding.consumer) {
+    if (!active?.enabled || pluginSnapshot(active).revision !== revision || service.pluginKeyBinding(id, field).approvalContext !== binding.approvalContext) {
       throw new Error("The plugin changed. Review its key permissions again.");
     }
   };
@@ -56,7 +56,7 @@ export async function authorizePluginKey(
     return { status: "ready", plugin: id, field, hosts, message: "Vault access verified locally. No network request was made." };
   }
   const update = { configuration: { [field]: selection.reference }, credentialSelections: {
-    [field]: { ...selection, consumer: binding.consumer, endpoint: binding.endpoint },
+    [field]: { ...selection, consumer: binding.approvalContext, endpoint: binding.endpoint },
   } };
   service.validatePluginConfiguration(id, update.configuration);
   service.queueChatChange(principal.chatId, name, async () => {

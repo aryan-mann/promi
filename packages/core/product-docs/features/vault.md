@@ -32,8 +32,10 @@ also declares those hosts. Declining access doesn't delete a key you chose to sa
 
 Saving a key alone (`request_secret`) doesn't approve it for a plugin. An unchanged key can be
 approved again without reloading. Changing the selected key may be pending; wait for the result.
-Ready means local permission, not a successful remote login. After a restart use the card again
-if access is locked or needs approval. Never copy a secret into chat or a tool call.
+Ready means local permission, not a successful remote login. After a restart, unlock Vault.
+Unchanged plugin approvals resume without choosing the key again. Older approvals may need one
+more confirmation. If status says approval is required, review the plugin and destinations first.
+Never copy a secret into chat or a tool call.
 
 ## Unlock and recovery
 
@@ -79,7 +81,7 @@ Selecting the key authorizes that plugin field at that exact endpoint. Promi mak
 adds the key privately; the plugin receives response data, not the key. A stale Settings page cannot
 approve a different source/destination than the one displayed. Redirects are
 not followed. After changing the endpoint, select the key again to approve its new destination.
-Replacing a saved value updates the next use. Deleting and recreating the same name does not restore
+Replacing a saved value removes plugin approvals. Choose the key again for each plugin that should use the new value. Model-provider key rotation is unchanged. Deleting and recreating the same name does not restore
 old permissions: select it again to approve its new identity.
 
 ### Model providers and HTTP connections

@@ -37,6 +37,6 @@ Report what actually worked, e.g. **“Connected as Garden Bot to #garden. I ver
 - **Unauthorized:** check that the selected private key is the raw bot token from this application. Reapprove via the card. Never display the key.
 - **Missing access / unknown channel:** check the server installation, channel overrides, thread access and link. Use a server text channel or accessible thread, not a DM or forum parent.
 - **Empty history or missing bodies:** check Read Message History and Message Content Intent. An empty result alone isn't proof of access.
-- **Vault locked / approval required after restart or upgrade:** unlock and reapprove the current binding privately. A changed source may need a replacement watch. Check for duplicates and preserve history; ask before removing anything.
+- **Vault locked:** unlock Vault and check access again. An unchanged approval survives restart. If approval is required (for example, after replacing the token or upgrading from an older approval), review the bot and destination and approve privately. A changed source may need a replacement watch. Check for duplicates and preserve history; ask before removing anything.
 
 Discord references: [creating and installing a bot](https://docs.discord.com/developers/quick-start/getting-started), [OAuth2](https://docs.discord.com/developers/topics/oauth2), [message content](https://docs.discord.com/developers/events/gateway).

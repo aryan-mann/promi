@@ -139,6 +139,7 @@ function VaultEntryDetails({ connection, entry, revision, mode, onClose }: {
     {mode === "replace" || mode === "delete" ? <div className="vault-edit">
       <p>{entry.usedBy.length ? `${mode === "delete" ? "Deleting this key will break" : "Replacing this value will affect"} these uses:` : "No uses are currently recorded for this key."}</p>
       {entry.usedBy.length ? <ul className="vault-used-by">{entry.usedBy.map((consumer) => <li key={consumer}>{consumer}</li>)}</ul> : null}
+      {mode === "replace" && entry.usedBy.length > 0 ? <p>Plugins need your approval again before they can use the new value.</p> : null}
       {mode === "replace" ? <VaultReplaceValue key={entry.id} connection={connection} entryId={entry.id} revision={revision} onClose={onClose} /> : <div className="vault-actions"><Button type="button" variant="destructive" disabled={action.busy} onClick={() => {
         void action.run(async (signal) => {
           await removeVaultKey(connection, entry.id, revision);

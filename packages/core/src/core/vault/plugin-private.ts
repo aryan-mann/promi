@@ -53,13 +53,13 @@ export class NativePluginPrivateCredentials {
   async keyStatus(source: NativePluginSource): Promise<'ready' | 'not-configured' | 'locked' | 'approval-required' | 'missing-hosts' | 'unavailable'> {
     try {
       const binding = this.binding(source);
-      const remembered = this.grants.get(binding.consumer);
+      const remembered = this.grants.get(binding.approvalContext);
       if (remembered) this.sameBinding(remembered);
       const reference = remembered?.reference ?? binding.reference;
       if (!reference) return 'not-configured';
       const status = await this.options.vault.checkBinding(binding.consumer, reference);
       const current = this.binding(source);
-      if (current.consumer !== binding.consumer || current.reference !== binding.reference || current.endpoint !== binding.endpoint) return 'unavailable';
+      if (current.approvalContext !== binding.approvalContext || current.reference !== binding.reference || current.endpoint !== binding.endpoint) return 'unavailable';
       if (status !== 'ready') return status;
       // The Vault must fulfil what the plugin declared it needs: every host, on the key itself.
       const key = parseVaultReference(reference);
@@ -71,17 +71,17 @@ export class NativePluginPrivateCredentials {
   private sameBinding(g: Grant): void {
     this.current(g.source); g.controller.signal.throwIfAborted();
     const now = this.binding(g.source);
-    if (now.consumer !== g.binding.consumer || now.reference !== g.binding.reference || now.endpoint !== g.binding.endpoint || this.grants.get(now.consumer) !== g) throw denied();
+    if (now.approvalContext !== g.binding.approvalContext || now.reference !== g.binding.reference || now.endpoint !== g.binding.endpoint || this.grants.get(now.approvalContext) !== g) throw denied();
   }
   private remember(source: NativePluginSource, binding: Grant['binding'], reference: string): PrivatePluginSelection {
-    const old = this.grants.get(binding.consumer);
+    const old = this.grants.get(binding.approvalContext);
     if (old && old.source === source && old.reference === reference && !old.controller.signal.aborted) { this.sameBinding(old); return old.selection; }
     old?.controller.abort();
     const controller = new AbortController();
     let grant: Grant | undefined;
     const selection = Object.freeze({ signal: controller.signal, assertCurrent: () => { if (!grant) throw denied(); this.sameBinding(grant); } });
     grant = { source, binding, reference, controller, selection };
-    this.grants.set(binding.consumer, grant); this.handles.set(selection, grant);
+    this.grants.set(binding.approvalContext, grant); this.handles.set(selection, grant);
     selection.assertCurrent(); return selection;
   }
   /** The key the person already chose and approved in the plugin's settings. Never opens a
@@ -91,9 +91,9 @@ export class NativePluginPrivateCredentials {
     const taskSignal = this.activeSignal(inv), binding = this.binding(inv.source);
     const original = this.options.plugins.captureSource(inv.source);
     const signal = AbortSignal.any([original.signal, taskSignal]);
-    const check = () => { inv.assertCurrent(); original.assertCurrent(); signal.throwIfAborted(); const now = this.binding(inv.source); if (now.consumer !== binding.consumer || now.reference !== binding.reference || now.endpoint !== binding.endpoint) throw denied(); };
+    const check = () => { inv.assertCurrent(); original.assertCurrent(); signal.throwIfAborted(); const now = this.binding(inv.source); if (now.approvalContext !== binding.approvalContext || now.reference !== binding.reference || now.endpoint !== binding.endpoint) throw denied(); };
     try {
-      check(); const existing = this.grants.get(binding.consumer);
+      check(); const existing = this.grants.get(binding.approvalContext);
       const reference = existing?.reference ?? binding.reference;
       if (reference) {
         if (existing) this.sameBinding(existing);
@@ -122,7 +122,7 @@ export class NativePluginPrivateCredentials {
     const selection = input.selection, grant = this.handles.get(selection);
     // Pin the binding BEFORE any await; a revoked, locked or deleted key never falls back.
     const binding = this.binding(inv.source);
-    if (!grant || grant.source !== inv.source || grant.binding.consumer !== binding.consumer) throw denied();
+    if (!grant || grant.source !== inv.source || grant.binding.approvalContext !== binding.approvalContext) throw denied();
     const taskSignal = this.activeSignal(inv);
     const source = this.options.plugins.captureSource(inv.source), controller = new AbortController();
     this.active.add(controller);
@@ -130,7 +130,7 @@ export class NativePluginPrivateCredentials {
     let use: VaultBoundUse | undefined, publication: PrivateSourceProof | undefined, transferred = false, disposed = false;
     const check = () => {
       if (disposed) throw denied(); signal.throwIfAborted(); scope.assertCurrent?.(); inv.assertCurrent(); source.assertCurrent();
-      const now = this.binding(inv.source); if (now.consumer !== binding.consumer || now.reference !== binding.reference || now.endpoint !== binding.endpoint) throw denied();
+      const now = this.binding(inv.source); if (now.approvalContext !== binding.approvalContext || now.reference !== binding.reference || now.endpoint !== binding.endpoint) throw denied();
       this.sameBinding(grant); use?.assertCurrent();
     };
     const dispose = () => {

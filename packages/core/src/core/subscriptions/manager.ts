@@ -7,7 +7,8 @@ import type { SessionStore } from "../chats/session-store.js";
 import type { NativePromiService } from "../chats/service.js";
 import type { NativePluginManager } from "../system/plugins/manager.js";
 import type { NativePluginSource } from "../system/plugins/contract.js";
-import { hash, rowIdentity } from "../system/product-tools/state.js";
+import { rowIdentity } from "../system/product-tools/state.js";
+import { matchesLegacyBundlePin, subscriptionPin } from "./source-pin.js";
 import { redactSecrets } from "../security/judge.js";
 import { openSubscriptionRead, SubscriptionReadError } from "../vault/subscription-read.js";
 import type { CredentialVault } from "../vault/store.js";
@@ -73,11 +74,18 @@ export class Subscriptions {
   constructor(path: string, private readonly host: Host) { this.store = new SubscriptionStore(path); }
 
   private pin(source: NativePluginSource) {
-    return hash([source.identity, this.host.plugins.configuration(source.plugin)]);
+    const { plugins } = this.host;
+    const bundled = plugins.origin(source.plugin) === "built-in";
+    const config = plugins.configuration(source.plugin);
+    return { bundled, config, fingerprint: subscriptionPin(source, config, bundled) };
   }
   private source(s: Subscription) {
     const registration = this.host.plugins.eventSources().get(s.source);
-    if (registration && this.pin(registration.source) === s.fingerprint) return registration;
+    if (!registration) return;
+    const { bundled, config, fingerprint } = this.pin(registration.source);
+    if (s.fingerprint === fingerprint || (bundled && matchesLegacyBundlePin(s.fingerprint, registration.source, config))) {
+      return { ...registration, fingerprint };
+    }
   }
   private watchStatus(s: Subscription): SubscriptionCardState["status"] {
     if (expired(s)) return "expired";
@@ -130,7 +138,7 @@ export class Subscriptions {
       let valid = false;
       try { valid = registration.definition.validate(structuredClone(params)) === true; } catch { /* no plugin errors in model output */ }
       if (!valid || JSON.stringify(params).length > 4096) throw new Error("Invalid source parameters. Check subscriptions sources.");
-      const s: Subscription = { id: randomUUID(), chat, identity, source: input.source, fingerprint: this.pin(registration.source),
+      const s: Subscription = { id: randomUUID(), chat, identity, source: input.source, fingerprint: this.pin(registration.source).fingerprint,
         params, ...settings(input), paused: false, ...fresh, revision: 1, lastWake: 0 };
       check(); this.store.add(s); this.host.changed?.();
       return this.describe(s);
@@ -177,7 +185,10 @@ export class Subscriptions {
       const events = result.events.map(item => ({ id: item.id, event: sanitized(item.event) }));
       const decisions = await this.filter.evaluate(s.filter, events.map(e => e.event), signal);
       this.guard(s, signal); grant.assertCurrent();
-      if (events.length || result.cursor !== s.cursor) this.store.ingest(s, result.cursor, events.map((e, i) => ({ ...e, decision: decisions[i]! })), Date.now());
+      // Upgrade a legacy pin only after a successful, authorized poll, even on a quiet channel.
+      if (events.length || result.cursor !== s.cursor || reader.fingerprint !== s.fingerprint) {
+        this.store.ingest(s, result.cursor, events.map((e, i) => ({ ...e, decision: decisions[i]! })), Date.now(), reader.fingerprint);
+      }
       const recovered = this.status.get(s.id)?.error;
       this.status.set(s.id, { next: Date.now() + reader.definition.intervalMs, failures: 0 });
       if (recovered || !s.cursor || (s.mode === "live" && decisions.includes("match"))) this.host.changed?.();

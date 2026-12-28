@@ -60,7 +60,7 @@ revoked retroactively. JavaScript strings cannot be physically zeroized. Epoch i
 with a persisted floor, not an external anti-rollback trust anchor. Treat encrypted backups as
 security-sensitive; complete-file rollback revocation is not claimed.
 
-`bind` authorizes the current entry UUID, not name lookup. Explicit reselection can atomically
+`bind` authorizes the current entry UUID, not name lookup. Replacing a value clears native plugin approvals in the same write; other consumers keep their rotation policy. See [plugin keys](plugin-keys.md) for restart and reapproval rules. Explicit reselection can atomically
 replace a source-owned slot's prior grants. Deletion leaves a tombstone; recreating the spelling
 cannot reconnect it. `unbind` is host-only and removes one source-owned slot prefix. There is no
 HTTP/model-controlled arbitrary-consumer binding or generic resolver.

@@ -7,7 +7,7 @@ import type { Extension, Harness, TaskId, ToolExecutionApi } from "@promi/runtim
 import { messageUiDigest, type DiscoveredAgentPlugin } from "../manifest.js";
 import { configurationAvailability } from "../configuration-availability.js";
 import { PRODUCT_CONFIG_KEYS } from "../../../config/entries/index.js";
-import { sourceInventory, currentSourceInventory, digest, type SourceInventoryOptions } from "../source.js";
+import { sourceInventory, currentSourceInventory, digest, nativeSourceIdentity, type SourceInventoryOptions } from "../source.js";
 import type { NativePluginSource, NativeSettings } from "../contract.js";
 import { activationPlan, activationStatus, setupProblem } from "./activation.js";
 import { validateSetting } from "./helpers.js";
@@ -102,13 +102,13 @@ export abstract class PluginManagerState {
         ...(c.plugin.stylesheet ? { restyles: true } : {}) };
     });
   }
-  abstract credentialBinding(id: string, field: string): { consumer: string; endpoint: string };
-  /** Which Vault consumer and destination each key field binds to, so Settings can approve a key. */
+  abstract credentialBinding(id: string, field: string): { approvalContext: string; endpoint: string };
+  /** Settings echoes a publication-specific context, never a reusable Vault consumer. */
   private credentialContexts(id: string, properties: Readonly<Record<string, { type: string; format?: string }>>): { credentialConsumers?: Record<string, { consumer: string; endpoint: string }> } {
     const contexts: Record<string, { consumer: string; endpoint: string }> = {};
     for (const [field, property] of Object.entries(properties)) {
       if (property.type !== "string" || property.format !== "secret-ref") continue;
-      try { const binding = this.credentialBinding(id, field); contexts[field] = { consumer: binding.consumer, endpoint: binding.endpoint }; } catch { /* not bindable yet */ }
+      try { const binding = this.credentialBinding(id, field); contexts[field] = { consumer: binding.approvalContext, endpoint: binding.endpoint }; } catch { /* not bindable yet */ }
     }
     return Object.keys(contexts).length ? { credentialConsumers: contexts } : {};
   }
@@ -223,7 +223,7 @@ export abstract class PluginManagerState {
   protected nativeIdentity(candidate: Candidate) {
     const plugin = candidate.plugin.definition.id, root = realpathSync(candidate.plugin.root);
     const inventory = this.inventory(root, candidate.piPackage);
-    const identity = `native:${digest(JSON.stringify([plugin, root, inventory.digest]))}`;
+    const identity = nativeSourceIdentity(plugin, root, inventory.digest);
     return { plugin, root, digest: inventory.digest, identity, incarnation: inventory.incarnation };
   }
 

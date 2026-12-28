@@ -3,6 +3,7 @@ import { parseVaultReference, resolveCredentialField, validateMessageComponentTe
 import { type AgentChange, type Extension, type NativeEventSource, type NativeToolModelFilter, type ToolRegistration, nativePluginChannels, nativePluginEventSources, nativeToolModelFilters } from "@promi/runtime/plugins";
 import { readContributionEntry, readPluginStylesheet, contributionGeneration, messageUiDigest, type DiscoveredAgentPlugin } from "../manifest.js";
 import { digest } from "../source.js";
+import { pluginCredentialSlot } from "../../../vault/plugin-consumer.js";
 import type { NativePluginSource } from "../contract.js";
 import type { Loaded } from "./types.js";
 import { PluginManagerMutations } from "./mutations.js";
@@ -191,7 +192,7 @@ export class NativePluginManager extends PluginManagerMutations {
   credentialFields(id: string): string[] { return Object.entries(this.candidate(id).plugin.definition.configuration?.schema.properties ?? {}).filter(([, p]) => p.type === "string" && p.format === "secret-ref").map(([key]) => key); }
   credentialSlot(id: string, field: string): string {
     const source = this.source(id); if (!source || !this.credentialFields(id).includes(field)) throw new Error("No source-owned credential field");
-    return `native-plugin:${digest(source.identity)}/${encodeURIComponent(field)}/`;
+    return pluginCredentialSlot(source, field, this.origin(id) === "built-in");
   }
   credentialBinding(id: string, field: string) {
     const current = this.current(id);
@@ -203,8 +204,13 @@ export class NativePluginManager extends PluginManagerMutations {
     const resolved = resolveCredentialField(definition.configuration.schema, values, field);
     if (!property || property.type !== "string" || property.format !== "secret-ref" || !resolved?.endpoint) throw new Error("Choose a supported destination");
     const reference = values[field]; if (typeof reference !== "string" || (reference !== "" && !parseVaultReference(reference))) throw new Error("Invalid credential reference");
-    const slot = this.credentialSlot(id, field), fingerprint = digest(JSON.stringify([source.revision, property, resolved.endpoint]));
-    return { consumer: `${slot}${fingerprint}`, slot, reference, endpoint: resolved.endpoint, source: source.identity, revision: source.revision, plugin: id, field, title: property.title, keyHints: resolved.keyHints, hosts: resolved.hosts, auth: resolved.auth, label: `${definition.name} · ${property.title}` };
+    // Persist only the approved installation, content, settings and exact request policy.
+    // An open picker or an in-flight use must still belong to this particular publication.
+    const slot = this.credentialSlot(id, field);
+    const consumer = slot + digest(JSON.stringify([source.digest, values, property, resolved.endpoint, resolved.hosts, resolved.auth]));
+    const approvalContext = digest(JSON.stringify([source.revision, consumer]));
+    return { consumer, approvalContext, slot, reference, endpoint: resolved.endpoint, source: source.identity, revision: source.revision,
+      plugin: id, field, title: property.title, keyHints: resolved.keyHints, hosts: resolved.hosts, auth: resolved.auth, label: `${definition.name} · ${property.title}` };
   }
   credentialBindingForSource(source: string, field: string) {
     // Resolve identity first; credentialBinding revalidates only that exact consumer.

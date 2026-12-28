@@ -277,7 +277,7 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
     const check = () => {
       scope.assertCurrent?.(); this.lifecycle.assertAdmission();
       const active = this.pluginKeyBinding(plugin, field);
-      if (active.consumer !== consumer || active.reference !== reference || reference !== selection.reference) throw new Error("Plugin access changed.");
+      if (active.approvalContext !== binding.approvalContext || active.consumer !== consumer || active.reference !== reference || reference !== selection.reference) throw new Error("Plugin access changed.");
     };
     check();
     await this.vault.bindAll(slot, [{ consumer, label }], reference, selection.revision, {
@@ -311,13 +311,13 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
       for (const [field, selection] of selections) {
         let current: ReturnType<NativePluginManager["credentialBinding"]>;
         try { current = this.options.plugins.credentialBinding(id, field); } catch { throw new AppError("invalid_request", "Turn the plugin on and let its settings apply before choosing a key."); }
-        if (current.consumer !== selection.consumer || current.endpoint !== selection.endpoint) throw new AppError("invalid_request", "The plugin changed since the key was chosen. Choose the key again.");
+        if (current.approvalContext !== selection.consumer || current.endpoint !== selection.endpoint) throw new AppError("invalid_request", "The plugin changed since the key was chosen. Choose the key again.");
         approvals.set(field, current);
       }
       this.computers.closePlugin(id); await this.computers.waitForStops();
       pluginStage("selection");
       for (const [field, before] of approvals) {
-        if (this.pluginKeyBinding(id, field).consumer !== before.consumer) throw new Error("The plugin changed. Review the key again.");
+        if (this.pluginKeyBinding(id, field).approvalContext !== before.approvalContext) throw new Error("The plugin changed. Review the key again.");
       }
       const result = await this.options.plugins.update(id, input, { waitForApply: selections.length > 0 || options?.waitForApply });
       if (options?.waitForApply && input.preference === "enabled" && !result.enabled) pluginFailure("candidate-rejected");

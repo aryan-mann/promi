@@ -71,10 +71,10 @@ export class SubscriptionStore {
       else this.db.prepare("DELETE FROM event_subscriptions WHERE chat_id=? AND id=?").run(chat, id);
     });
   }
-  ingest(s: Subscription, cursor: string, events: Intake[], now: number) {
+  ingest(s: Subscription, cursor: string, events: Intake[], now: number, fingerprint: string) {
     this.write(() => {
       const current = this.get(s.chat, s.id);
-      if (!current || current.revision !== s.revision || current.cursor !== s.cursor) throw new Error("Subscription changed");
+      if (!current || current.revision !== s.revision || current.cursor !== s.cursor || current.fingerprint !== s.fingerprint) throw new Error("Subscription changed");
       const insert = this.db.prepare(`INSERT INTO subscription_history(owner,event_id,value) VALUES(?,?,?) ON CONFLICT(owner,event_id) DO NOTHING`);
       for (const event of events) {
         const row = insert.run(s.id, event.id, JSON.stringify({ ...event, at: now, mode: s.mode, revision: s.revision }));
@@ -83,6 +83,7 @@ export class SubscriptionStore {
         current.pending = { first: p?.first ?? now, last: now, count: (p?.count ?? 0) + 1, through: Number(row.lastInsertRowid) };
       }
       current.cursor = cursor;
+      current.fingerprint = fingerprint;
       this.save(current);
       if (events.length) this.db.prepare(`DELETE FROM subscription_history WHERE owner=? AND seq <=
         (SELECT seq FROM subscription_history WHERE owner=? ORDER BY seq DESC LIMIT 1 OFFSET 500)`).run(s.id, s.id);

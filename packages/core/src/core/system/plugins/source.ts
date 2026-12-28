@@ -15,6 +15,10 @@ export const nativeDeclarationSchema = z.object({
 export type NativeDeclaration = z.infer<typeof nativeDeclarationSchema>;
 export function digest(value: string): string { return createHash("sha256").update(value).digest("hex"); }
 
+export function nativeSourceIdentity(plugin: string, root: string, content: string): string {
+  return `native:${digest(JSON.stringify([plugin, root, content]))}`;
+}
+
 /** Bounded source-only inventory. Content approval and filesystem incarnation are
  * separate: restored identical bytes must not revive an in-flight source lease.
  * No data stores, credentials, imports or dependencies are opened here. */

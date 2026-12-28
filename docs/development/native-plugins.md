@@ -65,7 +65,7 @@ without Reload.
 Settings can save preferences before application. Browser-only changes can take effect immediately.
 For ordinary settings, the manager reuses the verified factory and the same secured registration
 under ordinary lifecycle admission, never changing the Pi registry. Fresh bindings have distinct
-source revisions, invocation scopes and credential consumers. Compare tool metadata, section
+source revisions, invocation scopes and approval contexts. An unchanged [plugin key approval](plugin-keys.md) can outlive a publication. Compare tool metadata, section
 keys and model filters before switching; no new code, changed skill paths, providers, MCP
 servers or host-only tools here. A simple off switch may leave an inert registration excluded
 from root selection until Reload. Re-enabling still needs exact consent.
@@ -99,6 +99,8 @@ Registry mutations regenerate the native permission guard. Refresh the **same** 
 permission/schedule owners only at the drained boundary, against the actual new guard; do not
 remove source checks, replace an owner or reinterpret a saved approval as a new grant. Every
 explicit extension selection must retain the mandatory permission/source/host guards.
+
+Persistent event subscriptions use `builtin:<plugin id>` plus the inventory digest and configuration for host-identified bundled plugins only. External watches still pin the physical source. `subscriptions/source-pin.ts` recognizes older pins from the current or opposite supervisor slot with identical content and configuration; the first successful poll upgrades the pin without resetting the cursor. This is not an execution identity: runtime source checks, code consent and Vault grants remain independent.
 
 ## Page calls and resources
 

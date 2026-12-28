@@ -73,7 +73,7 @@ function PrivateInputCard({ interaction, onRespond }: VaultPrivateInputProps) {
       }, event.currentTarget);
     }}>
       {entry?.usedBy.length ? <div className="vault-inline-warning">
-        <p>Replacing this key affects these uses:</p>
+        <p>Plugins need your approval again before they can use the new value. Replacing this key affects these uses:</p>
         <ul className="vault-used-by">{entry.usedBy.map((consumer) => <li key={consumer}>{consumer}</li>)}</ul>
       </div> : null}
       <Label htmlFor={id}>Secret value<span className="sr-only"> for {interaction.key}</span></Label>

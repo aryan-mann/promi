@@ -98,7 +98,7 @@ export async function openSubscriptionRead(plugins: NativePluginManager, vault: 
         original.assertCurrent();
         use.assertCurrent();
         const now = plugins.credentialBinding(source.plugin, 'apiKey');
-        if (now.consumer !== binding.consumer || now.reference !== binding.reference || now.endpoint !== binding.endpoint) {
+        if (now.approvalContext !== binding.approvalContext || now.reference !== binding.reference || now.endpoint !== binding.endpoint) {
           throw new SubscriptionReadError('unavailable');
         }
       } catch (error) { dispose(); throw failure(error); }
