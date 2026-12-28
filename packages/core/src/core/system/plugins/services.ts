@@ -12,7 +12,7 @@ const text = (value: unknown, max: number, field: string, optional = false): str
 /** Service closures authenticate original invocation/source before yielding profile-owned
  * metadata. A plugin cannot ask for another plugin, a selected chat ID or an arbitrary path.
  * No raw credential resolver, Models replacement, loader or legacy session enters this map. */
-export function nativePluginServices(options: { plugins(): NativePluginManager; callers: NativePluginCallers; interactions?: InteractionBroker; captureActionChat?(chatId: string): () => void; reportAction?(chatId: string, id: string, title: string, message: string): Promise<void> }): Readonly<Record<string, NativePluginService>> {
+export function nativePluginServices(options: { plugins(): NativePluginManager; artifactsDir: string; callers: NativePluginCallers; interactions?: InteractionBroker; captureActionChat?(chatId: string): () => void; reportAction?(chatId: string, id: string, title: string, message: string): Promise<void> }): Readonly<Record<string, NativePluginService>> {
   const metadata: NativePluginService = async (invocation, request, context) => {
     invocation.assertCurrent();
     if (request !== null) throw new Error("Plugin metadata accepts no caller parameters");
@@ -21,7 +21,8 @@ export function nativePluginServices(options: { plugins(): NativePluginManager; 
     const caller = await options.callers.resolve(invocation, context);
     caller.assertCurrent(); invocation.assertCurrent();
     return { plugin: source.plugin, root: source.root, digest: source.digest, revision: source.revision,
-      chatId: caller.chatId, fromPage: caller.fromPage };
+      chatId: caller.chatId, fromPage: caller.fromPage,
+      artifactsDir: caller.interactive && caller.chatId && !caller.fromPage ? options.artifactsDir : null };
   };
   const caller = async (invocation: Parameters<NativePluginService>[0], context: Parameters<NativePluginService>[2]) => {
     invocation.assertCurrent();

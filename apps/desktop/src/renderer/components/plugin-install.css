@@ -1,0 +1,32 @@
+.plugin-install {
+  min-width: 0;
+  width: 100%;
+  padding: 13px 15px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--bg-raised);
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: start;
+}
+.plugin-grid .plugin-install { margin-block: 6px; }
+.plugin-install-heading { display: flex; align-items: center; gap: 8px; min-height: 23px; }
+.plugin-install-heading svg { flex: none; width: 17px; height: 17px; color: var(--accent); }
+.plugin-install-heading strong { font-size: 14px; font-weight: 600; }
+.plugin-install-message { display: grid; gap: 4px; color: var(--text-dim); white-space: pre-line; }
+.plugin-install[data-phase="error"] :is(.plugin-install-heading svg, .plugin-install-message) { color: var(--danger-text); }
+.plugin-install[data-phase="ready"] :is(.plugin-install-heading svg, .plugin-install-message) { color: var(--success-text); }
+.plugin-install-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: flex-end; }
+.plugin-install-actions button { min-height: 32px; height: auto; max-width: 100%; white-space: normal; }
+.plugin-install pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; }
+@media (pointer: coarse) {
+  .plugin-install-actions button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .plugin-install[data-phase="pending"] .plugin-install-heading svg { animation: plugin-install-spin 1s linear infinite; }
+  @keyframes plugin-install-spin { to { transform: rotate(1turn); } }
+}

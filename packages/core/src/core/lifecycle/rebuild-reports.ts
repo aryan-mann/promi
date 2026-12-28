@@ -7,6 +7,16 @@ import { rowIdentity } from "../system/product-tools/state.js";
 import type { LifecycleGate } from "./gate.js";
 import type { supervisorClient } from "./platform-lifecycle.js";
 
+const failureReason: Record<NonNullable<LifecycleJob["failureKind"]>, string> = {
+  dependencies: "Couldn’t install the required packages.",
+  build: "Couldn’t build the update.",
+  checkout: "Couldn’t read the local source.",
+  start: "The new build couldn’t start.",
+  profile_in_use: "Another instance is using this profile.",
+  slots: "Couldn’t prepare the update slot.",
+  supervisor_state: "Couldn’t verify the saved update state.",
+};
+
 // A generation change alone proves nothing: the supervisor can fall back or start a later job.
 // Keep compiler output, job logs and any private diagnostics out of the notification.
 function outcomeFor(jobId: string, job: LifecycleJob | null) {
@@ -15,7 +25,7 @@ function outcomeFor(jobId: string, job: LifecycleJob | null) {
   };
   switch (job.phase) {
     case "succeeded": return { title: "Rebuild complete", content: "The new build is running. If prompted, choose Save and Load to update this page." };
-    case "failed": return { title: "Rebuild failed", content: "The rebuild did not finish successfully. Check App & updates for details before trying again." };
+    case "failed": return { title: "Rebuild failed", content: job.failureKind ? failureReason[job.failureKind] : "Check App & updates before trying again." };
     case "cancelled": return { title: "Rebuild cancelled", content: "The rebuild was cancelled. No retry was requested." };
     default: return undefined;
   }
@@ -77,8 +87,10 @@ export function createRebuildReports(o: {
     track(chatId: string, jobId: string) {
       const row = store.get(chatId);
       if (!row) throw new Error("The requesting chat is unavailable");
-      store.beginChatChange(randomUUID(), chatId, rowIdentity(row), "Rebuild", jobId);
+      const receiptId = randomUUID();
+      store.beginChatChange(receiptId, chatId, rowIdentity(row), "Rebuild", jobId);
       schedule(1500);
+      return receiptId;
     },
     resume() { schedule(0); },
   };

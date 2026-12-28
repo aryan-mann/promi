@@ -18,6 +18,9 @@ function consumeBatch(batch: ReviewBatch) {
   batch.task = null;
 }
 
+/** Only admitted, attributed worker reports may change this flag. Text is never a signal. */
+export const WorkerBlocker = defineDoc<{ blocked: boolean | null }>({ kind: "promi.worker-blocker", version: 1, scope: "conversation",
+  history: "latest", fork: "initial", initial: () => ({ blocked: null }), checkpointWhen: () => true });
 export const NotificationReceipt = defineDocFamily<{ fingerprint?: string }, null>({
   family: true, kind: "promi.notification-receipt", version: 1, scope: "conversation", history: "latest", fork: "initial",
   initial: () => ({}), checkpointWhen: () => true,

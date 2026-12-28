@@ -30,6 +30,10 @@ A 28px button beside a 32px field reads as a mistake even when both are centered
 explicitly, and prefer the shared size tokens on the registry `Button` and `Input` over per-site
 overrides.
 
+## Persistent chat UI
+
+Use a small composer chip at most. Only an active Promi rebuild may keep a larger progress card visible. Follow the [persistent chat UI rule](../../../../docs/development/renderer.md#persistent-chat-ui).
+
 ## Position a control where its state lives
 
 A collapse toggle belongs on the edge of the panel it collapses, at the same offset whether the panel

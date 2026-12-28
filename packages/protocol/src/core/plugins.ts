@@ -244,6 +244,7 @@ export const pluginStateSchema = z
     name: z.string().min(1).max(120),
     description: z.string().min(1).max(500),
     category: z.string().min(1).max(80),
+    documentation: z.string().regex(/^promi:\/\/plugin\/[a-z0-9.-]{1,64}\/index\.md$/u).optional(),
     /** Where the plugin comes from, used as a Settings filter: Core, Optional, a collection's name, or Built by you. */
     source: z.string().min(1).max(120),
     activation: z.enum(["core", "automatic", "disabled"]),
@@ -305,6 +306,10 @@ export const pluginUpdateSchema = z
 export type PluginUpdate = z.infer<typeof pluginUpdateSchema>;
 
 /** Local plugin lifecycle operations shared by Settings and the `plugin_lifecycle` chat tool. */
+const reviewedPluginCopy = z.strictObject({
+  id: z.string().min(1).max(256),
+  data: z.strictObject({ version: z.int().positive(), copy: z.string().min(1).max(256) }).nullable(),
+});
 export const pluginLifecycleRequestSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("inspect") }).strict(),
   /** Copy and check an authoring folder into the plugin's waiting (pending) slot. */
@@ -314,11 +319,13 @@ export const pluginLifecycleRequestSchema = z.discriminatedUnion("action", [
     action: z.literal("activate"),
     plugin: z.string().min(1).max(128),
     /** Run a copy older than the plugin's data after the user confirmed that risk. */
+    reviewed: reviewedPluginCopy.optional(),
     acceptDataDowngrade: z.boolean().optional(),
   }).strict(),
   z.object({
     action: z.literal("rollback"),
     plugin: z.string().min(1).max(128),
+    reviewed: reviewedPluginCopy.optional(),
     acceptDataDowngrade: z.boolean().optional(),
   }).strict(),
   z.object({ action: z.literal("remove"), plugin: z.string().min(1).max(128) }).strict(),
@@ -326,6 +333,7 @@ export const pluginLifecycleRequestSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("restore"),
     plugin: z.string().min(1).max(128),
+    reviewed: reviewedPluginCopy.optional(),
     acceptDataDowngrade: z.boolean().optional(),
   }).strict(),
 ]);

@@ -443,9 +443,9 @@ them. Search results carry a `group` (`tool-groups.ts`; a plugin's tools take it
 Prompt tiers come from the live registry: Direct tools appear in full, Pinned by name, Other only
 through search. Plugins declare tiers with `com.promi` `tools.direct` / `tools.pinned`.
 
-A plugin or settings change is applied by the publication boundary: it waits for admitted work,
-including the caller's own turn, so tools never await it. They return immediately and the outcome
-is posted to the asking chat as a host note (`NativePromiService.hostNote`).
+For per-turn plugin settings versus drained native replacement, see
+[Native publication](docs/development/native-plugins.md#publication-and-reload). Tools never
+wait for their own turn to drain; queued changes report back through `NativePromiService.hostNote`.
 
 The resolved shared workspace, artifacts directory, and exact profile `state/` subtree are always
 trusted read-write roots and cannot be removed (`~/.agents` in production and `~/.agents-dev` in

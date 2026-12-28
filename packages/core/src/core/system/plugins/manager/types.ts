@@ -6,7 +6,7 @@ import type { NativePrivateAuthority } from "../../../vault/private-authority.js
 import type { PluginPublicationOptions } from "../../product-tools/platform-publication.js";
 import type { NativePublicationQuiescence } from "../../product-tools/publication-quiescence-proof.js";
 import type { NativeDeclaration } from "../source.js";
-import type { NativeContext, NativeCredentialFetchInit, NativePluginHost, NativePluginInvocation, NativePluginService, NativePluginSource, NativeSettings } from "../contract.js";
+import type { NativeContext, NativeCredentialFetchInit, NativePluginFactory, NativePluginHost, NativePluginInvocation, NativePluginService, NativePluginSource, NativeSettings } from "../contract.js";
 
 export type Config = Pick<ProductConfigStore, "snapshot" | "subscribe" | "setPluginOverride" | "setPluginConfiguration">;
 export interface Candidate { plugin: DiscoveredAgentPlugin; declaration?: NativeDeclaration; piPackage?: string; problem?: string; bundled: boolean; retainedRoot?: string }
@@ -23,6 +23,12 @@ export interface Loaded {
   lease: AbortController;
   installed: boolean;
   host?: NativePluginHost;
+  /** A fresh settings binding can use only this already-imported factory and
+   * exactly the same installed entry points. Never replace the registry here. */
+  factory?: NativePluginFactory;
+  handlers?: Extension;
+  hasPluginCleanup?: boolean;
+  dormant?: boolean;
   registration?: { readonly signal: AbortSignal; assertCurrent(): void };
   cleanups: Array<() => void | Promise<void>>;
 }
@@ -43,6 +49,8 @@ export interface NativePluginManagerOptions {
    * A mere waitForIdle() followed by an unlocked callback is NOT sufficient.
    */
   readonly withIdleRebind: (publish: (proof?: NativePublicationQuiescence) => Promise<void>, options?: PluginPublicationOptions) => Promise<void>;
+  /** Production only. Ordinary admission excludes maintenance, not other conversations. */
+  readonly withSettingsAdmission?: <T>(work: () => Promise<T>) => Promise<T>;
   readonly publicationRuntime?: import("@promi/runtime").PromiRuntime;
   /** Exact content/source consent. No callback means default deny, even defaultEnabled plugins. */
   readonly consent?: (source: NativePluginSource, stage: (commit: () => void) => void) => boolean | Promise<boolean>;

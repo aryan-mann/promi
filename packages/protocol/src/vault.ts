@@ -104,11 +104,19 @@ export type VaultKeySelection = z.infer<typeof vaultKeySelectionSchema>;
 export const vaultCredentialApprovalSchema = vaultKeySelectionSchema.extend(credentialConsumerContextSchema.shape);
 export type VaultCredentialApproval = z.infer<typeof vaultCredentialApprovalSchema>;
 
+/** The picker approves the exact host set while this Vault session is unlocked. */
+export const vaultHostApprovalSchema = z.object({
+  hosts: vaultKeyHostsSchema.min(1), vaultId: z.uuid(), epoch: z.number().int().nonnegative(),
+}).strict();
+export type VaultHostApproval = z.infer<typeof vaultHostApprovalSchema>;
+
 export const credentialSelectionDetailsSchema = z.object({
   pluginId: z.string().min(1).max(300), field: z.string().min(1).max(300), title: z.string().min(1).max(300),
   destination: credentialEndpointSchema.refine((value) => canonicalCredentialEndpoint(value) === value, "Use a canonical HTTPS destination."),
   keyHints: z.array(z.union([vaultKeySchema, z.literal("*")])).max(1000),
   purpose: z.string().min(1).max(2000).optional(), reference: vaultReferenceSchema.optional(),
+  // Only a current host-generated request can offer changes to a key's allowed hosts.
+  access: z.object({ hosts: vaultKeyHostsSchema.min(1), auth: credentialAuthSchema }).strict().optional(),
 }).strict();
 export type CredentialSelectionDetails = z.infer<typeof credentialSelectionDetailsSchema>;
 

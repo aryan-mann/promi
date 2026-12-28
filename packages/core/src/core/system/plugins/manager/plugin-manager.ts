@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { parseVaultReference, resolveCredentialField, validateMessageComponentTemplates, describeMessageUiComponents, MESSAGE_UI_LIMITS, MESSAGE_UI_VERSION, MESSAGE_UI_ELEMENTS, MESSAGE_UI_CLASSES, messageUiRegistrySchema, type MessageComponent } from "@promi/protocol";
-import { type AgentChange, type Extension, type NativeToolModelFilter, type ToolRegistration, nativePluginChannels, nativeToolModelFilters } from "@promi/runtime/plugins";
+import { type AgentChange, type Extension, type NativeEventSource, type NativeToolModelFilter, type ToolRegistration, nativePluginChannels, nativePluginEventSources, nativeToolModelFilters } from "@promi/runtime/plugins";
 import { readContributionEntry, readPluginStylesheet, contributionGeneration, messageUiDigest, type DiscoveredAgentPlugin } from "../manifest.js";
 import { digest } from "../source.js";
 import type { NativePluginSource } from "../contract.js";
@@ -162,6 +162,17 @@ export class NativePluginManager extends PluginManagerMutations {
     const channel = nativePluginChannels(loaded.host).find(channel => channel.name === name);
     if (!channel) throw new Error("Plugin page channel unavailable");
     return { direction: declaration.direction, open: channel.open, revision: loaded.source.revision, signal: loaded.lease.signal };
+  }
+  /** Snapshot only live owners; re-resolve before accepting a poll across a publication. */
+  eventSources(): ReadonlyMap<string, { source: NativePluginSource; definition: NativeEventSource }> {
+    const sources = new Map<string, { source: NativePluginSource; definition: NativeEventSource }>();
+    for (const { host, source } of this.registrations()) {
+      if (!host) continue;
+      for (const definition of nativePluginEventSources(host)) {
+        sources.set(`${source.plugin}.${definition.name}`, { source, definition });
+      }
+    }
+    return sources;
   }
   /** Model filters that active plugins registered for their OWN installed tools, by tool name. */
   toolModelFilters(): ReadonlyMap<string, NativeToolModelFilter> {

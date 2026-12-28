@@ -1,8 +1,11 @@
 import type { AppInteraction, AppInteractionResponse } from "@promi/protocol";
+import { Hammer, Power, Undo2, XCircle } from "lucide-react";
 import { useState, type ComponentType } from "react";
 
 import type { ModelOption } from "../model-options.js";
 import { terminalTextContent } from "../terminal-text.js";
+import { pluginInstallConfirmation } from "./PluginInstallCard.js";
+import { CardFaces } from "./CardFaces.js";
 import { TerminalText } from "./TerminalText.js";
 import { VaultPrivateInput } from "./VaultPrivateInput.js";
 import { ServiceSignIn } from "./ServiceSignIn.js";
@@ -98,43 +101,60 @@ function SelectInteraction({ interaction, onRespond }: InteractionViewProps) {
   );
 }
 
+const lifecycleHeading = {
+  rebuild: { Icon: Hammer, title: "Rebuild Promi?" },
+  restart: { Icon: Power, title: "Restart Promi?" },
+  rollback: { Icon: Undo2, title: "Roll back Promi?" },
+  cancel: { Icon: XCircle, title: "Cancel this Promi operation?" },
+};
+
 function ConfirmInteraction({ interaction, onRespond }: InteractionViewProps) {
   if (interaction.kind !== "confirm") return null;
   const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
   const respond = (confirmed: boolean): void => {
+    if (submitting) return;
     setSubmitting(true);
-    void onRespond({ kind: "confirm", interactionId: interaction.id, confirmed }).finally(() => setSubmitting(false));
+    setFailed(false);
+    void onRespond({ kind: "confirm", interactionId: interaction.id, confirmed })
+      .catch(() => setFailed(true)).finally(() => setSubmitting(false));
   };
-  return (
-    <div className="interaction-card confirm-interaction" data-semantic-id="confirmation-card">
-      <div className="interaction-heading">
-        <strong><TerminalText value={interaction.title} /></strong>
-      </div>
-      {interaction.message || interaction.details ? (
-        <div className="interaction-content">
-          {interaction.message ? (
-            <div className="interaction-message"><TerminalText value={interaction.message} /></div>
-          ) : null}
-          {interaction.details ? (
-            <details className="interaction-details" open={!interaction.message}>
-              <summary><TerminalText value={interaction.details.label} /></summary>
-              <pre className="interaction-details-content" data-format={interaction.details.format ?? "text"}>
-                {interaction.details.content}
-              </pre>
-            </details>
-          ) : null}
-        </div>
-      ) : null}
-      <div className="interaction-actions">
-        <Button type="button" variant="ghost" className="interaction-cancel" disabled={submitting} onClick={() => respond(false)}>
-          {interaction.confirmLabel ? "Cancel" : "No"}
-        </Button>
-        <Button type="button" className="interaction-submit" disabled={submitting} onClick={() => respond(true)}>
-          {interaction.confirmLabel ?? "Yes"}
-        </Button>
-      </div>
+  const install = pluginInstallConfirmation(interaction, submitting, respond, failed);
+  if (install) return <div className="chat-plugin-change" data-semantic-id="confirmation-card">
+    {install}
+  </div>;
+  const action = interaction.lifecycle?.action;
+  const heading = action && lifecycleHeading[action];
+  const details = interaction.details && <>
+    <strong><TerminalText value={interaction.details.label} /></strong>
+    <pre className="interaction-details-content" data-format={interaction.details.format ?? "text"}>
+      {interaction.details.content}
+    </pre>
+  </>;
+  const front = <>
+    <div className="interaction-heading">
+      {heading ? <><heading.Icon aria-hidden="true" /><strong>{heading.title}</strong></>
+        : <strong><TerminalText value={interaction.title} /></strong>}
     </div>
-  );
+    {interaction.message ? <div className="interaction-content"><div className="interaction-message">
+      {action ? interaction.message.split("\n").map((line, index) => <TerminalText key={index} value={line} />)
+        : <TerminalText value={interaction.message} />}
+    </div></div> : details && <div className="interaction-content">{details}</div>}
+    {failed && <p role="alert">Couldn’t confirm the outcome. Check the current status before trying again.</p>}
+    <div className="interaction-actions">
+      <Button type="button" variant="ghost" className="interaction-cancel" disabled={submitting} onClick={() => respond(false)}>
+        {action === "cancel" ? "Keep going" : interaction.confirmLabel ? "Cancel" : "No"}
+      </Button>
+      <Button type="button" className="interaction-submit" disabled={submitting} onClick={() => respond(true)}>
+        {interaction.confirmLabel ?? "Yes"}
+      </Button>
+    </div>
+  </>;
+  return <div className="interaction-card confirm-interaction" data-semantic-id="confirmation-card" data-lifecycle={action}>
+    {details && interaction.message ? <CardFaces key={interaction.id} label={heading?.title ?? interaction.title} details={details}>
+      {front}
+    </CardFaces> : front}
+  </div>;
 }
 
 function ActionCardInteraction({ interaction, onRespond }: InteractionViewProps) {
@@ -426,18 +446,20 @@ function VaultInput({ interaction, onRespond }: InteractionViewProps) {
 
 function CredentialChoice({ interaction, onRespond }: InteractionViewProps) {
   const [submitting, setSubmitting] = useState(false);
+  const [failed, setFailed] = useState(false);
   if (interaction.kind !== "credential_select") return null;
-  return <CredentialSelection details={interaction.details} disabled={submitting}
-    onSelect={(selection) => {
-      if (submitting) return;
-      setSubmitting(true);
-      void onRespond({ kind: "credential_select", interactionId: interaction.id, selection }).finally(() => setSubmitting(false));
-    }}
-    onCancel={() => {
-      if (submitting) return;
-      setSubmitting(true);
-      void onRespond({ kind: "cancel", interactionId: interaction.id }).finally(() => setSubmitting(false));
-    }} />;
+  const respond = (response: AppInteractionResponse) => {
+    if (submitting) return;
+    setSubmitting(true);
+    setFailed(false);
+    void onRespond(response).catch(() => setFailed(true)).finally(() => setSubmitting(false));
+  };
+  return <>
+    <CredentialSelection key={interaction.id} details={interaction.details} disabled={submitting}
+      onSelect={(selection, hostApproval) => respond({ kind: "credential_select", interactionId: interaction.id, selection, hostApproval })}
+      onCancel={() => respond({ kind: "cancel", interactionId: interaction.id })} />
+    {failed && <p role="alert">Couldn’t confirm the response. Check key access before trying again.</p>}
+  </>;
 }
 
 registerInteractionView("credential_select", CredentialChoice);

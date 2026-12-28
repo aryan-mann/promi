@@ -96,6 +96,7 @@ export function useMessageSubmission({
       try {
         await respondToInteractionAsync(response);
       } catch (cause) {
+        if (response.kind === "confirm" || response.kind === "credential_select") throw cause;
         if (sessionId) showSessionNotice(sessionId, errorMessage(cause));
         else setNotice(errorMessage(cause));
       }

@@ -97,10 +97,25 @@ export const projectHttp = {
   archive: endpoint("PATCH", `${project}/archive`, s.projectSchema.pick({ archived: true }), s.projectSchema),
 };
 
+// Subscription cards never expose the private cursor, grant, event history or pending payloads.
+const pauseSubscription = z.strictObject({ id: z.uuid(), revision: z.int().positive() });
+const subscriptionCard = pauseSubscription.extend({
+  name: z.string().max(100), source: z.string().min(1).max(256), params: z.record(z.string(), z.json()),
+  mode: z.enum(["test", "live"]), filtered: z.boolean(), pending: z.int().nonnegative(),
+  expiresAt: z.int().nonnegative().nullable(), retryAt: z.int().nonnegative().nullable(),
+  status: z.enum(["listening", "awaiting-baseline", "paused", "expired", "source-unavailable-or-changed",
+    "locked", "not-configured", "approval-required", "missing-hosts", "unavailable", "invalid-path",
+    "rate-limited", "forbidden", "invalid-response", "timeout", "cancelled", "poll-failed"]),
+});
+export type SubscriptionCardState = z.infer<typeof subscriptionCard>;
+export type PauseSubscription = z.infer<typeof pauseSubscription>;
+
 export const sessionHttp = {
   resetDisplay: endpoint("POST", "/app/chat-display-modes/reset", noBody, z.object({ cleared: z.number() })),
   rewind: endpoint("POST", `${session}/rewind`, s.conversationRewindSchema, s.conversationRewindResultSchema),
   replay: endpoint("POST", `${session}/replay`, s.conversationReplaySchema, ack),
+  subscriptions: endpoint("GET", `${session}/subscriptions`, noBody, subscriptionCard.array().max(12)),
+  pauseSubscription: endpoint("POST", `${session}/subscriptions/pause`, pauseSubscription, noContent),
   waits: endpoint("GET", `${session}/deferred-waits`, noBody, deferredWaitListResponseSchema),
   cancelWait: endpoint("POST", `${session}/deferred-waits/cancel`, deferredWaitCancelInputSchema, deferredWaitCancelResultSchema),
   viewed: endpoint("POST", `${session}/viewed`, noBody, noContent),

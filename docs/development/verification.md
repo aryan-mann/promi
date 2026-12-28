@@ -49,7 +49,8 @@ The production-supervisor E2E makes real isolated application copies. Use focuse
 
 ## Browser interaction checks
 
-For a specifically authorized check that needs real clicks, uploads, Settings, or reconnect, read the repository skill at `.agents/skills/scratch-browser-testing/SKILL.md`. It drives the built UI in headless Chromium against a disposable profile and scripted provider. It is not permission to launch, download a browser, or use a real account.
+For a repeatable visual walkthrough, see [Preview a UI state](visual-testing.md). It includes an isolated build recipe, synthetic Discord states, screenshot capture and cleanup.
+For real clicks, uploads, Settings or reconnect, follow `.agents/skills/scratch-browser-testing/SKILL.md`. Run and repeat local checks with an installed browser, disposable profile and scripted provider without asking. Browser downloads, real accounts and live instances are outside this scope.
 
 ## Core workflows and credential isolation
 

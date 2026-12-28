@@ -29,6 +29,9 @@ import { detectImageContentType } from "../../core/filesystem/local-images.js";
 import {
   isBundledDocumentationFile,
   isProductDocumentationReference,
+  PLUGIN_DOCUMENTATION_PREFIX,
+  readPluginDocumentation,
+  type PluginDocumentationLookup,
   resolveProductDocumentationPath,
 } from "../../core/prompts/product-docs.js";
 import type { TrustedDirectoryPolicy } from "../../core/filesystem/trusted-directories.js";
@@ -98,8 +101,13 @@ export function resolveCanvasEntry(
   policy: TrustedDirectoryPolicy,
   input: string,
   additionalReadFiles: readonly string[] = [],
+  pluginDocumentation?: PluginDocumentationLookup,
 ): CanvasFileEntry {
   try {
+    if (input.trim().startsWith(PLUGIN_DOCUMENTATION_PREFIX)) {
+      const path = input.trim(), content = readPluginDocumentation(path, pluginDocumentation);
+      return { kind: "file", path, name: basename(path), size: Buffer.byteLength(content) };
+    }
     return canvasEntry(readableCanvasFilePath(policy, input, additionalReadFiles));
   } catch (error) {
     throw friendlyPathError(error);
@@ -146,7 +154,13 @@ export function readCanvasFile(
   policy: TrustedDirectoryPolicy,
   input: string,
   additionalReadFiles: readonly string[] = [],
+  pluginDocumentation?: PluginDocumentationLookup,
 ): CanvasFileContent {
+  if (input.trim().startsWith(PLUGIN_DOCUMENTATION_PREFIX)) {
+    const path = input.trim(), content = readPluginDocumentation(path, pluginDocumentation);
+    return { kind: "text", path, name: basename(path), content, size: Buffer.byteLength(content),
+      writable: false, editable: false, truncated: false, revision: revision(Buffer.from(content)) };
+  }
   const path = readableCanvasFilePath(policy, input, additionalReadFiles);
   const stats = statSync(path);
   if (!stats.isFile()) throw new Error("Path is not a file");
@@ -218,6 +232,7 @@ export function writeCanvasFile(
   content: string,
   expectedRevision: string,
 ): CanvasTextFileContent {
+  if (isProductDocumentationReference(input.trim())) throw new Error("Documentation is read-only");
   const path = expectedRevision === EMPTY_CANVAS_FILE_REVISION && isMissing(policy, input)
     ? createText(policy, input, content)
     : writeText(policy, input, editableText(policy, input, expectedRevision).path, content).path;

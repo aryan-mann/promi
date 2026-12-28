@@ -88,8 +88,9 @@ function needles(value: string): Uint8Array[] {
 export class PluginProxyHttp {
   constructor(private readonly network: typeof fetch = globalThis.fetch.bind(globalThis)) {}
 
-  createFetch(policy: Readonly<{ needs: readonly string[]; auth: PluginProxyAuth }>, use: VaultBoundUse, lifetime: AbortSignal, assertCurrent: () => void): typeof fetch {
+  createFetch(policy: Readonly<{ needs: readonly string[]; auth: PluginProxyAuth; redirect?: 'error' }>, use: VaultBoundUse, lifetime: AbortSignal, assertCurrent: () => void): typeof fetch {
     assertProxyAuth(policy.auth);
+    const redirect = policy.redirect ?? 'manual';
     const needs = Object.freeze([...policy.needs]), auth = Object.freeze({ ...policy.auth });
     const authHeader = 'header' in auth ? auth.header.toLowerCase() : undefined;
     const allowed = (url: URL) => url.protocol === 'https:' && !url.port && !url.username && !url.password
@@ -121,17 +122,19 @@ export class PluginProxyHttp {
         for (let hop = 0; ; hop++) {
           check();
           upstream = await use.withSecret(async secret => {
+            check(); // withSecret refreshed the store asynchronously; recheck the source before dispatch.
             if (!secret || secret.length > 8192 || /[\r\n\u0000]/u.test(secret)) throw new PluginProxyError('The saved key is not usable');
             scanner ??= new EchoScanner(needles(secret));
             const target = new URL(url);
             const sent = new Headers(headers);
             if ('query' in auth) target.searchParams.set(auth.query, secret); else sent.set(auth.header, auth.prefix + secret);
             try {
-              return await this.network(target, { method, headers: sent, signal, redirect: 'manual', credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
+              return await this.network(target, { method, headers: sent, signal, redirect, credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-store',
                 ...(body ? { body, duplex: 'half' } : {}) } as RequestInit);
             } finally { if ('header' in auth) sent.delete(auth.header); }
           });
           check();
+          if (redirect === 'error') break; // Never enter the proxy's own redirect loop either.
           const location = upstream.headers.get('location');
           if (![301, 302, 303, 307, 308].includes(upstream.status) || !location || hop >= MAX_REDIRECTS) break;
           let next: URL;

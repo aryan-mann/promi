@@ -45,7 +45,8 @@ describe("confirmation interaction", () => {
     expect(markup).toContain("Review exact changes");
     expect(markup).toContain("systemPrompt");
     expect(markup).toContain('data-format="json"');
-    expect(markup).not.toContain('open=""');
+    expect(markup).toContain('aria-expanded="false"');
+    expect(markup).not.toContain("<summary");
     expect(markup).toContain("Cancel");
     expect(markup).toContain("Update automation");
   });
@@ -66,7 +67,8 @@ describe("confirmation interaction", () => {
       onRespond: async () => {},
     }));
 
-    expect(markup).toContain('open=""');
+    expect(markup).not.toContain("card-mode");
+    expect(markup).not.toContain('aria-hidden="true"');
     expect(markup).toContain("Exact changes");
     expect(markup).toContain("Changed value");
   });

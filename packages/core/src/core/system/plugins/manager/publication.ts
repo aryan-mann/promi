@@ -1,4 +1,4 @@
-import { withPluginActionCardRegistration, withToolModelFilterRegistration } from "@promi/runtime/plugins";
+import { nativePluginMcpServers, nativePluginProviders, nativePluginSkills, nativeToolModelFilters, withNativePluginEventSourceRegistration, withPluginActionCardRegistration, withToolModelFilterRegistration } from "@promi/runtime/plugins";
 import { timeAwarenessRequestHook } from "../../../prompts/time-awareness.js";
 import type { PluginPublicationOptions } from "../../product-tools/platform-publication.js";
 import { assertNativePublicationQuiescence, type NativePublicationQuiescence } from "../../product-tools/publication-quiescence-proof.js";
@@ -107,6 +107,7 @@ export abstract class PluginManagerPublication extends PluginManagerAuthority {
       };
       assertPublication();
       const configRevisionAtStart = this.config.snapshot().revisions[PRODUCT_CONFIG_KEYS.plugins];
+      this.turns.clear();
       this.hostGrants.clear();
       const kept = new Map<string, Loaded>(retainUnchanged ? [...this.loaded].filter(([id, old]) => this.retainable(id, old, next.get(id))) : []);
       const keptResources = new Map<string, NativePluginSource>(retainUnchanged ? [...this.resourceSources].filter(([id, source]) => this.retainableResource(id, source, next.get(id))) : []);
@@ -159,34 +160,6 @@ export abstract class PluginManagerPublication extends PluginManagerAuthority {
           const afterConsent = this.inventory(root, scoped.piPackage);
           if (afterConsent.digest !== content || afterConsent.incarnation !== scoped.sourceIncarnation) throw new Error("Source changed while activation consent was pending");
           assertCurrent();
-          // Authentication is execute-only; the captured publication proof has owner lifetime.
-          const invocations = new WeakMap<object, { context: NativeContext; taskId: ToolExecutionApi["taskId"]; conversationId: ToolExecutionApi["conversationId"]; callId: string; check: () => void }>();
-          const host: NativePluginHost = Object.freeze({ source, info: Object.freeze({ host: "promi" as const, nativeContract: 1 as const, sectionPrefix: pluginSectionPrefix(id) }),
-            settings: () => { assertCurrent(); return settings; },
-            onDispose: (cleanup: () => void | Promise<void>) => { assertCurrent(); scoped.cleanups.push(cleanup); },
-            call: async (api: ToolExecutionApi, operation: string, request: NativeJson, ctx: NativeContext) => {
-              const invocation = invocations.get(api);
-              if (!invocation) throw new Error("Host service requires an active source-owned tool invocation");
-              // Never consult the execute-entry WeakMap from a retained final-publication fence.
-              // Conversely, a retained proof never admits another host.call after execute.
-              const check = () => { invocation.check(); ctx.abortSignal?.throwIfAborted(); };
-              check();
-              const service = Object.hasOwn(this.options.services ?? {}, operation) ? this.options.services?.[operation] : undefined;
-              if (!service) throw new Error("Unsupported private host operation");
-              const result = await service(Object.freeze({ source, taskId: invocation.taskId, conversationId: invocation.conversationId, callId: invocation.callId, assertCurrent: check }), request, invocation.context);
-              check(); return result;
-            },
-            credentialFetch: async (api: ToolExecutionApi, input: string | URL | Request, init: NativeCredentialFetchInit | undefined, ctx: NativeContext) => {
-              const invocation = invocations.get(api);
-              if (!invocation) throw new Error("Keyed requests require an active source-owned tool invocation");
-              const check = () => { invocation.check(); ctx.abortSignal?.throwIfAborted(); };
-              check();
-              const fetchWithKey = this.options.credentialFetch;
-              if (!fetchWithKey) throw new Error("Keyed requests are unavailable");
-              const response = await fetchWithKey(Object.freeze({ source, taskId: invocation.taskId, conversationId: invocation.conversationId, callId: invocation.callId, assertCurrent: check }), input, init, invocation.context);
-              check(); return response;
-            },
-          });
           // Fence retained data BEFORE even importing trusted Node code (imports can have effects).
           if (c.bundled && c.plugin.dataVersion !== undefined) PluginLifecycle.noteBuiltInData(this.paths, id, c.plugin.dataVersion, c.plugin.version);
           // Unique entry URL gives fresh factory state for every incarnation, including A → B → A.
@@ -201,29 +174,8 @@ export abstract class PluginManagerPublication extends PluginManagerAuthority {
           assertPublication(); assertCurrent();
           if (typeof module.default !== "function") throw new Error("Native entry must default-export a native extension factory");
           const factory = module.default;
-          scoped.host = host;
-          assertPublication(); const extension = await measurePerformance("plugin.factory", async () => withNativePluginChannelRegistration(host, name => pluginPageChannelNameSchema.safeParse(name).success, () => withPluginActionCardRegistration(host, () => withToolModelFilterRegistration(host, () => factory(host)))));
-          assertPublication(); assertCurrent();
-          if (this.inventory(root, scoped.piPackage).digest !== content) throw new Error("Source changed during activation");
-          this.validateExtension(id, extension, scoped.hostTools);
-          const manager = this;
-          const tools = (extension.tools ?? []).map(tool => {
-            const guarded = defineTool({ ...tool, async execute(args, api, ctx) {
-              assertCurrent(); ctx.abortSignal?.throwIfAborted();
-              if (!(await manager.toolAuthority({ name: tool.name }, api.taskId, ctx)).allowed) throw new Error("Plugin tool authority denied");
-              // api and Models are the genuine execute objects, never reconstructed from IDs.
-              const retained = manager.retainLoaded(scoped, api.taskId, ctx, api.models);
-              const check = () => { assertCurrent(); ctx.abortSignal?.throwIfAborted(); retained?.assertCurrent(); };
-              invocations.set(api, { context: ctx, taskId: api.taskId, conversationId: api.conversationId, callId: api.callId, check });
-              try { const result = await tool.execute(args, api, ctx); assertCurrent(); ctx.abortSignal?.throwIfAborted(); return result; }
-              finally { invocations.delete(api); }
-            } });
-            return this.options.secure(guarded);
-          });
-          // Message transforms remain host-owned. No plugin-supplied hooks are accepted.
-          scoped.extension = defineExtension({ name: extension.name, tools,
-            ...(id === "time-awareness" && c.bundled ? { hooks: [timeAwarenessRequestHook(assertCurrent)] } : {}),
-            sections: extension.sections?.map(s => ({ ...s, render: async (input, ctx) => { assertCurrent(); const value = await s.render(input, ctx); assertCurrent(); return value; } })) });
+          await this.bindSettings(scoped, c, factory, assertPublication);
+          scoped.extension = this.registration(id, scoped.handlers!);
           assertCurrent();
           assertPublication(); this.options.registry.install(scoped.extension); scoped.installed = true; assertPublication();
           scoped.registration = this.options.registry.capture?.(scoped.extension);
@@ -255,14 +207,184 @@ export abstract class PluginManagerPublication extends PluginManagerAuthority {
       this.publish(); assertPublication();
     }, publicationOptions);
   }
-  protected validateExtension(id: string, extension: Extension, hostTools: ReadonlySet<string>): void {
+  /** Keep the secured registration (and therefore the permission guard) fixed.
+   * A stale registry snapshot can never dispatch into a later installation. */
+  private registration(id: string, handlers: Extension): Extension {
+    const selected = () => {
+      const loaded = this.loaded.get(id);
+      if (!loaded || loaded.extension !== installed) throw new Error("Plugin registration expired");
+      this.assertLoaded(loaded);
+      return loaded;
+    };
+    const installed: Extension = defineExtension({
+      name: handlers.name, hooks: handlers.hooks,
+      tools: handlers.tools?.map((tool, index) => this.options.secure(defineTool({
+        ...tool, execute: async (args, api, ctx) => {
+          const loaded = selected();
+          const turn = this.turns.get(api.conversationId);
+          if (turn && turn.revisions.get(id) !== loaded.source.revision) {
+            throw new Error("Plugin settings changed. Use this tool on the next turn.");
+          }
+          const handler = loaded.handlers?.tools?.[index];
+          if (!handler || handler.name !== tool.name) throw new Error("Plugin tool unavailable");
+          return handler.execute(args, api, ctx);
+        },
+      }))),
+      sections: handlers.sections?.map((section, index) => ({
+        ...section, render: async (input, ctx) => {
+          const turn = this.turns.get(input.conversationId);
+          const loaded = this.loaded.get(id);
+          if (loaded?.extension !== installed || !this.plan(this.candidate(id)).wanted) return;
+          if (turn && turn.revisions.get(id) !== loaded.source.revision) {
+            this.assertLoaded(loaded);
+            return turn.sections.get(section.key);
+          }
+          const handler = selected().handlers?.sections?.[index];
+          if (!handler || handler.key !== section.key) return;
+          const text = await handler.render(input, ctx);
+          if (text === undefined) turn?.sections.delete(section.key);
+          else turn?.sections.set(section.key, text);
+          return text;
+        },
+      })),
+    });
+    return installed;
+  }
+
+  /** No new imports, registry edits or shared resource changes on this lane.
+   * A factory with shared lifetime (providers, skills, host ingress, etc.)
+   * must use ordinary publication, as must any change in callable shape. */
+  protected canRebindSettings(c: Candidate, loaded: Loaded, toggling = false): boolean {
+    const p = c.plugin;
+    return !!this.options.withSettingsAdmission && !!loaded.registration && !!loaded.factory
+      && !!loaded.host && !!loaded.handlers && !loaded.handlers.hooks?.length
+      && !c.problem && !c.piPackage && !c.declaration?.providers?.length && !loaded.hostTools.size
+      && !p.hasMcpServers && !p.contributions.length && !p.messageComponents.length
+      && !nativePluginSkills(loaded.source).size && !nativePluginMcpServers(loaded.source).size
+      && !nativePluginProviders(loaded.source).size
+      && (!toggling || (!p.skillPaths.length && !nativeToolModelFilters(loaded.host).size))
+      && !loaded.handlers.tools?.some(tool => tool.prepareArguments)
+      && (c.bundled || !loaded.hasPluginCleanup);
+  }
+
+  protected async rebindSettings(c: Candidate, old: Loaded): Promise<boolean> {
+    const { plugin: id, root, digest: content, identity } = old.source;
+    const current = this.nativeIdentity(c);
+    const registration = old.registration;
+    if (current.identity !== identity || current.incarnation !== old.sourceIncarnation
+      || !old.host || !old.factory || !registration || !old.handlers || old.setupRevision !== this.options.setupState?.revision()) return false;
+    const configRevision = this.config.snapshot().revisions[PRODUCT_CONFIG_KEYS.plugins];
+    if (configRevision === undefined || !Number.isSafeInteger(configRevision)) throw new Error("Plugin config revision unavailable");
+    const epoch = ++this.epoch, settings = this.configuration(id);
+    const source = Object.freeze({ plugin: id, root, digest: content, identity, epoch, revision: digest(JSON.stringify([identity, this.incarnation, epoch, settings])) });
+    const next: Loaded = { source, extension: old.extension, hostTools: old.hostTools, settings, configRevision,
+      configSlice: this.configSlice(id), sourceIncarnation: old.sourceIncarnation, setupRevision: old.setupRevision,
+      lease: new AbortController(), installed: false, registration, cleanups: [] };
+    const check = () => {
+      if (this.loaded.get(id) !== old || this.candidates.get(id) !== c || !this.plan(c).eligible) throw new Error("Selection changed");
+      registration.assertCurrent();
+      this.assertLoaded(next);
+    };
+    const toggle = this.pendingToggleConsent.get(id);
+    const approved = toggle?.root === root && toggle.digest === content;
+    let saveConsent: (() => void) | undefined;
+    try {
+      next.cleanups.push(this.config.subscribe(() => { try { this.assertLoaded(next); } catch { /* revoked */ } }));
+      check();
+      if (!this.plan(c).exempt && !approved && !(await this.options.consent?.(source, save => { saveConsent = save; }))) return false;
+      check();
+      next.cleanups.push(mapNativePluginImports(root));
+      await this.bindSettings(next, c, old.factory, check, old.extension);
+      const shape = (extension: Extension) => ({
+        tools: extension.tools?.map(({ execute, ...entry }) => entry),
+        sections: extension.sections?.map(({ render, ...entry }) => entry),
+      });
+      if (!next.host || !next.handlers || !this.canRebindSettings(c, next)
+        || !isDeepStrictEqual(nativeToolModelFilters(old.host), nativeToolModelFilters(next.host))
+        || !isDeepStrictEqual(shape(old.handlers), shape(next.handlers))) return false;
+      check();
+      if (approved) { toggle.commit(); this.pendingToggleConsent.delete(id); }
+      else saveConsent?.();
+      check();
+      next.installed = true;
+      this.loaded.set(id, next);
+      old.installed = false;
+      await this.retire(old);
+      return true;
+    } finally {
+      if (!next.installed) await this.retire(next);
+    }
+  }
+
+  private async bindSettings(scoped: Loaded, c: Candidate, factory: NativePluginFactory, assertPublication: () => void, previous?: Extension) {
+    const { source, settings } = scoped, { plugin: id, root, digest: content } = source;
+    const assertCurrent = () => this.assertLoaded(scoped);
+    // Authentication is execute-only; the captured publication proof has owner lifetime.
+    const invocations = new WeakMap<object, { context: NativeContext; taskId: ToolExecutionApi["taskId"]; conversationId: ToolExecutionApi["conversationId"]; callId: string; check: () => void }>();
+    const host: NativePluginHost = Object.freeze({ source, info: Object.freeze({ host: "promi" as const, nativeContract: 1 as const, sectionPrefix: pluginSectionPrefix(id) }),
+      settings: () => { assertCurrent(); return settings; },
+      onDispose: (cleanup: () => void | Promise<void>) => { assertCurrent(); scoped.hasPluginCleanup = true; scoped.cleanups.push(cleanup); },
+      call: async (api: ToolExecutionApi, operation: string, request: NativeJson, ctx: NativeContext) => {
+        const invocation = invocations.get(api);
+        if (!invocation) throw new Error("Host service requires an active source-owned tool invocation");
+        // Never consult the execute-entry WeakMap from a retained final-publication fence.
+        // Conversely, a retained proof never admits another host.call after execute.
+        const check = () => { invocation.check(); ctx.abortSignal?.throwIfAborted(); };
+        check();
+        const service = Object.hasOwn(this.options.services ?? {}, operation) ? this.options.services?.[operation] : undefined;
+        if (!service) throw new Error("Unsupported private host operation");
+        const result = await service(Object.freeze({ source, taskId: invocation.taskId, conversationId: invocation.conversationId, callId: invocation.callId, assertCurrent: check }), request, invocation.context);
+        check(); return result;
+      },
+      credentialFetch: async (api: ToolExecutionApi, input: string | URL | Request, init: NativeCredentialFetchInit | undefined, ctx: NativeContext) => {
+        const invocation = invocations.get(api);
+        if (!invocation) throw new Error("Keyed requests require an active source-owned tool invocation");
+        const check = () => { invocation.check(); ctx.abortSignal?.throwIfAborted(); };
+        check();
+        const fetchWithKey = this.options.credentialFetch;
+        if (!fetchWithKey) throw new Error("Keyed requests are unavailable");
+        const response = await fetchWithKey(Object.freeze({ source, taskId: invocation.taskId, conversationId: invocation.conversationId, callId: invocation.callId, assertCurrent: check }), input, init, invocation.context);
+        check(); return response;
+      },
+    });
+    scoped.host = host;
+    assertPublication();
+    const extension = await measurePerformance("plugin.factory", async () =>
+      withNativePluginChannelRegistration(host, name => pluginPageChannelNameSchema.safeParse(name).success, () =>
+        withPluginActionCardRegistration(host, () =>
+          withToolModelFilterRegistration(host, () =>
+            withNativePluginEventSourceRegistration(host, () => factory(host))))));
+    assertPublication(); assertCurrent();
+    if (this.inventory(root, scoped.piPackage).digest !== content) throw new Error("Source changed during activation");
+    this.validateExtension(id, extension, scoped.hostTools, previous);
+    const manager = this;
+    const tools = (extension.tools ?? []).map(tool => defineTool({
+      ...tool, async execute(args, api, ctx) {
+        assertCurrent(); ctx.abortSignal?.throwIfAborted();
+        if (!(await manager.toolAuthority({ name: tool.name }, api.taskId, ctx, api.conversationId)).allowed) throw new Error("Plugin tool authority denied");
+        // api and Models are the genuine execute objects, never reconstructed from IDs.
+        const retained = manager.retainLoaded(scoped, api.taskId, ctx, api.models);
+        const check = () => { assertCurrent(); ctx.abortSignal?.throwIfAborted(); retained?.assertCurrent(); };
+        invocations.set(api, { context: ctx, taskId: api.taskId, conversationId: api.conversationId, callId: api.callId, check });
+        try { const result = await tool.execute(args, api, ctx); assertCurrent(); ctx.abortSignal?.throwIfAborted(); return result; }
+        finally { invocations.delete(api); }
+      },
+    }));
+    // Message transforms remain host-owned. No plugin-supplied hooks are accepted.
+    scoped.handlers = defineExtension({ name: extension.name, tools,
+      ...(id === "time-awareness" && c.bundled ? { hooks: [timeAwarenessRequestHook(assertCurrent)] } : {}),
+      sections: extension.sections?.map(s => ({ ...s, render: async (input, ctx) => { assertCurrent(); const value = await s.render(input, ctx); assertCurrent(); return value; } })) });
+    scoped.factory = factory;
+  }
+
+  protected validateExtension(id: string, extension: Extension, hostTools: ReadonlySet<string>, previous?: Extension): void {
     if (extension.name !== `plugin.${id}` || extension.hooks?.length || extension.wraps?.length || extension.tasks?.length) throw new Error("Plugin extension must use its source name; hooks, wraps and task definitions require a separately reviewed host contract");
     const occupied = this.options.registry.snapshot();
-    if (occupied.extension(extension.name)) throw new Error("Plugin extension name is already owned");
+    if (occupied.extension(extension.name) !== previous) throw new Error("Plugin extension name is already owned");
     const protectedTools = new Set(["bash", "read", "write", "edit", "codemode", "tool_search", "search_tools", "read_tools", "call_tools", ...(this.options.protectedToolNames ?? [])]);
     const tools = new Set<string>();
     for (const tool of extension.tools ?? []) {
-      if (!/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/u.test(tool.name) || /^(?:promi|pi)[.:-]/u.test(tool.name) || protectedTools.has(tool.name) || tools.has(tool.name) || occupied.tools().some(x => x.tool.name === tool.name)) throw new Error(`Plugin tool name is protected or duplicated: ${tool.name}`);
+      if (!/^[A-Za-z0-9_][A-Za-z0-9_.:-]{0,127}$/u.test(tool.name) || /^(?:promi|pi)[.:-]/u.test(tool.name) || protectedTools.has(tool.name) || tools.has(tool.name) || occupied.tools().some(x => x.extension !== previous && x.tool.name === tool.name)) throw new Error(`Plugin tool name is protected or duplicated: ${tool.name}`);
       if (hostTools.has(tool.name) && (tool.callers?.length !== 1 || tool.callers[0] !== "tools")) throw new Error("Host-only tools must declare callers: ['tools']");
       tools.add(tool.name);
     }
@@ -272,7 +394,7 @@ export abstract class PluginManagerPublication extends PluginManagerAuthority {
     }
     const sections = new Set<string>();
     for (const s of extension.sections ?? []) {
-      if (!/^[a-z][a-z0-9_-]*$/u.test(s.key) || !s.key.startsWith(pluginSectionPrefix(id)) || sections.has(s.key) || occupied.sections().some(x => x.section.key === s.key)) throw new Error("Plugin section must be unique and source-namespaced");
+      if (!/^[a-z][a-z0-9_-]*$/u.test(s.key) || !s.key.startsWith(pluginSectionPrefix(id)) || sections.has(s.key) || occupied.sections().some(x => x.extension !== previous && x.section.key === s.key)) throw new Error("Plugin section must be unique and source-namespaced");
       sections.add(s.key);
     }
   }

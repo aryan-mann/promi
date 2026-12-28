@@ -35,14 +35,15 @@ export function within(root: string, child: string): boolean {
 export const revisionOf = (raw: string): string => createHash("sha256").update(raw).digest("hex");
 
 /** Bounded descriptor read. No creation, FIFO/device reads or final-component symlink following. */
-export function readResource(path: string, boundary: string): ResourceFile {
+export function readResource(path: string, boundary: string, options?: { requireUnlinked?: boolean }): ResourceFile {
   const canonicalBoundary = realpathSync(boundary);
   const canonical = realpathSync(path);
+  if (options?.requireUnlinked && (canonicalBoundary !== boundary || canonical !== path)) throw new Error("Linked resource");
   if (!within(canonicalBoundary, canonical)) throw new Error("Resource escapes its configured boundary");
   const fd = openSync(canonical, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = fstatSync(fd);
-    if (!stat.isFile() || stat.size > RESOURCE_LIMITS.fileBytes) throw new Error("Resource is not a bounded regular file");
+    if ((options?.requireUnlinked && stat.nlink !== 1) || !stat.isFile() || stat.size > RESOURCE_LIMITS.fileBytes) throw new Error("Resource is not a bounded regular file");
     const buffer = Buffer.alloc(RESOURCE_LIMITS.fileBytes + 1);
     let size = 0;
     while (size < buffer.length) {
@@ -53,7 +54,7 @@ export function readResource(path: string, boundary: string): ResourceFile {
     if (size > RESOURCE_LIMITS.fileBytes) throw new Error("Resource exceeds file limit");
     const after = fstatSync(fd);
     const linked = lstatSync(canonical);
-    if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || linked.dev !== stat.dev || linked.ino !== stat.ino || realpathSync(canonical) !== canonical || realpathSync(path) !== canonical || realpathSync(boundary) !== canonicalBoundary) throw new Error("Resource changed during read");
+    if ((options?.requireUnlinked && after.nlink !== 1) || after.size !== stat.size || after.mtimeMs !== stat.mtimeMs || linked.dev !== stat.dev || linked.ino !== stat.ino || realpathSync(canonical) !== canonical || realpathSync(path) !== canonical || realpathSync(boundary) !== canonicalBoundary) throw new Error("Resource changed during read");
     const raw = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(buffer.subarray(0, size));
     return { path, filePath: canonical, boundary: canonicalBoundary, rootPath: canonicalBoundary, raw, revision: revisionOf(raw) };
   } finally { closeSync(fd); }

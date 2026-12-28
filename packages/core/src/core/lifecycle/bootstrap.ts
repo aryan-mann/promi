@@ -39,6 +39,7 @@ import { ensureCliPartnersSkill } from "../prompts/cli-partners.js";
 import { ensureBackgroundProcessesSkill } from "../prompts/background-processes.js";
 import { ensureTaskWorkspace } from "../prompts/task-workspace.js";
 import { createNativeProductEvents } from "../system/product-tools/events.js";
+import { Subscriptions } from "../subscriptions/manager.js";
 import { NativePromiService } from "../chats/service.js";
 import { NativeApplicationService } from "./application-service.js";
 import { PluginlessNativeService } from "./pluginless-service.js";
@@ -136,6 +137,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
   let rebuildReports: ReturnType<typeof createRebuildReports> | undefined;
   let shuttingDown = false;
   let stopIngress: (() => Promise<void>) | undefined, stopRuntime: (() => Promise<void>) | undefined;
+  let subscriptions: Subscriptions | undefined;
   let stopSchedulers: (() => void) | undefined;
   const closeAll = async () => {
     shuttingDown = true; lifecycle.close(); shutdown.abort();
@@ -144,6 +146,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     // Start closing ingress but do not wait on an HTTP request whose real native task
     // needs Harness closure to release. Harness close preserves durable pending work.
     const ingress = stopIngress?.().catch(error => { failure ??= error; });
+    try { await subscriptions?.close(); } catch (error) { failure ??= error; }
     try { await stopRuntime?.(); } catch (error) { failure ??= error; }
     try { await ingress; } catch (error) { failure ??= error; }
     for (const close of cleanup.splice(0).reverse()) { try { await close(); } catch (error) { failure ??= error; } }
@@ -247,6 +250,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     };
     const cwd = (id: string) => { const row = store.get(id); if (!row) throw new Error("Unknown filesystem principal"); return row.cwd ?? paths.workspaceDir; };
     const filesystem = durableFilesystem({ runtime: () => runtime, paths, cwd, config, supervisor, hosts: () => hostOperations, until: () => untilOwner,
+      pluginDocumentation: id => plugins.documentationRoot(id),
       resource: (_chatId, url) => resolveResourceUrl(url, { skills: () => skills.promptSkills(), templates: () => templates.snapshot(),
         selection: () => resourceSelection(new Set()) }),
       ...childAuthority,
@@ -254,7 +258,8 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     judges = new NativePermissionJudgeOwner({ runtime: () => runtime, roots: () => roots, privateAuthority, recoverUnusedApprovals: true,
       coreExecutionCwd: cwd, coreRecoverySource: new NativeCoreRecoverySource(filesystem.extension),
       policy: judgePolicy });
-    const prompts = createNativePrompts({ read: async input => {
+    const prompts = createNativePrompts({ read: async (input, ctx) => {
+      await plugins.preparePluginTurn(input, ctx);
       const identity = await runtime.publicIdentity(input.conversationId);
       if (!identity || identity.child) throw new Error("No root prompt authority");
       const row = store.get(identity.publicId); if (!row || row.sessionFile) throw new Error("No native product identity");
@@ -315,7 +320,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       settings: () => (runtime ? { extensions: rootExtensions() } : {}),
       env: filesystem.env, policy: async (...args) => {
         // ADDITIONAL source denial in initial, post-approval and final policy phases.
-        if (plugins?.ownsNativeTool(args[0].name)) { const source = await plugins.toolAuthority(args[0], args[4], args[2]); if (!source.allowed) return { kind: "deny", revision: source.revision }; }
+        if (plugins?.ownsNativeTool(args[0].name)) { const source = await plugins.toolAuthority(args[0], args[4], args[2], args[1]); if (!source.allowed) return { kind: "deny", revision: source.revision }; }
         return ordinaryPolicy(...args);
       },
     });
@@ -345,7 +350,8 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       return [...owned, ...(nativeCommands?.commands() ?? [])];
     }, selection: id => service.nativeResourceSelection(id) });
     const rootExtensions = () => runtime.pluginBindings().registry.snapshot().installed().filter(e =>
-      !e.name.startsWith("promi.child-") && !e.name.startsWith("promi.mcp-app."));
+      !e.name.startsWith("promi.child-") && !e.name.startsWith("promi.mcp-app.") &&
+      !plugins?.isDormantRegistration(e));
     const rootExcludedTools = (selected: AgentChange["model"]) => {
       const extensions = rootExtensions();
       const allTools = extensions.flatMap(e => [...(e.tools ?? [])]);
@@ -453,12 +459,16 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       if (row) await service.hostNote(chatId, title, message, { id, identity: rowIdentity(row) });
     }
     let credentialFetch: ReturnType<typeof createPluginCredentialFetch> | undefined;
-    const services: Record<string, NativePluginService> = { ...nativePluginServices({ plugins: () => plugins, callers, interactions, captureActionChat, reportAction }), ...modelAuthority?.services,
+    const services: Record<string, NativePluginService> = { ...nativePluginServices({ plugins: () => plugins, artifactsDir: paths.artifactsDir, callers, interactions, captureActionChat, reportAction }), ...modelAuthority?.services,
       "promi.computers.v1": computerService({ callers, runtime, cache: paths.cacheDir, broker: () => service.agentComputerBroker(),
         present: (id, p) => appState?.presentItem(id, { kind: "computer", config: { plugin: p.plugin, provider: p.id } }) }),
       "todo-board.metadata": todoBoardMetadataService({ paths, source: () => plugins.source("todo-board"), resolveCaller: callers.resolve }) };
     plugins = restricted ? new NativePluginManager(paths, config, { mode: "disabled", ...runtime.pluginBindings(), withIdleRebind: async () => disabled(), privateAuthority })
       : composeNativePlugins({ paths, config, runtime, manager: { withIdleRebind, privateAuthority, services,
+        withSettingsAdmission: async work => {
+          const lease = lifecycle.enter("plugin settings");
+          try { return await lease.run(work); } finally { lease.release(); }
+        },
         credentialFetch: (inv, input, init, ctx) => { if (!credentialFetch) throw new Error("Keyed requests are unavailable"); return credentialFetch(inv, input, init, ctx); },
         extraSkillPaths: () => pluginResources?.skillPaths() ?? [],
         builtIns: nativeApplicationCatalogue(), hostTaskKinds: [hostOperations.kind], hostActionIngressReady: hostOperations.toolIngressReady,
@@ -483,8 +493,8 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       pluginProviders.sync(); cleanup.push(() => pluginProviders.close());
       pluginResources?.attach(plugins);
       const knownSources = new Map<string, NonNullable<ReturnType<NativePluginManager["source"]>>>();
-      plugins.subscribe(() => { for (const [id, old] of knownSources) if (plugins.source(id) !== old) { credentials.forgetSource(old); knownSources.delete(id); }
-        for (const state of plugins.snapshot()) { const source = plugins.source(state.id); if (source) knownSources.set(state.id, source); } });
+      plugins.subscribe(() => { for (const [id, old] of knownSources) if (plugins.activeSource(id) !== old) { credentials.forgetSource(old); knownSources.delete(id); }
+        for (const state of plugins.snapshot()) { const source = plugins.activeSource(state.id); if (source) knownSources.set(state.id, source); } });
       temporary = new TemporaryToolsRegistry(paths.temporaryToolsDir);
       const temporaryTools = createNativeTemporaryTools({ runtime: () => runtime, roots: () => roots, privateAuthority, registry: temporary,
         interactions, sandboxEnabled: () => config.snapshot().value.sandbox.enabled, cwd });
@@ -536,7 +546,19 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       },
     }, models.models, restricted ? undefined : () => connections);
     cleanup.push(() => service.close());
-    const products = new NativeProductBindings({ service, store, interactions, config, modelSettings, automations, appState, home: paths.home, ownership: roots,
+    let warnedAt = 0;
+    if (!restricted) subscriptions = new Subscriptions(paths.databaseFile, { service, store, plugins, vault, lifecycle,
+      changed: () => appState?.invalidateActivity(),
+      accepting: () => lifecycle.accepting && pluginsLoaded && !shuttingDown,
+      diagnostic() {
+        if (Date.now() < warnedAt + 60000) return;
+        warnedAt = Date.now();
+        appState?.addDiagnostic({ level: "warning", source: "subscriptions", message: "A subscription could not run. Check its status and plugin access." });
+      },
+    });
+    const products = new NativeProductBindings({ service, store, subscriptions, interactions,
+      hasTemporaryServer: id => temporary?.list(id).some(s => s.status !== "stopped" && s.status !== "exited") ?? false,
+      config, modelSettings, automations, appState, home: paths.home, ownership: roots,
       privateAuthority, enabled, supportedTools: [...supported], classifierAllowed: (_principal, provider) => modelSettings.isProviderAllowedForNonChat(provider), subagents: () => children,
       abortBash: () => supervisor.abortAll() });
     const productExtension = products.extension(); runtime.install({ ...productExtension, tools: productExtension.tools?.map(tool => ALWAYS_VISIBLE_MODEL_TOOLS.has(tool.name) ? tool : { ...tool, deferred: true }) });
@@ -659,7 +681,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       onError: error => { console.error("[promi] chat request failed:", error instanceof Error ? error.stack ?? error.message : String(error)); } }); cleanup.push(() => server.close());
     const drain = createNativeSupervisorDrain({ lifecycle, runtime, schedules, notifications, judges, until: untilOwner?.authority(), maintenance: platformSchedules?.maintenance });
     cleanup.push(drain.release);
-    const listener = new PromiWebSocketListener({ token, appState, interactions, service, lifecycleDrain: async (paused, options) => {
+    const listener = new PromiWebSocketListener({ token, appState, interactions, service, subscriptions, lifecycleDrain: async (paused, options) => {
       if (paused === false) updateDrain.clear();
       if (options?.notice) updateDrain.warn();
       if (options?.interrupt) {
@@ -699,7 +721,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       if (!pluginStartupSettled || shuttingDown || !lifecycle.accepting) return;
       runtime.resume();
       if (!automationsAborted) { automationsAborted = true; void service.completeInterruptedAutomationRuns(); }
-      if (!automationStarted && (pluginsLoaded || restricted)) { automationOwner.start(); automationStarted = true; }
+      if (!automationStarted && (pluginsLoaded || restricted)) { automationOwner.start(); subscriptions?.start(); automationStarted = true; }
       rebuildReports?.resume();
       if (!deletionsCompleted) { deletionsCompleted = true; void service.completeInterruptedDeletions(); }
     };

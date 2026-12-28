@@ -1,9 +1,11 @@
+import { readResource } from "../chats/resource-files.js";
 import { existsSync, realpathSync, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isAbsolute, relative, resolve } from "node:path";
 
 export const PRODUCT_DOCUMENTATION_SCHEME = "promi://";
-const DEVELOPMENT_DOCUMENTATION_PREFIX = "dev/";
+export const PLUGIN_DOCUMENTATION_PREFIX = "promi://plugin/";
+export type PluginDocumentationLookup = (id: string) => string | undefined;
 
 /** Route every promi: reference through the virtual resolver, including malformed ones. */
 export function isProductDocumentationReference(path: string): boolean {
@@ -16,6 +18,15 @@ export function resolveProductDocumentationPath(
   root = bundledProductDocumentationRoot(),
   developmentRoot?: string,
 ): string {
+  const segments = documentationSegments(uri);
+  // Plugin pages are private to the virtual reader, never physical file grants.
+  if (segments[0] === "plugin") throw new Error("Plugin documentation requires a discovered plugin");
+  const isDevelopmentPage = segments[0] === "dev";
+  const documentationRoot = isDevelopmentPage ? developmentRoot ?? bundledDevelopmentDocumentationRoot() : root;
+  return resolveContainedDocumentationPath(uri, documentationRoot, isDevelopmentPage ? segments.slice(1) : segments);
+}
+
+function documentationSegments(uri: string) {
   if (!uri.startsWith(PRODUCT_DOCUMENTATION_SCHEME)) {
     throw new Error(`Product documentation paths must start with ${PRODUCT_DOCUMENTATION_SCHEME}`);
   }
@@ -49,12 +60,29 @@ export function resolveProductDocumentationPath(
     throw new Error(`Invalid product documentation path: ${uri}`);
   }
 
-  const isDevelopmentPage = path.startsWith(DEVELOPMENT_DOCUMENTATION_PREFIX);
-  const documentationRoot = isDevelopmentPage
-    ? developmentRoot ?? bundledDevelopmentDocumentationRoot()
-    : root;
-  const relativeSegments = isDevelopmentPage ? segments.slice(1) : segments;
-  return resolveContainedDocumentationPath(uri, documentationRoot, relativeSegments);
+  return segments;
+}
+
+/** Only the discovered package's canonical docs directory, not its code, skills or siblings.
+ * Keep the checked bytes: handing a physical path back to a second reader would reopen it. */
+export function readPluginDocumentation(uri: string, lookup?: PluginDocumentationLookup): string {
+  const [namespace, id, ...page] = documentationSegments(uri);
+  if (namespace !== "plugin" || !id || !page.length || !uri.endsWith(".md")) throw new Error("Invalid plugin documentation address");
+  const root = lookup?.(id);
+  if (!root) throw new Error(`No documentation for plugin ${id}`);
+  const read = (path: string) => {
+    const file = readResource(path, root, { requireUnlinked: true });
+    if (file.raw.includes("\0") || !file.raw.trim() || Buffer.byteLength(file.raw) > 48 * 1024 || file.raw.split("\n").length > 2000) {
+      throw new Error("Invalid Markdown page");
+    }
+    return file.raw;
+  };
+  try {
+    const index = read(resolve(root, "index.md"));
+    return page.length === 1 && page[0] === "index.md" ? index : read(resolve(root, ...page));
+  } catch {
+    throw new Error(`Missing or invalid plugin documentation: ${uri}`);
+  }
 }
 
 function resolveContainedDocumentationPath(

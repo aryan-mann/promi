@@ -11,9 +11,11 @@ export type NativeFileRequest = {
 };
 /** Receives the ACTUAL native API; identity and genuine Models are never manufactured. */
 export type NativeToolIdentity = Pick<ToolExecutionApi, "conversationId" | "taskId" | "models">;
+/** A host may return a bounded virtual text page instead of reopening an untrusted path. */
+type ResolvedFile = string | { text: string };
 export type NativeToolHost = {
   /** Must canonicalize against the current chat's live trust policy and refuse stale/foreign authority. */
-  resolve(request: NativeFileRequest, identity: NativeToolIdentity, context: Context): Promise<string> | string;
+  resolve(request: NativeFileRequest, identity: NativeToolIdentity, context: Context): Promise<ResolvedFile> | ResolvedFile;
   /** Existing protected one-shot worker; never a NodeExecutionEnv.exec/unsandboxed fallback. */
   bash(identity: NativeToolIdentity, command: string, options: {
     signal?: AbortSignal; timeout?: number; onData(chunk: Uint8Array): void;
@@ -45,6 +47,14 @@ export function createHostTools(host: NativeToolHost, options: { prefix?: string
     replay: "safe",
     async execute(args, api, context) {
       const path = await host.resolve({ path: args.path, operation: "read", ...(args.requestApproval === undefined ? {} : { requestApproval: args.requestApproval }) }, api, context);
+      if (typeof path !== "string") {
+        const start = (args.offset ?? 1) - 1;
+        const lines = path.text.split("\n");
+        if (!Number.isSafeInteger(start) || start < 0 || start >= lines.length ||
+            (args.limit !== undefined && (!Number.isSafeInteger(args.limit) || args.limit < 1))) throw new Error("Invalid document offset or limit");
+        const text = lines.slice(start, args.limit === undefined ? undefined : start + args.limit).join("\n");
+        return { output: [{ type: "text" as const, text }] };
+      }
       return read.execute({ path, ...(args.offset === undefined ? {} : { offset: args.offset }), ...(args.limit === undefined ? {} : { limit: args.limit }) }, api, context);
     },
   });
@@ -54,6 +64,7 @@ export function createHostTools(host: NativeToolHost, options: { prefix?: string
     replay: "unsafe",
     async execute(args, api, context) {
       const path = await host.resolve({ path: args.path, operation: "write", content: args.content, ...(args.requestApproval === undefined ? {} : { requestApproval: args.requestApproval }) }, api, context);
+      if (typeof path !== "string") throw new Error("Virtual documents are read-only");
       return write.execute({ path, content: args.content }, api, context);
     },
   });
@@ -61,6 +72,7 @@ export function createHostTools(host: NativeToolHost, options: { prefix?: string
     ...edit, name: prefix + "edit", replay: "unsafe",
     async execute(args, api, context) {
       const path = await host.resolve({ path: args.path, operation: "edit", edits: args.edits }, api, context);
+      if (typeof path !== "string") throw new Error("Virtual documents are read-only");
       return edit.execute({ path, edits: args.edits }, api, context);
     },
   });
@@ -70,6 +82,7 @@ export function createHostTools(host: NativeToolHost, options: { prefix?: string
     async execute(args, api, context) {
       if (!api.env) throw new Error("Filesystem environment unavailable");
       const path = await host.resolve({ path: args.path ?? ".", operation: "list" }, api, context);
+      if (typeof path !== "string") throw new Error("Virtual documents are not directories");
       const result = await api.env.openDirReader(path, context);
       if (!result.ok) throw result.error;
       try {

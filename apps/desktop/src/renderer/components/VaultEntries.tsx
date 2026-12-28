@@ -27,7 +27,17 @@ export function VaultEntries() {
   </section>;
 }
 
-export function VaultCreateKey({ connection, revision, preset, initialHints, initialHosts, onClose }: { connection: CoreConnection; revision: number; preset?: "hugging-face"; initialHints?: readonly string[]; initialHosts?: readonly string[]; onClose?(): void }) {
+interface CreateKeyProps {
+  connection: CoreConnection;
+  revision: number;
+  preset?: "hugging-face";
+  initialHints?: readonly string[];
+  initialHosts?: readonly string[];
+  onClose?(): void;
+  setup?: { name?: string; saved(entry: VaultEntryMetadata): void };
+}
+
+export function VaultCreateKey({ connection, revision, preset, initialHints, initialHosts, onClose, setup }: CreateKeyProps) {
   const client = useQueryClient();
   const action = useVaultPrivateAction();
   const form = usePrivateForm();
@@ -52,20 +62,20 @@ export function VaultCreateKey({ connection, revision, preset, initialHints, ini
     }
     setValidation("");
     void action.run(async (signal) => {
-      await createVaultKey(connection, { key: parsed.data, value: secret.current?.value ?? "", ...metadata, expectedRevision: revision });
+      const entry = await createVaultKey(connection, { key: parsed.data, value: secret.current?.value ?? "", ...metadata, expectedRevision: revision });
       void refreshVaultMetadata(client, connection);
-      if (!signal.aborted) onClose?.();
+      if (!signal.aborted) { if (setup) setup.saved(entry); else onClose?.(); }
     }, event.currentTarget);
   }}>
-    <h3>{huggingFace ? "Add a Hugging Face key" : "Add a key"}</h3>
-    {!preset && !initialHints && <div className="vault-actions" role="group" aria-label="Key preset">
+    {!setup && <h3>{huggingFace ? "Add a Hugging Face key" : "Add a key"}</h3>}
+    {!setup && !preset && !initialHints && <div className="vault-actions" role="group" aria-label="Key preset">
       <Button size="sm" variant="outline" type="button" aria-pressed={!huggingFace} disabled={action.busy} onClick={() => setHuggingFace(false)}>Custom</Button>
       <Button size="sm" variant="outline" type="button" aria-pressed={huggingFace} disabled={action.busy} onClick={() => setHuggingFace(true)}>Hugging Face</Button>
     </div>}
     {huggingFace && <p className="vault-hint"><a href="https://huggingface.co/settings/tokens" target="_blank" rel="noreferrer">Create a fine-grained token</a> with read access to public gated repositories. No write permissions needed.</p>}
-    <Label htmlFor={`${id}-key`}>Name</Label><Input key={String(huggingFace)} defaultValue={huggingFace ? HUGGING_FACE_KEY : ""} id={`${id}-key`} ref={key} placeholder="service.api_key" maxLength={160} required disabled={action.busy} autoComplete="off" spellCheck={false} />
+    <Label htmlFor={`${id}-key`}>Name</Label><Input key={String(huggingFace)} defaultValue={huggingFace ? HUGGING_FACE_KEY : setup?.name ?? ""} id={`${id}-key`} ref={key} placeholder="service.api_key" maxLength={160} required disabled={action.busy} autoComplete="off" spellCheck={false} />
     <Label htmlFor={`${id}-value`}>{huggingFace ? "Access token" : "Secret value"}</Label><Input key={huggingFace ? "hugging-face-value" : "custom-value"} id={`${id}-value`} ref={secret} type="password" required maxLength={32768} autoComplete="off" disabled={action.busy || !canEnterVaultSecrets()} />
-    {huggingFace ? <details><summary>Optional details</summary>
+    {setup ? <p className="vault-hint">Saved privately. Review access before the plugin can use this key.</p> : huggingFace ? <details><summary>Optional details</summary>
       <VaultMetadataFields hints={[HUGGING_FACE_KEY]} hosts={initialHosts} />
     </details> : <VaultMetadataFields hints={initialHints} hosts={initialHosts} />}
     <div className="vault-actions"><Button type="submit" disabled={action.busy || !canEnterVaultSecrets()}>{action.busy ? "Saving…" : "Save key"}</Button><Button type="button" variant="ghost" disabled={action.busy} onClick={() => { form.current?.reset(); setValidation(""); onClose?.(); }}>{onClose ? "Cancel" : "Clear"}</Button></div>

@@ -47,6 +47,11 @@ export function handleSessionReadRoutes(context: HttpRouteContext): boolean | Pr
   }
   const { service } = options;
   const run = jsonRoute(context);
+  const watches = options.subscriptions;
+  if (run(session.subscriptions, 409, (_, id) => watches?.cards(debugChatIdSchema.parse(id)) ?? []) ||
+      run(session.pauseSubscription, 409, watches
+        ? (input, id) => watches.pauseFromCard(debugChatIdSchema.parse(id), input)
+        : { status: 404, error: "Watches are unavailable" }, 1024)) return true;
   const waitStatus = (error: unknown) => error instanceof URIError ? 400 : productMutationStatus(error);
   if (run(session.waits, waitStatus, (_, id) => service.listDeferredWaits(debugChatIdSchema.parse(id)))) return true;
   // Keep the small cancellation limit and ID-before-input validation order.

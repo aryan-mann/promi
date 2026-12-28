@@ -1,8 +1,9 @@
+import { LiveDoc, type ConversationId, type PromptInput } from "@promi/runtime/native";
 import { randomUUID } from "node:crypto";
 import { realpathSync } from "node:fs";
 import type { AppPaths } from "@promi/config";
 import type { PluginState } from "@promi/protocol";
-import type { Harness, TaskId, ToolExecutionApi } from "@promi/runtime/plugins";
+import type { Extension, Harness, TaskId, ToolExecutionApi } from "@promi/runtime/plugins";
 import { messageUiDigest, type DiscoveredAgentPlugin } from "../manifest.js";
 import { configurationAvailability } from "../configuration-availability.js";
 import { PRODUCT_CONFIG_KEYS } from "../../../config/entries/index.js";
@@ -14,6 +15,39 @@ import type { Candidate, Config, Loaded, NativePluginManagerOptions } from "./ty
 
 /** Shared manager state: saved preferences and settings, source identity, and the Settings snapshot. */
 export abstract class PluginManagerState {
+  // A run can span several model requests (and generation task IDs). Pin at
+  // first preparation, not at HTTP submit: queued inputs, wakes and schedules
+  // also pass here. These observations can only WITHHOLD, never grant access.
+  protected readonly turns = new Map<ConversationId, {
+    first: string; revisions: Map<string, string>; sections: Map<string, string>;
+  }>();
+  async preparePluginTurn(input: Pick<PromptInput, "conversationId" | "read">, ctx: Parameters<ToolExecutionApi["agent"]>[0]) {
+    const id = input.conversationId;
+    const run = (await input.read.snapshot(LiveDoc, id, ctx))?.run;
+    if (!run) return;
+    const first = run.inputs.length ? "input:" + run.inputs[0] : run.first !== undefined ? "entry:" + run.first : "task:" + run.taskId;
+    if (this.turns.get(id)?.first === first) return;
+    const revisions = new Map<string, string>();
+    for (const [plugin, loaded] of this.loaded) {
+      if (!loaded.lease.signal.aborted) revisions.set(plugin, loaded.source.revision);
+    }
+    this.turns.set(id, { first, revisions, sections: new Map() });
+  }
+  /** A late idle observation must not clear the next turn's pin. */
+  observePluginTurn(id: ConversationId) {
+    const observed = this.turns.get(id);
+    return () => { if (observed && this.turns.get(id) === observed) this.turns.delete(id); };
+  }
+
+  /** Off switches can leave a secured but inert entry in the shared registry.
+   * Omit it from dynamic root selections without touching the permission guard. */
+  isDormantRegistration(extension: Extension): boolean {
+    if (!extension.name.startsWith("plugin.")) return false;
+    const id = extension.name.slice("plugin.".length);
+    const loaded = this.loaded.get(id);
+    return loaded?.extension === extension && loaded.dormant === true;
+  }
+
   protected candidates = new Map<string, Candidate>();
   protected loaded = new Map<string, Loaded>();
   protected resourceSources = new Map<string, NativePluginSource>();
@@ -50,15 +84,18 @@ export abstract class PluginManagerState {
   }
   get mode(): "disabled" | undefined { return this.options.mode; }
   subscribe(listener: () => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener); }
+  /** Discovery owns the selected source, even before the user enables its code. */
+  documentationRoot(id: string): string | undefined { return this.candidates.get(id)?.plugin.docsRoot; }
   snapshot(): PluginState[] {
     return [...this.candidates.values()].filter(c => c.plugin.definition.visibility === "settings").map(c => {
       const p = c.plugin.definition, plan = this.plan(c, this.failures.get(p.id));
       const enabled = this.publication(c, plan) !== undefined;
       const configuration = this.configuration(p.id);
       return { id: p.id, name: p.name, description: p.description, category: p.category, source: p.source,
+        ...(c.plugin.docsRoot ? { documentation: `promi://plugin/${p.id}/index.md` } : {}),
         activation: p.activation, preference: plan.preference, installed: true, enabled, canDisable: plan.canDisable,
-        ...activationStatus(plan, enabled, { reloadNeeded: this.reloadNeeded.has(p.id), queued: this.queuedApply !== undefined,
-          applying: this.applying, error: this.applyErrors.get(p.id) }),
+        ...activationStatus(plan, enabled, { reloadNeeded: this.reloadNeeded.has(p.id), queued: this.pendingApplyIds.has(p.id),
+          applying: this.applying && this.pendingApplyIds.has(p.id), error: this.applyErrors.get(p.id) }),
         configuration,
         ...(p.configuration ? { configurationSchema: p.configuration.schema, configurationAvailability: configurationAvailability(p.configuration.schema, process.env, configuration) } : {}),
         ...(p.configuration && enabled ? this.credentialContexts(p.id, p.configuration.schema.properties) : {}),

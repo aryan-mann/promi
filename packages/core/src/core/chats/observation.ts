@@ -6,6 +6,7 @@ import type { ChatRuntime } from "./runtime.js";
 import type { SessionPresentation } from "../transport/session-presentation.js";
 import type { StoredSession } from "./session-store.js";
 import { projectDurableConversation } from "./projection.js";
+import { hash } from "../system/product-tools/state.js";
 import { attributedInput } from "../system/product-tools/notifications.js";
 
 export function productSnapshot(view: ConversationView, row: StoredSession, revision: number, historicalReadOnly = false): P.SessionSnapshot {
@@ -17,11 +18,21 @@ export function productSnapshot(view: ConversationView, row: StoredSession, revi
 
 export function attributedTranscript(items: readonly P.SessionHistoryItem[], entries: readonly EntryRecord[], row: StoredSession) {
   const input = new Map(entries.map(e => [`d-${e.id}-0`, attributedInput(e, row.id, row.title)]));
+  const progress = new Set<string>();
   return items.flatMap<P.SessionHistoryItem>(item => {
     const attribution = input.get(item.id);
     if (attribution === undefined) return [item];
     if (attribution === "hidden") return [];
-    return [P.sessionHistoryItemSchema.parse({ id: item.id, timestamp: item.timestamp, role: "notification", ...Object(attribution) })];
+    const note = P.sessionHistoryItemSchema.parse({ id: item.id, timestamp: item.timestamp, role: "notification", ...Object(attribution) });
+    // Preserve both durable entries for history and audit. Never pair two changes by plugin name.
+    if (note.role === "notification" && note.notificationId && note.source.chatId === row.id && note.source.title === "Promi") {
+      if (note.notificationId.length === 64) progress.add(note.notificationId);
+      else {
+        const pluginProgressId = hash({ id: note.notificationId, stage: "progress" });
+        if (progress.has(pluginProgressId)) return [{ ...note, pluginProgressId }];
+      }
+    }
+    return [note];
   });
 }
 

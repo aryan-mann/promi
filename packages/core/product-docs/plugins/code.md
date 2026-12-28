@@ -21,7 +21,8 @@ export default host => defineExtension({
 - An extension may contain [tools](promi://plugins/tools.md) and prompt sections. Event hooks,
   wrappers and task definitions are refused.
 - `host.settings()` returns the plugin's current [settings](promi://plugins/settings.md). A settings
-  change reloads the plugin once chats are idle, so read them when needed rather than caching them.
+  change can bind the same factory again without reimporting the module. Keep settings and
+  state in the factory, not module globals. A revoked binding cannot start new calls.
 - `host.onDispose(cleanup)` runs when this copy of the code is unloaded. Start timers, watchers,
   sockets or processes from a tool or command that needs them, never at import, and stop them here.
 - `host.info.sectionPrefix` is the prefix every prompt section key must start with.
@@ -32,7 +33,9 @@ export default host => defineExtension({
   code](#skills-and-mcp-servers-from-code).
 - Ask the person in the calling chat with `promi.confirm`; see [Asking the user](#asking-the-user).
 - The code reads and writes files with Node directly, so it is not limited to trusted folders. Touch
-  only what the user asked for.
+  only what the user asked for. `host.call(api, "plugin.metadata", null, context)` includes
+  `artifactsDir` for interactive chat tools (null for pages and unattended calls). Use this
+  host-provided root for generated files, not a guessed home path. It is not permission to share files.
 
 ## Prompt sections
 

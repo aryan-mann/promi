@@ -48,6 +48,23 @@ const copy = (managedPluginsDir: string, id: string | undefined) => realpathSync
 const record = (managedPluginsDir: string) => JSON.parse(readFileSync(join(managedPluginsDir, "lifecycle.json"), "utf8")) as Record<string, unknown>;
 
 describe("local plugin lifecycle", () => {
+  it("does not install a replacement copy or accept a different data risk from an open card", async () => {
+    const { lifecycle, source, applied } = setup();
+    await lifecycle.run({ action: "prepare", source });
+    const original = lifecycle.inspect()[0]?.pending?.id;
+    if (!original) throw new Error("missing prepared plugin");
+    writePlugin(source, "2.0.0");
+    await lifecycle.run({ action: "prepare", source });
+    const id = lifecycle.inspect()[0]?.pending?.id;
+    if (!id) throw new Error("missing replacement plugin");
+    const install = { action: "activate", plugin: "task-board" } as const;
+    await expect(lifecycle.run({ ...install, reviewed: { id: original, data: null } })).rejects.toThrow(/review it again/i);
+    await expect(lifecycle.run({ ...install, reviewed: { id, data: { version: 2, copy: original } }, acceptDataDowngrade: true })).rejects.toThrow(/review it again/i);
+    expect(applied).toHaveLength(0);
+    await lifecycle.run({ ...install, reviewed: { id, data: null } });
+    expect(lifecycle.inspect()[0]?.current?.id).toBe(id);
+  });
+
   it("keeps one current, previous and pending copy per plugin and switches them by name", async () => {
     const { managedPluginsDir, source, lifecycle, applied } = setup();
     const slot = (name: "current" | "previous" | "pending") => lifecycle.inspect()[0]?.[name]?.id;

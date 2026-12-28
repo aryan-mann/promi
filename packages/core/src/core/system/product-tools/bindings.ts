@@ -18,7 +18,9 @@ import { canonicalReviewDirectory } from "../../../features/review/diff.js";
 import { isProductJson, productObject } from "./data.js";
 import { createNativeProductTools, NATIVE_PRODUCT_TOOL_NAMES, type NativeProductOptions, type ProductOwnership } from "./tools.js";
 import type { ProductCall, ProductPlan, ProductConfirmation, ProductDomains, ProductJson, ProductObject, CreationInput } from "./tool-contracts.js";
+import { authorizePluginKey } from "./plugin-key-approval.js";
 import { NativeProductConfigOwner } from "./config-owner.js";
+import { projectWorkers } from "./project-workers.js";
 import { NativeProductApprovalPlans } from "./approval-plans.js";
 import { chatApprovedPluginCode } from "../plugins/code-consent.js";
 import type { NativePrivateAuthority } from "../../vault/private-authority.js";
@@ -54,6 +56,7 @@ const organization = z.object({
 
 export interface NativeProductBindingsOptions {
   service: NativePromiService;
+  subscriptions?: import("../../subscriptions/manager.js").Subscriptions;
   store: SessionStore;
   interactions: InteractionBroker;
   config: ProductConfigStore;
@@ -72,6 +75,7 @@ export interface NativeProductBindingsOptions {
   classifierAllowed: NativeProductOptions["classifierAllowed"];
   /** Lets threads read/search open the calling chat's subagents by name. */
   subagents?: () => NativeSubagents | undefined;
+  hasTemporaryServer?(chatId: string): boolean;
   /** Stops every running Bash command after a change to folder access, the sandbox or credentials. */
   abortBash?: () => void;
 }
@@ -91,6 +95,11 @@ export class NativeProductBindings {
       this.row(call);
     });
     this.domains = {
+      subscriptions: async (call, input) => {
+        if (!o.subscriptions) return unavailable();
+        await this.current(call);
+        return json(o.subscriptions.request(call.principal.chatId, input, () => call.assertCurrent()));
+      },
       ui: {
         inspect: async (call, input) => {
           await this.current(call);
@@ -104,15 +113,22 @@ export class NativeProductBindings {
           return result.status === "cancelled" ? { status: "cancelled" } : { status: "answered", value: result.value };
         },
       },
-      vault: { request: async (call, input) => {
-        await this.current(call);
-        const result = await o.service.requestVaultInput(call.principal.chatId, input, call.signal, {
-          revalidate: () => this.current(call), assertCurrent: () => call.assertCurrent(),
-        });
-        await this.current(call); return result;
-      } },
+      vault: {
+        authorizePlugin: (call, input) => authorizePluginKey(o, call, input, () => this.current(call)),
+        request: async (call, input) => {
+          await this.current(call);
+          const result = await o.service.requestVaultInput(call.principal.chatId, input, call.signal, {
+            revalidate: () => this.current(call), assertCurrent: () => call.assertCurrent(),
+          });
+          await this.current(call); return result;
+        },
+      },
       threads: {
         read: (call, input) => this.read(call, input),
+        workers: async (call, operation, ids, offset) => {
+          await this.current(call);
+          return json(await projectWorkers(o, this.approvals, call, operation, ids, offset));
+        },
         prepareCreate: (call, inputs) => this.prepareCreate(call, inputs),
         update: async (call, inputs) => {
           // Validate the entire batch before mutating its first item. No best-effort parse.
@@ -184,7 +200,7 @@ export class NativeProductBindings {
           const title = { activate: "Load this plugin's code?", rollback: "Go back to this plugin's previous code?", restore: "Turn this plugin back on?", remove: "Turn this plugin off?" }[input.action];
           const confirmation = Object.freeze({ title,
             message: loads
-              ? `${input.plugin} can run local Node code with your account's access. This approves exactly the code below; page access and tool permissions stay separate. Browser-only changes can apply during replies. Changes that affect running chats wait for an idle window.`
+              ? `${input.plugin} can run local code with your account's access. Only this copy is approved. Page and tool permissions stay separate.`
               : `Browser-only plugins turn off without waiting; other plugins wait for active work to finish. You can restore ${input.plugin} later with its saved data.`,
             details: Object.freeze({ label: loads ? "Exact code" : "Plugin", format: "json" as const,
               content: JSON.stringify({ plugin: input.plugin, action: input.action, copy: target.id, digest: target.digest, ...(target.version ? { version: target.version } : {}) }, null, 2) }) });

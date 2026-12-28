@@ -60,8 +60,7 @@ function SettingsRouteLeaveGuard() {
   return blocker.status === "blocked" ? <DiscardPageChanges page="settings" onKeep={blocker.reset} onDiscard={blocker.proceed} /> : null;
 }
 
-/** The Settings groups and pages this app can show, for Settings itself and its island menu. */
-export function useAvailableSettingsGroups() {
+function useAvailableSettingsGroups() {
   return availableSettingsGroups({
     web: isWebAppEnvironment(),
     desktopSharing: window.location.protocol === "file:" && navigator.platform.startsWith("Mac"),

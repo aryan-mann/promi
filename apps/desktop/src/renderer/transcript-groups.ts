@@ -58,7 +58,12 @@ export function conversationTimeline(
   groups: readonly MessageGroup[],
   markers: readonly ConversationMarker[],
 ): ConversationTimelineEntry[] {
-  const entries: ConversationTimelineEntry[] = groups.map((group) => ({
+  const replaced = new Set<string>();
+  for (const group of groups) {
+    if (group.kind === "notification" && group.message.pluginProgressId) replaced.add(group.message.pluginProgressId);
+  }
+  const entries: ConversationTimelineEntry[] = groups.filter(group => group.kind !== "notification" ||
+    !group.message.notificationId || !replaced.has(group.message.notificationId)).map((group) => ({
     kind: "group",
     id: group.id,
     timestamp:

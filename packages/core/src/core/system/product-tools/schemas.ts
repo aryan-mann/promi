@@ -25,10 +25,12 @@ export const threads = s.obj({
   offset: s.opt(s.int({ minimum: 0, description: "Skip this many results; for read, page back from the newest." })),
   include_archived: s.opt(s.bool({ description: "list/search: include archived threads (default false)." })),
 });
-/** Main can organize other threads. Delegators can only change their workers’ visibility. */
+/** Main can organize other threads. Coordinator cleanup is separate from ordinary updates. */
 export const thisThread = s.obj({
-  operation: s.oneOf(["read", "update"]),
-  conversation_id: s.opt(s.str({ minLength: 1, maxLength: 256, description: "Main Chat: organize another thread. Parents and coordinators: only change visibility of their delegated workers." })),
+  operation: s.oneOf(["read", "update", "workers", "archive_workers", "restore_workers"], { description: "Coordinators: workers previews this project's threads and exclusions. Archive/restore only your own idle delegated background workers, with one user confirmation. No stopping, deletion or acceptance." }),
+  worker_ids: s.opt(s.arr(id, { minItems: 1, maxItems: 50, uniqueItems: true, description: "Required for archive_workers and restore_workers. Optional filter for workers. Explicit IDs only." })),
+  offset: s.opt(s.int({ minimum: 0, maximum: 1000000, description: "workers only: next page of 50." })),
+  conversation_id: s.opt(s.str({ minLength: 1, maxLength: 256, description: "Main Chat: organize another thread. Parents and coordinators: only for delegated visibility. For coordinator cleanup use worker_ids instead." })),
   title: s.opt(text(120)), description: s.opt(text(1000, 0)), emoji: s.opt(text(32)),
   archived: s.opt(s.bool()),
   visibility: s.opt(s.oneOf(["foreground", "background"], { description: "Change a delegated thread only when the human asks. Cannot override their own choice." })),
@@ -100,6 +102,7 @@ export const settings = s.union([
   s.obj({ kind: s.lit("describe"), key: settingKey }),
   s.obj({ kind: s.lit("read"), key: settingKey, operation: s.opt(text(80)), input: s.opt(s.unknown()) }),
   s.obj({ kind: s.lit("update"), key: settingKey, operation: text(80), input: s.unknown(), revision: s.opt(s.int({ minimum: 0, description: "From describe" })) }),
+  s.obj({ kind: s.lit("authorize_plugin"), key: settingKey, field: s.lit("apiKey"), revision: s.opt(s.int({ minimum: 0, description: "From describe" })) }),
   s.obj({ kind: s.lit("request_secret"), key: text(160), purpose: s.opt(text(300, 0)), replace: s.opt(s.bool()) }),
 ]);
 const trigger = s.union([

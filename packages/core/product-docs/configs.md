@@ -8,7 +8,7 @@ Promi exposes configuration as independent resources rather than mirroring Setti
 2. Use `kind: "describe"` with the chosen `key` to get its value, revision and operations.
 3. For an additional bounded read, use `kind: "read"` with an operation from the description.
 4. Only when the user asks for a change, call `settings` with `kind: "update"`, the `key`, the `operation`, its exact `input`, and the current `revision`.
-5. To have the user save a key or password, use `kind: "request_secret"`; it returns only a reference, never the value.
+5. For plugin keys, use `kind: "authorize_plugin"` with the enabled plugin key, field and revision for [private setup and approval](promi://features/vault.md). `request_secret` saves a standalone key without granting access.
 6. Wait for user confirmation and the tool result before claiming success.
 
 Every model-requested mutation is runtime-validated, confirmed by the user, and checked for a stale revision before commit. Credential values are never configuration inputs or read results.

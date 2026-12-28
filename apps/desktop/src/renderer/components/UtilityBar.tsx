@@ -2,8 +2,7 @@ import { AppRoute } from "../../../scripts/app-routes.mjs";
 import type { CoreStateEnvelope } from "@promi/protocol";
 import { useQuery } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
-import { AlarmClock, ArrowUpRight, ChevronRight, MessagesSquare, PanelLeftClose, PanelLeftOpen, Plus, Search, SlidersHorizontal, VenetianMask } from "lucide-react";
-import { SETTINGS_GROUP_ICONS } from "../settings-icons.js";
+import { AlarmClock, ArrowUpRight, ChevronRight, KeyRound, type LucideIcon, MessagesSquare, MonitorCog, Plug, Puzzle, PanelLeftClose, PanelLeftOpen, Plus, Search, SlidersHorizontal, Sparkles, VenetianMask } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { activityStateOptions, automationStateOptions, bootstrapStateOptions, chatStateOptions, useCoreConnection } from "../app-state-query.js";
 import { setBrowserTabAttentionCount } from "../pwa-identity.js";
@@ -11,8 +10,7 @@ import { unreadBadgeText } from "../chat-unread.js";
 import { selectWaitingChatIds } from "../chat-organization.js";
 import { chatRailAttention } from "../chat-rail-attention.js";
 import { scheduleSnoozeExpiry } from "../chat-snooze.js";
-import { SETTINGS_PAGES, type SettingsGroupId, type SettingsView } from "../settings-layout.js";
-import { useAvailableSettingsGroups } from "./AppSettings.js";
+import { SETTINGS_PAGES, type SettingsView } from "../settings-layout.js";
 import { SettingsDraftProvider, useSettingsDirty, useSettingsLeaveGuard } from "./SettingsDraftGuard.js";
 import { assetUrl } from "../asset-url.js";
 import { Link } from "@tanstack/react-router";
@@ -228,16 +226,6 @@ function NavIslandContents({ newChat, chats, search, automationsActive, onOpenAu
   useEffect(() => { if (settingsOpen) { if (mobile) setNavOpen(false); else dismiss(); } }, [settingsOpen, mobile, dismiss, setNavOpen]);
   usePagePanelTurns(island, { page: settingsOpen || Boolean(automationsActive), settingsOpen, mobile });
   usePhoneIslandReveal(island, mobile, navOpen, setNavOpen);
-  // Settings drills down: groups, then a group's pages. The breadcrumb on top steps back.
-  const [settingsGroup, setSettingsGroup] = useState<SettingsGroupId>();
-  useEffect(() => { if (peek !== "settings") setSettingsGroup(undefined); }, [peek]);
-  const settingsGroups = useAvailableSettingsGroups();
-  const openGroup = settingsGroups.find((group) => group.id === settingsGroup);
-  const title = peek === "settings" && openGroup
-    ? <nav className="peek-breadcrumb" aria-label="Settings path">
-      <button type="button" className="peek-breadcrumb-link" onClick={() => setSettingsGroup(undefined)}>Settings</button>
-      <ChevronRight aria-hidden="true" /><span aria-current="page">{openGroup.label}</span>
-    </nav> : undefined;
   // ⌘/Ctrl+K opens the island's search (raising it first on a phone), or closes it again.
   const hasSearch = search !== undefined && search !== null;
   const { open: openPeek, close: closePeek } = island;
@@ -268,7 +256,7 @@ function NavIslandContents({ newChat, chats, search, automationsActive, onOpenAu
       onClick={() => island.toggle(id)} {...(mobile ? {} : { onActivate: activate[id] })} onHover={() => island.hoverOpen(id)}>{icon}</PeekIslandButton>;
   return <PeekIsland state={island} side="left" label="Promi" semanticId="nav-island" testId="utility-bar"
     id="mobile-nav-island" revealed={mobile ? navOpen : undefined}
-    panelLabel={peek ? NAV_PEEK_LABELS[peek] : ""} title={title}
+    panelLabel={peek === "settings" ? "Settings shortcuts" : peek ? NAV_PEEK_LABELS[peek] : ""}
     openAction={peek === "settings" || peek === "automations" ? <Button unstyled type="button" className="peek-island-action"
       aria-label={`Open ${NAV_PEEK_LABELS[peek]}`} title={`Open ${NAV_PEEK_LABELS[peek]}`} onClick={activate[peek]}>
       <ArrowUpRight aria-hidden="true" />
@@ -287,8 +275,7 @@ function NavIslandContents({ newChat, chats, search, automationsActive, onOpenAu
     {peek === "chats" ? <div className="nav-peek-chats">{chats}</div>
       : peek === "search" ? <div className="nav-peek-search">{search}</div>
       : peek === "automations" ? <AutomationsPeek onOpen={activate.automations} />
-        : <SettingsPeek groups={settingsGroups} group={openGroup} onGroup={setSettingsGroup}
-          onOpen={(view) => { dismiss(); openSettings(view); }} />}
+        : <SettingsShortcuts onOpen={(view) => { dismiss(); openSettings(view); }} />}
   </PeekIsland>;
 }
 
@@ -335,31 +322,21 @@ function AutomationsPeek({ onOpen }: { onOpen(): void }) {
   );
 }
 
-function SettingsPeek({ groups, group, onGroup, onOpen }: {
-  groups: ReturnType<typeof useAvailableSettingsGroups>;
-  group: ReturnType<typeof useAvailableSettingsGroups>[number] | undefined;
-  onGroup(id: SettingsGroupId): void;
-  onOpen(view: SettingsView): void;
-}) {
-  if (group) {
-    return <div className="nav-peek-list" data-semantic-id="settings-group-pages">
-      {group.pages.map((view) => {
-        const page = SETTINGS_PAGES[view];
-        return <button key={view} type="button" className="nav-peek-row nav-peek-page" onClick={() => onOpen(view)}>
-          <span className="nav-peek-page-text"><span className="island-row-title">{page.label}</span><small>{page.description}</small></span>
-          <ChevronRight className="island-row-chevron" aria-hidden="true" />
-        </button>;
-      })}
-    </div>;
-  }
-  return <div className="nav-peek-list" data-semantic-id="settings-groups">
-    {groups.map((entry) => {
-      const Icon = SETTINGS_GROUP_ICONS[entry.id as SettingsGroupId];
-      return <button key={entry.id} type="button" className="nav-peek-row" data-icon onClick={() => onGroup(entry.id as SettingsGroupId)}>
+const SETTINGS_SHORTCUTS = [
+  { view: "vault", Icon: KeyRound },
+  { view: "plugins", Icon: Puzzle },
+  { view: "connections", Icon: Plug },
+  { view: "models", Icon: Sparkles },
+  { view: "maintenance", Icon: MonitorCog },
+] as const satisfies readonly { view: SettingsView; Icon: LucideIcon }[];
+
+function SettingsShortcuts({ onOpen }: { onOpen(view: SettingsView): void }) {
+  return <div className="nav-peek-list" data-semantic-id="settings-shortcuts">
+    {SETTINGS_SHORTCUTS.map(({ view, Icon }) => (
+      <button key={view} type="button" className="nav-peek-row" data-icon onClick={() => onOpen(view)}>
         <Icon className="nav-peek-row-icon" aria-hidden="true" />
-        <span className="island-row-title">{entry.label}</span>
-        <ChevronRight className="island-row-chevron" aria-hidden="true" />
-      </button>;
-    })}
+        <span className="island-row-title">{SETTINGS_PAGES[view].label}</span>
+      </button>
+    ))}
   </div>;
 }

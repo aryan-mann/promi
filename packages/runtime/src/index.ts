@@ -14,3 +14,4 @@ export { createSchedules, Schedules, validateSchedule, canonicalSchedule, parseC
 export { ScheduleRoots, assertScheduleCheckLeaseRequest, type ScheduleBinding, type ScheduleProduct, type ScheduleCheckLease, type ScheduleCheckLeaseRequest } from "./schedule-targets";
 export type { UntilCheckBinding } from "./schedules";
 export { createUntilCodemode, isProductUntilReady, type UntilCodemodeOptions } from "./until-codemode";
+export { createEventFilter, type FilterDecision } from "./event-filter";

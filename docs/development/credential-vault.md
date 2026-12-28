@@ -20,7 +20,11 @@ string interpolator. Product instructions: [Credentials Vault](promi://features/
   to `packages/core/src/core/vault/http.ts`, with contract/generation
   fencing, bounded bodies, no-store responses, fixed errors and KDF admission limits. There is no
   read-value route. `/requests/:id` completes a live private input ticket, not a generic response.
-- `packages/core/src/core/vault/requests.ts`: interactive `vault_request` accepts only key
+- `system/product-tools/plugin-key-approval.ts`: `settings` → `authorize_plugin` presents the
+  enabled plugin's declared `apiKey` access in `CredentialSelection`. Private setup, creation and
+  unlock use the existing Vault forms. A host approval is bound to the displayed Vault ID, unlock
+  epoch, selected UUID/revision and hosts. See [plugin keys](plugin-keys.md).
+- `packages/core/src/core/vault/requests.ts`: interactive `settings` → `request_secret` accepts only key
   name/operation/purpose. Form values
   travel directly to private HTTP; the model sees saved/cancelled and a reference. No automation
   run gets this UI-dependent tool. A generic response cannot manufacture a successful private save.

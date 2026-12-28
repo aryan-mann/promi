@@ -22,6 +22,7 @@ export interface VaultReferenceInputProps {
   requiredHosts?: readonly string[];
   /** The surrounding row already shows the label; keep it for screen readers only. */
   hideLabel?: boolean;
+  autoFocus?: boolean;
 }
 
 /** A complete credential reference only, never interpolation in arbitrary text. */
@@ -29,7 +30,7 @@ export function VaultReferenceInput(props: VaultReferenceInputProps) {
   return <ReferenceEditor key={`${props.value}\u0000${Boolean(props.disabled)}`} {...props} />;
 }
 
-function ReferenceEditor({ value, onChange, label = "Vault reference", disabled = false, keyHints, allowEmpty = true, requiredHosts = [], hideLabel = false }: VaultReferenceInputProps) {
+function ReferenceEditor({ value, onChange, label = "Vault reference", disabled = false, keyHints, allowEmpty = true, requiredHosts = [], hideLabel = false, autoFocus = false }: VaultReferenceInputProps) {
   const { status, keys, connection, client } = useVaultMetadata();
   const allow = useVaultPrivateAction();
   const [focused, setFocused] = useState(false);
@@ -86,7 +87,7 @@ function ReferenceEditor({ value, onChange, label = "Vault reference", disabled 
           setFocused(false);
         }
       }} onKeyDown={(event) => { if (event.key === "Enter" && committable && !partial) { commit(draft); setFocused(false); } }}>
-        <CommandInput id={id} value={draft} onValueChange={(next) => { setDraft(next); setFocused(true); }} maxLength={164} disabled={disabled || !unlocked}
+        <CommandInput id={id} autoFocus={autoFocus} value={draft} onValueChange={(next) => { setDraft(next); setFocused(true); }} maxLength={164} disabled={disabled || !unlocked}
           placeholder={unlocked ? "Search your keys" : "Vault unavailable"} autoComplete="off" spellCheck={false} aria-describedby={`${id}-hint`} aria-invalid={invalid || missing} />
         {focused && unlocked && !disabled ? <CommandList aria-label="Saved vault keys" className="vault-reference-list">
           <CommandEmpty>{keys.isPending ? "Loading saved keys…" : "No matching saved keys."}</CommandEmpty>

@@ -17,9 +17,8 @@ export abstract class PluginManagerMutations extends PluginManagerPublication {
     const { identity } = candidate.declaration ? this.nativeIdentity(candidate) : this.resourceIdentity(candidate.plugin);
     return { plugin: id, identity };
   }
-  /** Saves the change straight away and applies it in the background. Applying waits for
-   * running chats to finish, which can take a while, so the caller never waits on it: the
-   * plugin shows as "installing" until then, and an apply failure shows on the plugin. */
+  /** Save first. Rebind unchanged native entry points independently of other
+   * chats; queue actual registry/resource changes behind the drained barrier. */
   async update(id: string, update: PluginUpdate, { waitForApply = false } = {}): Promise<PluginState> {
     assertOutsideNativeTask("Updating plugin settings");
     if (this.options.mode === "disabled") throw new Error("Plugins are disabled in pluginless v1; no action was performed");
@@ -28,6 +27,7 @@ export abstract class PluginManagerMutations extends PluginManagerPublication {
     if (this.closed) throw new Error("Plugin host closed");
     const c = this.candidate(id);
     const validated = update.configuration === undefined ? undefined : this.validateConfigurationUpdate(id, update.configuration);
+    const wasEnabled = this.isEnabled(id);
     const hot = update.preference !== undefined && !validated && isBrowserOnly(c) && !this.reloadNeeded.has(id);
     const browserSource = hot && update.preference !== "disabled" ? this.describeResourceSource(c.plugin) : undefined;
     if (update.preference !== undefined) {
@@ -62,16 +62,41 @@ export abstract class PluginManagerMutations extends PluginManagerPublication {
     if (update.preference !== undefined || validated) pluginProgress("saved");
     this.failures.delete(id);
     this.applyErrors.delete(id);
-    // Editing configuration of an off/unloaded plugin does not touch any live runtime
-    // extension, so save immediately without waiting on the publication barrier.
-    if (
-      update.preference === undefined
-      && validated
-      && !this.loaded.has(id)
-      && !this.resourceSources.has(id)
-      && !this.plan(c).eligible
-      && !this.reloadNeeded.has(id)
-    ) {
+    const loaded = this.loaded.get(id);
+    const admitted = this.options.withSettingsAdmission, plan = this.plan(c);
+    if (admitted && !this.pendingMutations && !this.mutationReserved && !this.reloadNeeded.has(id)
+      && !this.pendingApplyIds.has(id) && loaded && (wasEnabled || loaded.dormant)
+      && this.canRebindSettings(c, loaded, !wasEnabled || !plan.eligible)) {
+      if (!plan.wanted || this.isEnabled(id)) {
+        if (!plan.wanted) loaded.dormant = true;
+        // A disabled source is fenced synchronously. Leave only its inert
+        // registration until a safe Reload can uninstall it.
+        this.publish();
+        return this.snapshot().find(p => p.id === id)!;
+      }
+      const requested = this.configSlice(id);
+      let applied = false;
+      try {
+        await settingsPluginActivation.exit(() => admitted(() => this.enqueue(async () => {
+          if (this.configSlice(id) !== requested) throw new Error("Plugin settings changed");
+          applied = await this.rebindSettings(c, loaded);
+        })));
+      } catch {
+        const message = "Plugin settings were saved but couldn’t be applied. Reload resources to retry.";
+        this.applyErrors.set(id, message);
+        this.publish();
+        throw new Error(message);
+      }
+      if (applied) {
+        this.publish();
+        const state = this.snapshot().find(p => p.id === id)!;
+        if (!state.enabled || this.configSlice(id) !== requested || this.loaded.get(id)?.source === loaded.source) throw new Error("The plugin changed while applying settings.");
+        return state;
+      }
+    }
+    // Editing configuration of an off/unloaded plugin does not touch any live runtime.
+    if (update.preference === undefined && validated && !loaded && !this.resourceSources.has(id)
+      && !this.plan(c).eligible && !this.reloadNeeded.has(id)) {
       this.publish();
       return this.snapshot().find(p => p.id === id)!;
     }

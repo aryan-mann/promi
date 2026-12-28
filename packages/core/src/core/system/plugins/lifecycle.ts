@@ -287,12 +287,21 @@ export class PluginLifecycle {
       }
       try {
         pluginStage("copy-check");
-        if (!approvedCopy) return await this.dispatch(request);
+        // A waiting activation or rollback may have changed while its card was open.
+        // Check inside the reservation, including the exact data risk reviewed in Settings.
+        const reviewed = "reviewed" in request ? request.reviewed : undefined;
+        if (!approvedCopy && !reviewed) return await this.dispatch(request);
         if (request.action === "prepare") throw new Error("This operation does not select a copy");
         const { action, plugin } = request;
         const check = () => {
           const selected = this.loadTarget(plugin, action);
-          if (selected?.id !== approvedCopy.id || selected.digest !== approvedCopy.digest) throw new Error("The approved copy changed; review it again");
+          if (approvedCopy && (selected?.id !== approvedCopy.id || selected.digest !== approvedCopy.digest)) throw new Error("The approved copy changed; review it again");
+          if (reviewed) {
+            const data = this.read({ readOnly: true }).plugins[plugin]?.data;
+            if (selected?.id !== reviewed.id || data?.version !== reviewed.data?.version || data?.copy !== reviewed.data?.copy) {
+              throw new Error("The plugin copy or its data changed. Review it again.");
+            }
+          }
         };
         check();
         this.reviewedWrite = check;

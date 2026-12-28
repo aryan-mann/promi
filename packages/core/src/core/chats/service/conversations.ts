@@ -2,7 +2,7 @@ import { measurePerformance } from "../../lifecycle/performance.js";
 import { isDeepStrictEqual } from "node:util";
 import { randomUUID } from "node:crypto";
 import type * as P from "@promi/protocol";
-import { cancelCurrent, type AgentChange } from "@promi/runtime";
+import { cancelCurrent, type AgentChange, type EntryRecord } from "@promi/runtime";
 import { AgentDoc, configure, defineDoc, type Conversation, type ConversationId, type Tx } from "@promi/runtime/native";
 import { assertLegacySealed } from "@promi/runtime/history";
 import { AppError } from "../../transport/errors.js";
@@ -124,7 +124,7 @@ export class ChatConversations {
           !row.snoozedTill && row.kind === "chat" && !this.options.automations.isRunChat(row.id) &&
           (row.parentRelation === "subthread" || (!row.parentChatId && workers.has(row.id)))) {
         try {
-          if (await hasDelegatedHandoff(conversation, row)) delegated.push(row.id);
+          if (delegatedBy((await conversation.entries({ order: "ascending" }, 4, undefined, bg)).items, row)) delegated.push(row.id);
         } catch {
           this.host.diagnostic("storage", "Could not verify an older thread’s origin; it remains in the foreground.");
         }
@@ -366,13 +366,13 @@ export class ChatConversations {
 }
 
 /** No history scan or title heuristics. An unknown origin stays foreground. */
-async function hasDelegatedHandoff(conversation: Conversation, row: StoredSession): Promise<boolean> {
-  const page = await conversation.entries({ order: "ascending" }, 4, undefined, bg);
-  const first = page.items.find(entry => !isContextEntry(entry));
-  if (first?.kind !== "promi.handoff") return false;
+export function delegatedBy(entries: readonly EntryRecord[], row: StoredSession): string | undefined {
+  const first = entries.find(entry => !isContextEntry(entry));
+  if (first?.kind !== "promi.handoff") return undefined;
   const data = first.data;
-  if (!data || typeof data !== "object" || Array.isArray(data) || data.author !== "assistant") return false;
+  if (!data || typeof data !== "object" || Array.isArray(data) || data.author !== "assistant") return undefined;
   const source = data.source;
-  return !!source && typeof source === "object" && !Array.isArray(source) && typeof source.chatId === "string" &&
-    !!source.chatId && source.chatId !== row.id && (!row.parentChatId || row.parentChatId === source.chatId);
+  if (!source || typeof source !== "object" || Array.isArray(source) || typeof source.chatId !== "string" ||
+      !source.chatId || source.chatId === row.id || (row.parentChatId && row.parentChatId !== source.chatId)) return undefined;
+  return source.chatId;
 }

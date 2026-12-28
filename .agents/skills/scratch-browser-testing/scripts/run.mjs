@@ -1,7 +1,7 @@
 import { execFile, spawn } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
-import { access, mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { access, mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -11,9 +11,10 @@ const repository = fileURLToPath(new URL("../../../..", import.meta.url));
 const args = process.argv.slice(2);
 const agentBrowser = args[0] === "--agent-browser";
 const [driverPath, chromiumPath, scenarioPath, ...extra] = agentBrowser ? args.slice(1) : args;
+const shots = extra.length === 2 && extra[0] === "--screenshots" && !agentBrowser && isAbsolute(extra[1]) ? extra[1] : undefined;
 if (driverPath === "--help" && !chromiumPath) {
-  console.log("Usage: node .agents/skills/scratch-browser-testing/scripts/run.mjs [--agent-browser] /path/to/driver /path/to/chromium /path/to/scenario.mjs");
-} else if (extra.length || ![driverPath, chromiumPath, scenarioPath].every(value => value && isAbsolute(value))) {
+  console.log("Usage: node .agents/skills/scratch-browser-testing/scripts/run.mjs [--agent-browser] /path/to/driver /path/to/chromium /path/to/scenario.mjs [--screenshots /existing/task/artifacts]");
+} else if ((extra.length && !shots) || ![driverPath, chromiumPath, scenarioPath].every(value => value && isAbsolute(value))) {
   console.error("Supply absolute paths to an installed Playwright module (or executable with --agent-browser), a Chromium executable, and a trusted scenario module. See --help.");
   process.exitCode = 2;
 } else if (process.env.PROMI_SCRATCH_BROWSER_WORKER !== "1") {
@@ -137,7 +138,23 @@ if (driverPath === "--help" && !chromiumPath) {
       context.setDefaultTimeout(10_000);
       context.setDefaultNavigationTimeout(15_000);
       const page = await context.newPage();
-      await Promise.race([scenario.run({ page, origin, allowFixtureOrigin, faux: fixture.faux, signal: controller.signal }), aborted]);
+      // Explicit opt-in only. Keep the profile disposable and never forward the parent's environment.
+      const output = shots && await mkdtemp(join(await realpath(shots), "screens-"));
+      const capture = output && (async name => {
+        controller.signal.throwIfAborted();
+        if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(name)) throw new Error("Use a short screenshot label");
+        const url = new URL(page.url());
+        if (url.origin !== origin || url.pathname !== "/" || await page.locator('input[type="password"]:visible').count()) {
+          throw new Error("Only capture synthetic, non-private chat views");
+        }
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        const png = await page.screenshot({ animations: "disabled", caret: "hide", type: "png" });
+        await writeFile(join(output, `${name}.png`), png, { flag: "wx", mode: 0o600 });
+      });
+      const createChat = async () => (await fixture.view()).id;
+      await Promise.race([scenario.run({ page, origin, allowFixtureOrigin, faux: fixture.faux, signal: controller.signal,
+        createChat, capture }), aborted]);
+      if (output) console.log(`Screenshots: ${output}`);
     }
     console.log("Scratch browser scenario passed.");
   } catch {

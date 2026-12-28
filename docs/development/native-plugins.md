@@ -11,7 +11,8 @@ Do not turn every historical package on or resolve legacy package aliases to sim
 registry/secure wrapper and the product's single admission gate. `packages/core/src/core/system/plugins/callers.ts`
 retains genuine kernel root proofs and issues page calls as ordinary native owned tool tasks.
 `packages/core/src/core/system/plugins/services.ts` provides source-owned metadata, including the existing Todo metadata
-service. There is no second Harness, AgentSession or shadow queue.
+service. Interactive non-page callers can locate the shared artifacts directory through
+`plugin.metadata.artifactsDir`. This is a location, not a trust or disclosure grant. There is no second Harness, AgentSession or shadow queue.
 
 A plugin's `com.promi.native` entry returns an actual native extension through
 `@promi/runtime/plugins`. Source/content consent grants trusted local Node code execution,
@@ -62,7 +63,21 @@ without Reload.
 ## Publication and Reload
 
 Settings can save preferences before application. Browser-only changes can take effect immediately.
-Changes to callable resources wait for a quiet window while other chats remain usable. Overlapping
+For ordinary settings, the manager reuses the verified factory and the same secured registration
+under ordinary lifecycle admission, never changing the Pi registry. Fresh bindings have distinct
+source revisions, invocation scopes and credential consumers. Compare tool metadata, section
+keys and model filters before switching; no new code, changed skill paths, providers, MCP
+servers or host-only tools here. A simple off switch may leave an inert registration excluded
+from root selection until Reload. Re-enabling still needs exact consent.
+
+Root prompt preparation pins source revisions by native conversation and run, not by open tab
+or HTTP submit. A queued follow-up or wake picks up the latest binding independently. During
+the old turn, keep previously rendered section text, not old authority: deny calls that would
+cross the settings boundary. Revocation can reject in-flight results. Check with two held model
+replies, change settings, then run an idle chat and release one queued follow-up before the
+other reply ends. Check the unchanged permission guard and rejection of the old source proof.
+
+Changes to the native registry or shared resources wait for a quiet window. Overlapping
 Reload requests share that wait until discovery starts. Ordinary Reload retains sources with verified
 unchanged identity, content, configuration and setup. Recovery reloads sources afresh. The gate pauses
 new admissions for publication, verifies drain, refreshes skills and templates and rebinds changed

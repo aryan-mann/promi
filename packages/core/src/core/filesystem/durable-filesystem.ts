@@ -9,7 +9,7 @@ import { closedHostActionEnvironment } from "../system/product-tools/host-action
 import type { AppPaths } from "@promi/config";
 import type { BashSupervisor } from "../bash/supervisor.js";
 import type { ProductConfigStore } from "../config/store.js";
-import { isProductDocumentationReference, resolveProductDocumentationPath } from "../prompts/product-docs.js";
+import { isProductDocumentationReference, PLUGIN_DOCUMENTATION_PREFIX, readPluginDocumentation, resolveProductDocumentationPath, type PluginDocumentationLookup } from "../prompts/product-docs.js";
 import { isResourceUrl } from "../chats/resource-urls.js";
 import { createSandboxedBashOperations } from "../bash/sandbox.js";
 import type { TrustedDirectoryPolicy } from "./trusted-directories.js";
@@ -28,6 +28,7 @@ export function durableFilesystem(options: {
   until?(): ReturnType<typeof createNativePlatformUntil> | undefined;
   productDocumentationRoot?: string;
   developmentDocumentationRoot?: string;
+  pluginDocumentation?: PluginDocumentationLookup;
   /** skill:// and prompt:// addresses for a chat; see resource-urls.ts. */
   resource?(chatId: string, url: string): string;
 }) {
@@ -56,6 +57,7 @@ export function durableFilesystem(options: {
       if (!identity || identity.child) throw new Error("Unknown filesystem principal");
       if (isProductDocumentationReference(request.path)) {
         if (request.operation !== "read") throw new Error("Product documentation is read-only");
+        if (request.path.startsWith(PLUGIN_DOCUMENTATION_PREFIX)) return { text: readPluginDocumentation(request.path, options.pluginDocumentation) };
         return resolveProductDocumentationPath(request.path, options.productDocumentationRoot, options.developmentDocumentationRoot);
       }
       if (isResourceUrl(request.path)) {

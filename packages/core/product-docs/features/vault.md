@@ -23,15 +23,17 @@ address. This Vault password is separate from the browser-login password.
 
 ## Set up a plugin from chat
 
-For a supported credential-aware plugin, ask Promi to enable/configure it and request the key
-privately. The `settings` tool opens the host-owned Vault form (`request_secret`) for setup,
-unlock and key selection, then asks you to approve the setting change that uses it. You approve the plugin field and exact destination; the
-model receives status and a reference, never the value. A saved key alone grants nothing.
+For an enabled plugin with a saved-key field, ask in chat to connect it or reapprove it.
+Use `settings` to describe the plugin, then `kind: "authorize_plugin"` with the same `key`
+(`plugin.<id>`), its declared `field` and the current `revision`. The private card can set up
+or unlock Vault, suggest a saved key, or create one. Review the plugin, key, field, destination
+and all HTTPS hosts. Adding hosts changes the key's permissions for every approved plugin that
+also declares those hosts. Declining access doesn't delete a key you chose to save.
 
-If setup is interrupted after publication starts, the plugin stays unavailable with a recovery
-marker. Ask to retry its private selection; an ordinary setting edit cannot pretend approval
-finished. Successful setup requests reload across chats without recording or testing an account.
-This does not make arbitrary provider/MCP/plugin fields credential-aware.
+Saving a key alone (`request_secret`) doesn't approve it for a plugin. An unchanged key can be
+approved again without reloading. Changing the selected key may be pending; wait for the result.
+Ready means local permission, not a successful remote login. After a restart use the card again
+if access is locked or needs approval. Never copy a secret into chat or a tool call.
 
 ## Unlock and recovery
 

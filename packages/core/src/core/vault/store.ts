@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
-  vaultAutoLockSchema, type VaultAutoLock, parseVaultReference, vaultKeySchema, vaultReferenceSchema, vaultDescriptionSchema, vaultKeyHintsSchema, vaultKeyHostsSchema,
-  type VaultEntryMetadata, type VaultKeyList, type VaultStatus,
+  vaultAutoLockSchema, type VaultAutoLock, parseVaultReference, vaultKeySchema, vaultReferenceSchema, vaultDescriptionSchema, vaultKeyHintsSchema, vaultKeyHostAllowed, vaultKeyHostsSchema,
+  type VaultEntryMetadata, type VaultKeyList, type VaultStatus, type VaultHostApproval,
 } from "@promi/protocol";
 
 import { WorkerVaultCodec, type VaultCodec } from "./codec.js";
@@ -103,6 +103,8 @@ export interface VaultBindingOptions extends VaultOperationOptions {
 }
 
 export interface VaultBindingSetOptions extends VaultOperationOptions {
+  /** Internal only. Must come from an explicit key-wide host approval, not a plugin update body. */
+  hostApproval?: VaultHostApproval;
   expectedEntryId: string;
   assertCurrent?: () => void;
 }
@@ -765,6 +767,7 @@ export class CredentialVault {
   ): Promise<void> {
     const selected = consumers.map(item => ({ ...item }));
     const expectedEntryId = options.expectedEntryId;
+    const approval = options.hostApproval && structuredClone(options.hostApproval);
     const assertCurrent = options.assertCurrent;
     const guardScope = () => {
       try { assertCurrent?.(); } catch { throw new VaultError("ABORTED"); }
@@ -785,6 +788,17 @@ export class CredentialVault {
       if (!entry) throw new VaultError("NOT_FOUND");
       if (entry.id !== expectedEntryId) throw new VaultError("STALE_REVISION");
       const data = this.next(session.data);
+      if (approval) {
+        this.expectedEpoch(approval.epoch);
+        if (session.data.vaultId !== approval.vaultId) throw new VaultError("STALE_EPOCH");
+        const selectedEntry = data.entries.find(item => item.id === expectedEntryId);
+        if (!selectedEntry) throw new VaultError("NOT_FOUND");
+        const additions = input(vaultKeyHostsSchema, approval.hosts).filter(host => !vaultKeyHostAllowed(selectedEntry.hosts, host));
+        if (additions.length) {
+          selectedEntry.hosts = input(vaultKeyHostsSchema, [...new Set([...selectedEntry.hosts, ...additions])]);
+          selectedEntry.updatedAt = this.time();
+        }
+      }
       data.bindings = data.bindings.filter(binding => !binding.consumer.startsWith(prefix));
       if (data.bindings.length + selected.length > MAX_BINDINGS) throw new VaultError("LIMIT_EXCEEDED");
       for (const item of selected) data.bindings.push({ ...item, reference, entryId: entry.id });
@@ -858,12 +872,14 @@ export class CredentialVault {
     }, options);
   }
 
-  /** Mint once per host operation; never pass this authority to wire/config/plugin input. */
-  acquireBoundUse(consumer: string, reference: string, options?: VaultOperationOptions): Promise<VaultBoundUse> {
+  /** Mint once per host operation; never pass this authority to wire/config/plugin input.
+   * Passive background work must not move the idle deadline. Subsequent use is already passive. */
+  acquireBoundUse(consumer: string, reference: string, options?: VaultOperationOptions & { passive?: boolean }): Promise<VaultBoundUse> {
+    const renew = !options?.passive;
     let capability: VaultBoundUse | undefined;
     return this.run(async (operation) => {
       input(consumerInput, consumer); input(vaultReferenceSchema, reference);
-      const session = this.active(operation);
+      const session = this.active(operation, renew);
       const binding = session.data.bindings.find(b => b.consumer === consumer && b.reference === reference);
       const entry = binding && session.data.entries.find(e => e.id === binding.entryId);
       if (!entry || entry.key !== parseVaultReference(reference)) throw new VaultError("UNBOUND");

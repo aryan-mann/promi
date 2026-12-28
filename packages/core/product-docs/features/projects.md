@@ -21,6 +21,12 @@ Use `notify` with `to: "project"` from a worker or `to: "parent"` from a [sub-th
 
 Batched reviews follow fifteen quiet minutes. Prompt reviews, including urgent updates other than passive information, wait for a safe boundary without interrupting ongoing work. A human turn can consume the pending context first. Repeated identical ready, blocker and completion reports are deduplicated. Notifications are attributed to their sender, never a human instruction.
 
+## Closing background threads
+
+Ask the coordinator to preview cleanup. It can count open background, open foreground and archived threads, and show which threads qualify and why others do not. Background is a visibility choice, not evidence that work has stopped. Only the coordinator’s own delegated background threads qualify. A pin, a human visibility choice or title, a snooze, running or queued work, a scheduled return, a pending approval, a reported blocker, an active watch or a managed live session can keep a thread open. Check for unresolved questions and external services such as a demo running in a separate terminal; these may not be visible to Promi.
+
+Review the selected threads together before confirming. Promi checks again and skips changed threads instead of stopping work. Archiving preserves history, files and links. It never signals acceptance or happens automatically on `ready`. Ask the coordinator to undo the batch or restore selected threads it archived. This also requires confirmation and leaves separately archived threads alone. Neither action wakes workers.
+
 ## Threads and moves
 
 Start a thread from the project menu or use `notify` with `to: "new"`, `project_id` and `autostart: true` to start work now. Otherwise the new chat waits. See [Chats](promi://features/chats.md) for creation approvals. Project threads are siblings, not nested. A project `/fork` creates a sibling with its own folder. A user-requested move via `this_thread` keeps the transcript and existing files in place. Reopen to change working directory. Moving a sub-thread into a project makes it a project thread. Coordinators, temporary and automation chats can't move.

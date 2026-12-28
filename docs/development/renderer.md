@@ -45,6 +45,18 @@ See `docs/message-queue.md` for uncertain delivery.
   component function or accept arbitrary UI code. Show credential availability, not values.
   Don't expand preload beyond core connection discovery.
 
+## Persistent chat UI
+
+**No large sticky UI except during a Promi rebuild.** Only an active Promi rebuild may keep a progress card visible. Unpin it on success, failure or cancellation. Keep the confirmation and final result inline, not sticky.
+
+For everything else on desktop and mobile, do not pin status cards, banners or panels to the transcript or composer. Show nothing by default. If ongoing activity needs a visible control, use at most one small `ComposerChip` per feature in the existing strip. Group related items behind a count. Open details and actions only on request, without pushing the conversation aside. Hide the chip when nothing remains.
+
+For example, three unexpired watches share one **3 watches** chip. Expired watches take no space. Pause lives in the popover and checks the owner and displayed revision.
+
+## Decision cards
+
+Keep requests for a decision inline, not sticky. Use `CardFaces` for optional technical details. Keep the question, consequences and approval controls on the front. The inactive face is inert. Do not place private fields on the back. Match asynchronous updates by host receipt, never by display name. A tool returning approval is not evidence that the change applied. A failed status read can be retried; an uncertain mutation cannot be replayed.
+
 ## Generated message context
 
 Keep the person's own words readable as Markdown. When a UI adds structured context to a

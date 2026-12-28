@@ -15,6 +15,8 @@ Settings and the live tools show which capabilities are available and which appr
 
 ## Where to go
 
+- [Event subscriptions](promi://subscriptions.md) — collect while a chat sleeps, inspect silent history or queue a review.
+
 - [Inline displays](promi://ui.md) and [React apps](promi://apps.md) — choosing a surface, presets, components and permissions.
 
 - [Chats](promi://features/chats.md) — Main Chat, regular, temporary, and automation-run contexts; links to the chat list, sub-threads, voice mode, commands and check-ins.

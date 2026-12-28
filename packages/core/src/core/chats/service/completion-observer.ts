@@ -70,7 +70,9 @@ export class ChatCompletionObserver {
       const row = this.options.store.get(owner.publicId); if (!row) continue;
       const roleEpoch = this.options.store.productRoleEpoch(owner.publicId);
       if (!(await this.options.native.engine.snapshot(CompletionHead, conversationId, bg))?.imported) await this.options.native.engine.commit(tx => migrateCompletions(tx, conversationId), bg);
+      const settled = this.options.plugins.observePluginTurn(conversationId);
       const live = await this.options.native.engine.snapshot(LiveDoc, conversationId, bg);
+      if (!live?.run) settled();
       const agent = await this.options.native.engine.snapshot(AgentDoc, conversationId, bg);
       // An archived native conversation is not the current public chat. Never
       // copy its old model back over a newly published rewind/replay branch.

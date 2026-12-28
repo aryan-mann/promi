@@ -1,0 +1,34 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "discord",
+  "version": "0.0.1",
+  "description": "Follow Discord mentions, channels, threads and recent edits. Read context, reply with files and GIFs, post progress and react. Writes are immediate; a subscription never authorizes posting.",
+  "extensions": {
+    "com.promi": {
+      "displayName": "Discord",
+      "category": "Optional features",
+      "defaultEnabled": false,
+      "docs": "./docs",
+      "native": { "contract": 1, "entry": "./com.promi/tools/main.mjs" },
+      "configuration": {
+        "schema": {
+          "type": "object",
+          "properties": {
+            "apiKey": {
+              "type": "string",
+              "title": "Discord bot token",
+              "description": "Create a bot in the Discord Developer Portal. Save its raw bot token in Vault for discord.com, without the Bot prefix. Never use a personal login.",
+              "default": "",
+              "format": "secret-ref",
+              "keyHints": ["discord.bot"],
+              "credentialEndpoint": "https://discord.com/api/v10/",
+              "credentialAuth": { "header": "Authorization", "prefix": "Bot " }
+            }
+          },
+          "required": [],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}

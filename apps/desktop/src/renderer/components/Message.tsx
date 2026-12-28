@@ -3,7 +3,13 @@ import type { AppInteraction, AppInteractionResponse } from "@promi/protocol";
 import {
   ChevronDown,
   ChevronRight,
+  CircleAlert,
+  CircleCheck,
+  CircleMinus,
+  Clock3,
   Copy,
+  Info,
+  LoaderCircle,
   FastForward,
   History,
   MessageCircleQuestionMark,
@@ -44,6 +50,7 @@ import {
   presentToolActivities,
   type PresentedToolActivity,
 } from "../tool-presentation.js";
+import { lifecycleIndicator } from "../tool-presentation/app-tools.js";
 import { Bubble, BubbleContent } from "./ui/bubble.js";
 import { Button } from "./ui/button.js";
 import { TranscriptImage } from "./ChatImage.js";
@@ -79,6 +86,16 @@ import { formatDuration } from "./WorkingDuration.js";
 import { useReadAloud } from "../voice/read-aloud.js";
 import { AgentMark } from "./AgentMark.js";
 
+const lifecycleIcons = { working: LoaderCircle, pending: Clock3, stopped: CircleMinus, error: CircleAlert, success: CircleCheck, notice: Info };
+
+function LifecycleLabel({ state, children }: { state: keyof typeof lifecycleIcons; children: string }) {
+  const Icon = lifecycleIcons[state];
+  return <span className="lifecycle-label" data-state={state} data-semantic-id="lifecycle-activity">
+    <Icon aria-hidden="true" className={state === "working" ? "spin" : undefined} />
+    {children}
+  </span>;
+}
+
 function ToolDetail({
   activity,
   longDescription,
@@ -86,6 +103,7 @@ function ToolDetail({
   const [open, setOpen] = useWorkDisclosure(false);
   const canvas = useOptionalCanvas();
   const links = canvas?.toolLinks?.filter((link) => link.tool === activity.toolName) ?? [];
+  const lifecycle = lifecycleIndicator(activity);
   return (
     <div className="tool-detail">
       <Button unstyled
@@ -98,8 +116,10 @@ function ToolDetail({
           className={open ? "tool-caret open" : "tool-caret"}
           aria-hidden="true"
         />
-        <span>{longDescription}</span>
-        <ToolStatusIcon status={activity.status} />
+        {lifecycle ? <LifecycleLabel state={lifecycle}>{longDescription}</LifecycleLabel> : <>
+          <span>{longDescription}</span>
+          <ToolStatusIcon status={activity.status} />
+        </>}
       </Button>
       {canvas && links.length > 0 ? (
         <div className="tool-links">
@@ -346,16 +366,20 @@ const WorkDurationLabel = memo(function WorkDurationLabel({
 
 /** A summary only: inline forms stay mounted once in the full activity history. */
 function LatestToolPreview({ entry, onExpand }: { entry: ToolWorkEntry; onExpand(): void }) {
-  const presentation = presentToolActivities([normalizeWorkToolEntry(entry)]);
+  const activity = normalizeWorkToolEntry(entry);
+  const presentation = presentToolActivities([activity]);
+  const lifecycle = lifecycleIndicator(activity);
   const description = presentation.activities.length === 1
     ? presentation.activities[0]?.longDescription ?? presentation.summary
     : presentation.summary;
   return (
     <div className="work-latest" data-semantic-id="latest-tool-preview" data-status={presentation.status}>
       <Button unstyled type="button" className="work-latest-head" onClick={onExpand} title="Show all activity" aria-expanded={false}>
-        {/* Keyed by its text, so each new step blurs in instead of swapping in place. */}
-        <span key={description} className="work-latest-text">{description}</span>
-        <ToolStatusIcon status={presentation.status} />
+        {lifecycle ? <LifecycleLabel state={lifecycle}>{description}</LifecycleLabel> : <>
+          {/* Keyed by its text, so each new step blurs in instead of swapping in place. */}
+          <span key={description} className="work-latest-text">{description}</span>
+          <ToolStatusIcon status={presentation.status} />
+        </>}
       </Button>
     </div>
   );

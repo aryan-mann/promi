@@ -630,6 +630,7 @@ describe("SessionStore", () => {
         "queued_messages",
         "review_comments",
         "tags",
+        "worker_archive_receipts",
       ]);
     } finally {
       database.close();

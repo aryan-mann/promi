@@ -18,6 +18,8 @@ import { mcpLifecycleSchema, promiFilePath } from "./schemas.js";
 const promiExtensionFields = {
   /** Native code contract is separate from UI/resource compatibility versions. */
   native: z.object({ contract: z.literal(1), entry: z.string().regex(/^\.\/com\.promi\/(?:[A-Za-z0-9_-][A-Za-z0-9._-]*\/)*[A-Za-z0-9_-][A-Za-z0-9._-]*\.mjs$/u), hostTools: z.array(z.string().min(1).max(128)).max(100).optional(), providers: z.array(z.string().min(1).max(64)).max(32).optional() }).strict(),
+  /** Public setup and usage guides, readable even when this plugin is off. */
+  docs: z.string().max(240).regex(/^(?:\.\/)?[a-zA-Z0-9][a-zA-Z0-9._-]*(?:\/[a-zA-Z0-9][a-zA-Z0-9._-]*)*$/u),
   displayName: z.string().min(1).max(120),
   category: z.string().min(1).max(80),
   /** On until the user turns it off. Plugins are off by default. */

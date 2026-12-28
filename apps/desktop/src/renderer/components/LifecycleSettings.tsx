@@ -1,9 +1,10 @@
-import { cancelLifecycle, confirmLifecycle, fetchLifecycleStatus, interruptLifecycle, prepareLifecycle } from "@promi/client";
-import type { LifecycleAction, LifecyclePhase, LifecyclePrepareResult, SupervisorStatus } from "@promi/protocol";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cancelLifecycle, confirmLifecycle, interruptLifecycle, prepareLifecycle } from "@promi/client";
+import type { LifecycleAction, LifecyclePhase, LifecyclePrepareResult } from "@promi/protocol";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Hammer, LoaderCircle, type LucideIcon, Power, Square, Undo2, X } from "lucide-react";
+import { lifecycleStatusOptions } from "../lifecycle-query.js";
 import { SettingsIconButton, SettingsInfo, SettingsRow } from "./SettingsSection.js";
 import { SettingsReloadButton } from "./SettingsReloadButton.js";
 import { Button } from "./ui/button.js";
@@ -33,23 +34,6 @@ const phases: Record<LifecyclePhase, string> = {
   installing: "Installing dependencies", building: "Building update", draining: "Waiting for active work", cancelling: "Cancelling…",
   stopping: "Stopping", starting: "Starting", publishing: "Finishing update", succeeded: "Complete", failed: "Failed", cancelled: "Cancelled",
 };
-const electronStatus: SupervisorStatus = {
-  supported: false, reason: "Use the launcher to restart this app.",
-  generation: null, rollbackAvailable: false, job: null,
-  applicationState: "stopped", availableActions: [], recoveryRequired: false,
-};
-
-function lifecycleStatusOptions() {
-  return queryOptions({
-    queryKey: ["host", "lifecycle"],
-    queryFn: ({ signal }) => window.promi ? Promise.resolve(electronStatus) : fetchLifecycleStatus(signal),
-    // Host status stays available while the application is restarting.
-    refetchInterval: 2_000,
-    refetchOnMount: "always",
-    retry: false,
-  });
-}
-
 /** Read host availability at the failure UI without depending on core state. */
 export function SupervisorRecoveryLink() {
   const { data } = useQuery(lifecycleStatusOptions());

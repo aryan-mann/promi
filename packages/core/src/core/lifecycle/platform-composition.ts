@@ -12,11 +12,12 @@ import type { ProductPrincipal } from "../system/product-tools/tool-contracts.js
 import { NativeScheduleMaintenance } from "../scheduling/schedule-maintenance.js";
 
 export const NATIVE_PLATFORM_PRODUCT_TOOLS = Object.freeze([
-  "notify", "automations", "plugins",
+  "notify", "automations", "plugins", "subscriptions",
 ]);
 /** Intersect with actual plugin enablement; not a replacement permission policy. */
 export function nativePlatformProductEnabled(name: string, principal: ProductPrincipal): boolean {
   if (!NATIVE_PLATFORM_PRODUCT_TOOLS.includes(name) || principal.role === "subagent") return false;
+  if (name === "subscriptions" && (principal.unattended || principal.temporary || principal.automation)) return false;
   return true;
 }
 export function createNativePlatformSchedules(host: NativeScheduleHost, until?: NativeUntilAdmission) {

@@ -202,7 +202,9 @@ export class NativeProductConfigOwner {
   private plugin(call: ProductCall, plugin: P.PluginState): Setting {
     const properties = Object.fromEntries(Object.entries(plugin.configurationSchema?.properties ?? {}).map(([name, property]) =>
       [name, property.type === "string" && property.format === "secret-ref"
-        ? { ...property, description: `${property.description ? `${property.description} ` : ""}A saved key: the reference returned by settings request_secret, or "" to stop using one. Never the key itself.` }
+        ? { ...property, description: `${property.description ? `${property.description} ` : ""}${name === "apiKey"
+          ? 'Use settings kind authorize_plugin for private key selection and host approval, or configure with "" to clear.'
+          : 'A saved reference only. Configuring a reference does not authorize use.'} Never supply a secret.` }
         : property]));
     const mutations: Record<string, Setting["mutations"][string]> = {};
     if (plugin.canDisable) {
@@ -221,6 +223,10 @@ export class NativeProductConfigOwner {
           if (!Object.keys(values).length) throw new Error("Nothing to change");
           for (const name of Object.keys(values)) {
             if (!Object.hasOwn(properties, name)) throw new Error(`${plugin.name} has no setting ${name}`);
+            const property = properties[name];
+            if (name === "apiKey" && property?.type === "string" && property.format === "secret-ref" && values[name] !== "") {
+              throw new Error(`Choose a key separately with settings kind authorize_plugin, key plugin.${plugin.id}, field ${name}.`);
+            }
           }
           this.o.service.validatePluginConfiguration(plugin.id, values);
           return this.pluginChange(call, plugin, { configuration: values }, `Change ${plugin.name} settings?`);
@@ -229,7 +235,7 @@ export class NativeProductConfigOwner {
     }
     return {
       key: `plugin.${plugin.id}`, title: plugin.name, schemaVersion: 1, enabled: plugin.enabled,
-      description: `${plugin.description} Changes apply once running chats, including this one, finish their current work.`,
+      description: `${plugin.description}${plugin.documentation ? ` Setup and usage: ${plugin.documentation}` : ""} Each chat picks up settings on its next turn. Loading code or changing tools can take longer.`,
       keywords: [plugin.category, "plugin", "add-on"],
       snapshot: () => pluginSnapshot(plugin), reads: snapshotReads(pluginValue), mutations,
     };
@@ -243,13 +249,13 @@ export class NativeProductConfigOwner {
       if (!current || pluginSnapshot(current).revision !== before.revision ||
           (target && this.o.service.pluginSettingsTarget(plugin.id).identity !== target.identity)) throw new Error(`${plugin.name} changed during approval; ask again`);
     };
-    const message = update.preference === "enabled" ? "Any code it includes runs with your account's access. Changes that affect running chats apply after their current work." : "Changes that affect running chats apply after their current work.";
+    const message = update.preference === "enabled" ? "Any code it includes runs with your account's access. Loading new tools may need to wait for running work." : update.preference === "disabled" ? "This stops new calls immediately. It can’t undo actions already sent." : "Each chat picks up the change on its next turn. Changes to the tool list may need to wait for running work.";
     return { confirmation: { title, message,
       details: { label: "Change", format: "json", content: JSON.stringify({ plugin: plugin.id, ...update, ...(target && { source: target.identity }) }, null, 2) } },
       commit: () => {
         recheck();
         call.assertCurrent();
-        // Plugin changes wait for every chat, this one included, to be idle; never await that from a tool.
+        // Publication runs outside native tasks. A registry change may need to drain the asking turn.
         this.o.service.queueChatChange(call.principal.chatId, plugin.name, async () => {
           recheck();
           if (update.preference === "disabled") revokeSettingsPluginApproval(plugin.id);
@@ -342,7 +348,7 @@ export class NativeProductConfigOwner {
   }
 }
 
-function pluginSnapshot(plugin: P.PluginState) {
+export function pluginSnapshot(plugin: P.PluginState) {
   const value = { enabled: plugin.enabled, preference: plugin.preference, status: plugin.status,
     ...(plugin.message ? { problem: plugin.message } : {}), configuration: plugin.configuration ?? {} };
   return { value, revision: configValueRevision([value, plugin.source, plugin.canDisable, plugin.configurationSchema]) };

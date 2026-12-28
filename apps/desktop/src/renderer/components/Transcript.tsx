@@ -28,6 +28,7 @@ import { uiActivityTitle } from "../tool-presentation.js";
 import { ChatImageSession } from "./ChatImage.js";
 import { Interaction } from "./Interaction.js";
 import { CHAT_RENDER_MODES } from "./chat-render-modes.js";
+import { outstandingRebuild, RebuildProgress } from "./RebuildProgress.js";
 import { Operation } from "./Operation.js";
 import { TranscriptOpenedAtProvider } from "./TranscriptOpenedAt.js";
 import { TranscriptTimeline } from "./TranscriptTimeline.js";
@@ -103,6 +104,7 @@ export const Transcript = memo(function Transcript({
   const [historyControlSlot, setHistoryControlSlot] = useState<HTMLDivElement | null>(null);
   // The transcript remounts per chat, so this marks when the user opened it.
   const [openedAt] = useState(Date.now);
+  const rebuild = useMemo(() => outstandingRebuild(messages), [messages]);
   const generationActive = streaming || phase === "compaction" || phase === "retry";
   const previousScrollTopRef = useRef(0);
   const userScrolledUpDuringGenerationRef = useRef(false);
@@ -208,6 +210,10 @@ export const Transcript = memo(function Transcript({
                 unreadDivider={unreadDivider}
               />
             )}
+
+            {rebuild && !loading && <MessageScrollerItem messageId={rebuild.receiptId} key={rebuild.receiptId}>
+              <RebuildProgress jobId={rebuild.jobId} />
+            </MessageScrollerItem>}
 
             {interactions.map((interaction) => {
               if (interaction.kind === "ui" && interaction.presentation.kind === "html") return null;

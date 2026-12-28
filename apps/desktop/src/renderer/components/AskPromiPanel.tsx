@@ -28,6 +28,7 @@ import { ExtensionUiPanels } from "./ExtensionUi.js";
 import { PeekHeaderActions, PeekIsland, PeekIslandButton, type PeekIslandState, usePeekIsland } from "./PeekIsland.js";
 import { PendingWork } from "./PendingWork.js";
 import { RecoveredDraftBanner, useRecoveredDraftOffer } from "./RecoveredDraftOffer.js";
+import { SubscriptionChip } from "./SubscriptionChip.js";
 import { Transcript } from "./Transcript.js";
 import { WorkExpansionProvider } from "./WorkExpansion.js";
 import { ReadAloudProvider } from "../voice/read-aloud.js";
@@ -544,6 +545,11 @@ function PanelConversation({ host, context, onHeadPointerDown, defaultPinned }: 
         onLoadOlder={history.loadOlder}
       />
       <ComposerOverlay>
+        {mainChatId && <div className="composer-context-float">
+          <div className="composer-top-action">
+            <SubscriptionChip key={mainChatId} sessionId={mainChatId} readOnly={!state?.attached || Boolean(error)} />
+          </div>
+        </div>}
         <div className="queued-messages pending-conversation-work" data-semantic-id="pending-conversation-work">
           <ExtensionUiPanels sessionId={mainChatId} placement="aboveEditor" />
           {mainChatId && state ? <PendingWork sessionId={mainChatId} items={state.snapshot.pendingWork} interrupting={busy} /> : null}

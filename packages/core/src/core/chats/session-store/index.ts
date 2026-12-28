@@ -167,6 +167,36 @@ export class SessionStore {
     return chats.setArchived(this.state, this, id, archived);
   }
 
+  workerArchiveOwned(id: string, coordinator: string): boolean {
+    return !!this.state.database.prepare(`SELECT 1 FROM worker_archive_receipts
+      WHERE chat_id = ? AND coordinator_id = ? AND role_epoch = ?`).get(id, coordinator, this.productRoleEpoch(id));
+  }
+
+  /** Unlike ordinary archive, never cascade, retire or abort. The caller holds the native
+   * work check and rechecks the exact approved product rows under this writer lock. */
+  archiveWorkers(coordinator: string, ids: readonly string[], archived: boolean, eligible: (id: string) => boolean): string[] {
+    const changed: string[] = [];
+    this.state.write(db => {
+      this.state.refreshIfChanged();
+      const update = db.prepare(`UPDATE chats SET archived = ? WHERE id = ? AND archived <> ?
+        AND kind = 'chat' AND pinned = 0 AND temporary = 0 AND user_managed_title = 0
+        AND id IN (SELECT chat_id FROM chat_visibility WHERE visibility = 'background' AND set_by = 'model')
+        AND id IN (SELECT t.chat_id FROM project_threads t JOIN projects p ON t.project_id = p.id
+          WHERE p.coordinator_chat_id = ? AND p.archived = 0)
+        AND NOT EXISTS (SELECT 1 FROM chats child JOIN chat_subthreads s ON s.chat_id = child.id WHERE child.parent_chat_id = chats.id)`);
+      const remove = db.prepare("DELETE FROM worker_archive_receipts WHERE chat_id = ?");
+      const insert = db.prepare("INSERT INTO worker_archive_receipts(chat_id, coordinator_id, role_epoch) VALUES (?, ?, ?)");
+      for (const id of ids) {
+        if (id === coordinator || !eligible(id) || (!archived && !this.workerArchiveOwned(id, coordinator))) continue;
+        if (!update.run(Number(archived), id, Number(archived), coordinator).changes) continue;
+        remove.run(id);
+        if (archived) insert.run(id, coordinator, this.productRoleEpoch(id));
+        changed.push(id);
+      }
+    });
+    return changed;
+  }
+
   /** Clear every chat's own `/display` choice; returns how many chats had one. */
   clearDisplayModes(): number {
     return chats.clearDisplayModes(this.state);

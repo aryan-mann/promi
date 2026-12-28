@@ -32,7 +32,7 @@
             "readUrl": {
               "type": "string",
               "title": "Page reading",
-              "description": "Which service read_url sends a page's address to, to get it back as Markdown. Jina Reader opens pages in a browser, so it handles pages built by JavaScript; Defuddle and markdown.new are lighter. Off removes the tool. Reload applies a change.",
+              "description": "Which service read_url sends a page's address to, to get it back as Markdown. Jina Reader opens pages in a browser, so it handles pages built by JavaScript; Defuddle and markdown.new are lighter. Switching Off removes the tool and may need to wait for running work.",
               "enum": [
                 "jina",
                 "defuddle",
@@ -58,7 +58,7 @@
             "apiKey": {
               "type": "string",
               "title": "Jina API key",
-              "description": "Optional. A free key from jina.ai, saved in the Vault, lets Jina Reader read sites it blocks for keyless use and raises its rate limit. Only Jina Reader uses it. Reload applies a change.",
+              "description": "Optional. A free key from jina.ai, saved in the Vault, lets Jina Reader read sites it blocks for keyless use and raises its rate limit. Only Jina Reader uses it.",
               "format": "secret-ref",
               "credentialEndpoint": "https://r.jina.ai/",
               "keyHints": [

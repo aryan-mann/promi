@@ -38,7 +38,7 @@ taken from this codebase.
 
 ## Non-negotiables
 
-- Never launch the app to verify a change. Follow [repository verification](../../../docs/development/verification.md); desktop builds require explicit permission.
+- Use [isolated verification](../../../docs/development/verification.md#approval-boundaries) without asking. Never launch or restart a live instance just to verify a change.
 - Validate everything crossing a process boundary with the Zod schemas in `@promi/protocol`,
   at the boundary only. Inside the renderer, use the parsed types.
 - User-visible strings describe what the user can do, never how the app is built. No mention of Pi,

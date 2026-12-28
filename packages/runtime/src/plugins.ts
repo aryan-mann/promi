@@ -9,6 +9,8 @@ export { registerNativePluginCommands, nativePluginCommands } from "./plugin-com
 export type { NativePluginCommand, NativeCommandCompletion, NativeCommandReadContext, NativeCommandContext } from "./plugin-commands.js";
 export { registerNativePluginChannels, nativePluginChannels, withNativePluginChannelRegistration } from "./plugin-channels.js";
 export type { NativePluginChannel, NativePluginChannelContext } from "./plugin-channels.js";
+export { registerNativePluginEventSources, nativePluginEventSources, withNativePluginEventSourceRegistration } from "./plugin-event-sources.js";
+export type { NativeEventSource } from "./plugin-event-sources.js";
 export { registerNativePluginProviders, nativePluginProviders, subscribeNativePluginProviders } from "./plugin-providers.js";
 export type { NativeProviderConfig, NativeProviderModelConfig, NativePluginProviderRegistrar } from "./plugin-providers.js";
 export { createPiProviderCompat } from "./plugin-pi-compat.js";

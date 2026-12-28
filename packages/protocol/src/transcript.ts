@@ -101,6 +101,8 @@ export const SessionHistoryItemSchema = Type.Union([
     // Retained for old snapshots. New transcript projections leave this empty.
     content: Type.String({ maxLength: 60_000 }),
     urgent: Type.Optional(Type.Boolean()),
+    // Presentation-only link to the exact earlier host note. Never authorizes a change.
+    pluginProgressId: Type.Optional(Type.String({ pattern: "^[a-f0-9]{64}$" })),
     notificationId: Type.Optional(Type.String({ pattern: "^[a-f0-9-]{32,64}$" })),
     source: Type.Object({
       chatId: identifier, title, runId: Type.Optional(identifier),

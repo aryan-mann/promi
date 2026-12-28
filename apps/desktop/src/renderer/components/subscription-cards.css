@@ -1,0 +1,38 @@
+.subscription-popover[data-slot="popover-content"] {
+  width: min(340px, var(--available-width, 90vw), calc(100vw - 24px));
+  max-height: min(320px, 50dvh, var(--available-height, 50dvh));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0;
+  gap: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.subscription-popover > .subscription-error { padding: 10px 14px; }
+.subscription-card + .subscription-card { border-top: 1px solid var(--border); }
+.subscription-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  padding: 12px 14px;
+  flex: none;
+}
+.subscription-card .card-back { contain: size; max-height: none; }
+.subscription-heading, .subscription-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.subscription-heading { min-height: 22px; font-size: 14px; }
+.subscription-heading svg { width: 16px; height: 16px; flex: none; color: var(--text-dim); }
+.subscription-card[data-status="listening"] .subscription-heading svg { color: var(--success-text); }
+.subscription-heading svg[data-problem="true"], .subscription-error { color: var(--danger-text); }
+.subscription-target, .subscription-impact { color: var(--text-dim); font-size: 12.5px; }
+.subscription-target { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.subscription-actions { justify-content: space-between; flex-wrap: wrap; }
+.subscription-actions > [role="status"] { flex: 1 1 155px; min-width: 0; }
+.subscription-actions > button { min-height: 32px; }
+@media (pointer: coarse) { .subscription-actions > button { min-height: 40px; } }

@@ -32,7 +32,7 @@ Use the `plugins` tool. It is not offered to automation runs or temporary chats.
 
 Browser-only plugins (stylesheets and standalone Canvas pages) can install, switch versions, turn
 on or off, and be removed or restored during a reply. A panel with tool or native channel access
-is not treated as browser-only. Changes that affect running chats still wait for an idle window
+is not treated as browser-only. Replacing native code or shared resources still waits for an idle window
 without interrupting them. When a chat requests a plugin change,
 Promi posts a progress note and wakes that chat to review the outcome at its next safe boundary.
 The note is attributed to Promi, not the user, and does not approve another action. If the selected copy can't load, Promi keeps it waiting and restores the previous selection.
@@ -50,14 +50,21 @@ deleted once a newer one is live. Source history belongs in the source folder (G
 An installed copy must be self-contained: symbolic links are refused, `.git` is not copied, and every
 path in the manifest must stay inside the folder.
 
+## Help before activation
+
+Declare `"docs": "./docs"` inside `extensions["com.promi"]` to offer an optional guide in Settings discovery. Use a folder inside the plugin. Its nonempty `index.md` is required. A plugin named `reading-list` publishes `promi://plugin/reading-list/index.md`; link further pages using full addresses like `promi://plugin/reading-list/setup.md`. The name is the manifest name, not the display name. Use lowercase filenames, no queries or fragments. Only unlinked UTF-8 Markdown files are served, at most 48 KiB and 2,000 lines per page.
+
+These pages can be read when the plugin is **off**. Keep them public: no secrets, personal paths or private state. Start with prerequisites, what the user approves, how to verify success and what to do if setup stalls. Use [private key setup](promi://plugins/settings.md) for credentials. A guide is not a skill or permission to act.
+
 ## Layout
 
 ```text
 reading-list/
   plugin.json                   Manifest: name, version, description, Promi settings
+  docs/index.md                Required entry page if you declare docs
   skills/reading-list/SKILL.md  Optional: instructions for the model
   com.promi/                    Files only Promi reads
-    entry.mjs                   The code: tools, prompt sections, slash commands
+    entry.mjs                   The code: tools, prompt sections, commands, event sources
     ui/<page>.html              Optional: canvas pages (see promi://plugins/pages.md)
     ui/<component>.xml          Optional: native message UI
     theme.css                   Optional: an app-wide stylesheet (promi://plugins/styles.md)
@@ -106,7 +113,8 @@ reading-list/
 
 The code itself is described in [plugin code basics](promi://plugins/code.md). Each kind has its own
 page: [skills](promi://plugins/skills.md), [tools](promi://plugins/tools.md),
-[slash commands](promi://plugins/commands.md), [settings](promi://plugins/settings.md),
+[slash commands](promi://plugins/commands.md), [event sources for chat subscriptions](promi://plugins/event-sources.md),
+[settings](promi://plugins/settings.md),
 [credentials](promi://plugins/credentials.md), [file viewers](promi://plugins/file-viewers.md),
 [chat panels](promi://plugins/panels.md), [sidebar pages](promi://plugins/sidebar-pages.md) and
 [app-wide styles](promi://plugins/styles.md). Page kinds share [how pages work](promi://plugins/pages.md).

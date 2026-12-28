@@ -13,6 +13,7 @@ import type { NativePluginManagerOptions } from "./manager.js";
 export const NATIVE_APPLICATION_ASSETS = Object.freeze([
   { root: "built-in-plugins/todo-board", source: "Optional" },
   { root: "built-in-plugins/computer-use", source: "Optional" },
+  { root: "built-in-plugins/discord", source: "Optional" },
   { root: "built-in-plugins/pi-web-search", source: "Optional" },
   { root: "built-in-plugins/time-awareness", source: "Core" },
 ] as const);

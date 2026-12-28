@@ -23,6 +23,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { api } from "./api.js";
 import { deferredWaitsKey } from "./deferred-waits-query.js";
+import { subscriptionsKey } from "./subscriptions-query.js";
 import { markChatBootstrapPhase, markDisconnect } from "./chat-open-profiler.js";
 
 export const coreConnectionKey = ["core", "connection"] as const;
@@ -201,7 +202,7 @@ export async function invalidateCoreState(
       ? [refreshQueries(queryClient, chatSearchKey(connection))]
       : []),
     ...(sections.includes("activity")
-      ? [refreshQueries(queryClient, deferredWaitsKey(connection))]
+      ? [refreshQueries(queryClient, deferredWaitsKey(connection)), refreshQueries(queryClient, subscriptionsKey(connection))]
       : []),
   ]);
 }
@@ -244,7 +245,10 @@ export function applyStateInvalidation(
   if (event.section === "settings") invalidateVaultRevision(queryClient, connection, event.revision);
   // This separate read can lag the section cache even when that cache is already current,
   // but must only invalidate when the activity revision advances (or on first observation/error).
-  if (event.section === "activity") invalidateDeferredWaitsRevision(queryClient, connection, event.revision);
+  if (event.section === "activity") {
+    invalidateDeferredWaitsRevision(queryClient, connection, event.revision);
+    invalidateDerivedRevision(queryClient, subscriptionsKey(connection), event.revision);
+  }
   const current = queryClient.getQueryData<CoreStateEnvelope>(key);
   if (current && current.revision >= event.revision) return;
   void refreshQueries(queryClient, key, true);

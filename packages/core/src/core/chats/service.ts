@@ -267,6 +267,8 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
 
   notify(actor: NativeProductActor, request: NotificationRequest, check?: () => void): Promise<NotificationDelivery> { return this.notifications.notify(actor, request, check); }
   /** Host notes are passive unless an exact, user-approved change asks for a completion review. */
+  subscriptionIdle(id: string) { return this.notifications.subscriptionIdle(id); }
+  subscriptionNote(batch: import("../subscriptions/store.js").Envelope, check: () => void) { return this.notifications.subscriptionNote(batch, check); }
   hostNote(id: string, title: string, content: string, delivery?: { id: string; identity: string; wake?: boolean }): Promise<void> { return this.notifications.hostNote(id, title, content, delivery); }
   /** Persist the result obligation before dispatch; a receipt never authorizes replay. */
   queueChatChange(chatId: string, label: string, run: () => Promise<{ title: string; content: string }>, diagnostic?: PluginOperation): void {

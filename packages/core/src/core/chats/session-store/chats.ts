@@ -107,6 +107,7 @@ export function setArchived(
   if (!store.get(id)) return [];
   const changed = new Set<string>();
   state.write((database) => {
+    database.prepare("DELETE FROM worker_archive_receipts WHERE chat_id = ?").run(id);
     const own = database.prepare("UPDATE chats SET archived = ? WHERE id = ? AND archived <> ?")
       .run(archived ? 1 : 0, id, archived ? 1 : 0);
     if (Number(own.changes) > 0) changed.add(id);

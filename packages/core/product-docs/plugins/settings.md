@@ -13,14 +13,19 @@ without configurable fields still have settings so page access can be managed.
 
 ## Set up from chat
 
-Ask, for example: **"Turn on Voice with Cohere and let me add its API key privately."**
+Ask, for example: **"Turn on my dictionary plugin and let me approve its key here."**
 Promi uses the `settings` tool: it describes `plugin.<id>` to find its declared settings, then
-asks you to approve the exact change (`enable`, `disable` or `configure`). For a saved-key field it
-first opens the private key form with `request_secret`, which returns only a reference, and puts
-that reference in the setting. Never put a key or password in chat or in setting values.
+asks you to approve the exact change (`enable`, `disable` or `configure`). For a saved-key field,
+first enable the plugin and set any destination options. Then use `settings` with `kind: "authorize_plugin"`,
+`key: "plugin.<id>"`, the declared `field` and current `revision`. The [private card](promi://features/vault.md)
+lets you unlock, create or choose a key and approve the required hosts. To clear a key use `configure`
+with an empty string. Never put a key or password in chat or in setting values.
 
-A change applies once running chats, including the one that asked, finish their current work, and
-the result appears in that chat. Confirming that you want a plugin on also approves its code; there is no second prompt.
+Wait for the result in the asking chat. For settings that keep the same tools and resources,
+new and idle chats can use the change immediately. Each busy chat picks it up on its own next
+turn, even if another chat is still working. Access can be revoked immediately, so a call
+using the old settings may be refused. Loading code or changing shared tools or resources can
+still require a quiet moment. Confirming that you want a plugin on also approves its code.
 
 ## How to add them
 

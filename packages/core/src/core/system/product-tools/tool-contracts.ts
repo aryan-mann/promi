@@ -63,16 +63,19 @@ export type PresentationInput = { kind: "file"; config: { path: string } } | { k
 export type ConfigRead = {} | { action: "search"; query?: string } | { action: "describe"; config: string } | { action: "read"; config: string; operation: string; input?: unknown };
 export interface ConfigMutation { config: string; operation: string; expectedRevision?: number; input: unknown }
 export interface ProductDomains {
+  subscriptions?(call: ProductCall, input: import("../../subscriptions/parameters.js").Request): Promise<ProductJson>;
   ui: {
     inspect(call: ProductCall, input: import("@promi/protocol").PromiUiInput): Promise<ProductObject>;
     questions(call: ProductCall, questions: Question[], title?: string): Promise<{ status: "cancelled" } | { status: "answered"; value: unknown }>;
   };
   vault: {
+    authorizePlugin(call: ProductCall, input: { key: string; field: string; revision?: number }): Promise<ProductJson>;
     /** Host-managed VaultRequests flow. Private submission stays on the private HTTP owner. */
     request(call: ProductCall, input: { key: string; operation: "save" | "replace"; purpose?: string }): Promise<{ status: "cancelled" } | { status: "saved"; reference: string }>;
   };
   threads: {
     read(call: ProductCall, request: ProductObject): Promise<ProductJson>;
+    workers(call: ProductCall, operation: "workers" | "archive_workers" | "restore_workers", ids?: readonly string[], offset?: number): Promise<ProductJson>;
     /** Pure preparation: trim titles and validate model+effort before asking. No mutation/inference. */
     prepareCreate(call: ProductCall, chats: CreationInput[]): Promise<ProductPlan>;
     update(call: ProductCall, chats: ProductObject[]): Promise<ProductJson>;

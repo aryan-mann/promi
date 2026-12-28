@@ -8,6 +8,7 @@
 @import "./components/recent-chat-rail.css";
 @import "./components/image-lightbox.css";
 @import "./components/message-ui.css" layer(promi);
+@import "./components/lifecycle-chat.css" layer(promi-layout);
 @import "./components/composer-actions.css" layer(promi);
 @import "./components/voice-mode.css" layer(promi);
 @import "./components/mobile-chat-controls.css";

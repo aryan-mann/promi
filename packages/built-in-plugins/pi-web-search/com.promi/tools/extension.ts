@@ -5,7 +5,7 @@ import { readUrlSetting } from "./read-url.ts";
 
 const createPlugin: NativePluginFactory = host => {
   // url_context only works where the provider reads URLs itself.
-  registerToolModelFilters(host, { url_context: model => supportsUrlContext(model) });
+  registerToolModelFilters(host, { url_context: supportsUrlContext });
   return createNativeWebSearch({
     async readConfig(): Promise<NativeWebConfig> {
       // The plugin's own setting is the only place a dedicated search model is chosen.

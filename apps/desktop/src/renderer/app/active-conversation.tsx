@@ -34,6 +34,7 @@ import { ChatVisibilityAction } from "../components/ChatVisibilityAction.js";
 import { ChatResourcesControl } from "../components/ChatResources.js";
 import { Composer, costSummaryLabel, type ComposerDisabledReason } from "../components/Composer.js";
 import { ComposerChatChip } from "../components/ComposerChatChip.js";
+import { SubscriptionChip } from "../components/SubscriptionChip.js";
 import { ComposerChip } from "../components/ComposerChip.js";
 import { ComposerModelSelector } from "../components/ComposerModelSelector.js";
 import { ComposerOverlay } from "../components/ComposerOverlay.js";
@@ -442,6 +443,8 @@ export function ActiveConversation({
                 {!askPromiRoute && !askPanelVisible ? <AskPromiUnreadPill sessionId={profileSessionId} onOpen={onOpenAskPanel} /> : null}
                 {composerTopAction}
                 <ExtensionUiPanels sessionId={activeSessionId} placement="aboveEditor" />
+                {activeSessionId && activeSessionId === displaySessionId && <SubscriptionChip sessionId={activeSessionId}
+                  readOnly={!authoritativeTranscript || sessionLoading || protocolReconnecting} />}
                 <ChatResourcesControl sessionId={activeSessionId} />
                 {modelMissing ? visibilityAction : null}
                 {!mobile ? chatOptions : null}

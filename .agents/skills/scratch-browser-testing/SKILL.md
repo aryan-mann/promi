@@ -1,6 +1,6 @@
 ---
 name: scratch-browser-testing
-description: Run an explicitly authorized Promi browser smoke test in headless Chromium with a fresh, disposable profile. Use for real clicks, uploads, Settings, connection flows, reload, and reconnect behavior that core E2E alone cannot verify.
+description: Run a local Promi browser smoke test in headless Chromium with a fresh, disposable profile. Use for real clicks, uploads, Settings, connection flows, reload, and reconnect behavior that core E2E alone cannot verify.
 ---
 
 # Scratch browser testing
@@ -9,7 +9,7 @@ Use the built Promi UI with a fresh core and headless Chromium. Click what a per
 
 ## Before starting
 
-- Read the repo's [launch rules](../../../AGENTS.md) and [verification guide](../../../docs/development/verification.md). Get the human's **explicit, one-time permission** to start this specific scratch browser run. This skill isn't permission to launch, install, sign in, contact an external service, or start or restart a live instance.
+- Read the repo's [launch rules](../../../AGENTS.md) and [verification guide](../../../docs/development/verification.md). Run and repeat isolated local scenarios, including screenshots of synthetic states, **without asking first**. This does not cover installations, sign-in, external services or live instances.
 - Choose the exact interaction and expected outcome. Use synthetic data and the scripted provider. Don't copy chats, queues, settings, grants, plugins, credentials, browser storage, or any production state into the fixture. For MCP/OAuth use a local synthetic service; a separate real-account test needs separate permission and a human-owned sign-in flow.
 - Use an already available, trusted Playwright module (with `BrowserContext.routeWebSocket`) and a compatible Chromium executable. If either is missing, stop and ask before installing or downloading it. Don't add ad hoc dependencies to the shared checkout or launch with Chromium's sandbox disabled.
 
@@ -26,6 +26,10 @@ node .agents/skills/scratch-browser-testing/scripts/run.mjs \
 ```
 
 The [runner](scripts/run.mjs) uses a clean child environment, temporary HOME/profile/workspace/registry, the real core and browser proxy, an ephemeral loopback port, and a new Chromium context. It removes the disposable profile at exit. The fixture bypasses browser-password login only for its ephemeral listener; it does not prove production login, supervisor lifecycle, Electron, or Tailscale. In Playwright mode, browser HTTP and WebSocket routing blocks destinations outside fixture origins; the optional [agent-browser mode](../agent-browser/SKILL.md) uses that tool's loopback hostname allowlist. In either mode, core `fetch` is restricted to numeric IPv4 loopback. These are process-local controls, **not** an OS network sandbox. Do not run untrusted scenarios or dependencies. Do not substitute `pnpm start`, `pnpm dev`, an existing browser session, or a live connection.
+
+## Capture UI states
+
+See [Visual testing](../../../docs/development/visual-testing.md) for an isolated build and the [Discord watch example](scripts/discord-watch.mjs). For Playwright only, append `--screenshots /absolute/existing/task/artifact/directory` to the run command. A fresh `screens-…` folder receives only explicit `await capture?.("01-chip")` calls, never an automatic dump. Use synthetic chat views only. `await createChat()` returns a new scratch chat ID. Use exact loopback route fixtures for visual states, not production flags or real grants. Label simulated results; do not claim integration coverage for intercepted calls.
 
 ## Write a scenario
 

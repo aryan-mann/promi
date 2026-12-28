@@ -26,7 +26,7 @@ const CORE_TOOL_GROUPS: Readonly<Record<string, string>> = {
   read: "files", write: "files", edit: "files", ls: "files", grep: "files", find: "files", bash: "files",
   file_info: "files", grep_files: "files", find_files: "files",
   threads: "chats", this_thread: "chats", notify: "chats", ask_questions: "chats", promi_ui: "chats", present: "chats",
-  wait: "scheduling", schedule: "scheduling",
+  wait: "scheduling", subscriptions: "scheduling", schedule: "scheduling",
   automations: "automations",
   subagents: "subagents",
   settings: "promi", app: "promi", classify: "promi", plugins: "promi",

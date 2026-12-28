@@ -1,6 +1,7 @@
 import { MAX_SEARCH_TERM_LENGTH, recordValue, stringValue, toolPayload } from "./helpers.js";
+import { pluginInstallIndicator, pluginSettingChange, pluginToolPresentation } from "./plugin-install.js";
 import { resultForPresentation } from "./normalize.js";
-import type { ToolActivityStatus, ToolPresentation, ToolResultPresentation } from "./types.js";
+import type { NormalizedToolActivity, ToolActivityStatus, ToolPresentation, ToolResultPresentation } from "./types.js";
 
 /** Retired onboarding tools still appear in older Main Chat histories. */
 const ONBOARDING_TOOL_DESCRIPTIONS: Readonly<Record<string, string>> = {
@@ -14,6 +15,7 @@ const ONBOARDING_TOOL_DESCRIPTIONS: Readonly<Record<string, string>> = {
 };
 
 export const appToolPresentations: readonly ToolPresentation[] = [
+  pluginToolPresentation,
   {
     id: "self-reload",
     matches: (toolName) => toolName === "self_reload",
@@ -32,15 +34,8 @@ export const appToolPresentations: readonly ToolPresentation[] = [
         return `${description}. Check Promi status before trying again; the outcome may be unknown.`;
       }
       if (status !== "complete") return description;
-      const job = recordValue(toolPayload(result).job);
-      if (lifecycleKind(input) !== "status" && job.action !== lifecycleKind(input) && !(lifecycleKind(input) === "cancel" && job.id === input.jobId)) return description;
-      const phase = stringValue(job.phase);
-      const phases: Readonly<Record<string, string>> = {
-        installing: "Installing dependencies", building: "Preparing update", draining: "Waiting for active work", cancelling: "Cancelling Promi operation", stopping: "Stopping Promi",
-        starting: "Starting Promi", publishing: "Switching versions", succeeded: "Operation finished",
-        failed: "Operation failed", cancelled: "Operation cancelled",
-      };
-      return phases[phase] ? `${description} · ${phases[phase]}` : description;
+      const phase = jobPresentation(input, toolPayload(result));
+      return phase ? `${description} · ${phase.label}` : description;
     },
     pluralizedDescription: (count, activities) => {
       const first = activities[0];
@@ -50,7 +45,7 @@ export const appToolPresentations: readonly ToolPresentation[] = [
   {
     id: "settings",
     matches: (toolName) => toolName === "settings",
-    groupKey: (input) => `${stringValue(input.kind)}:${stringValue(input.key)}`,
+    groupKey: (input, result) => `${stringValue(input.kind)}:${stringValue(input.key)}:${stringValue(input.operation)}:${stringValue(toolPayload(result).status)}`,
     shortDescription: settingsDescription,
     longDescription: settingsDescription,
     pluralizedDescription: (count) => `Worked with settings ${count} times`,
@@ -84,11 +79,55 @@ function lifecycleKind(input: Readonly<Record<string, unknown>>): string {
   return stringValue(input.kind) || stringValue(input.action);
 }
 
+const phases = new Map<string, { label: string; indicator: "pending" | "error" | "success" | "stopped" }>([
+  ["installing", { label: "Installing dependencies", indicator: "pending" }],
+  ["building", { label: "Building update", indicator: "pending" }],
+  ["draining", { label: "Waiting for active work", indicator: "pending" }],
+  ["cancelling", { label: "Cancelling Promi operation", indicator: "pending" }],
+  ["stopping", { label: "Stopping Promi", indicator: "pending" }],
+  ["starting", { label: "Starting Promi", indicator: "pending" }],
+  ["publishing", { label: "Switching versions", indicator: "pending" }],
+  ["succeeded", { label: "Operation finished", indicator: "success" }],
+  ["failed", { label: "Operation failed", indicator: "error" }],
+  ["cancelled", { label: "Operation cancelled", indicator: "stopped" }],
+]);
+
+function declined(payload: Readonly<Record<string, unknown>>) {
+  return payload.requested === false || /declined/i.test(stringValue(payload.message));
+}
+
+function jobPresentation(input: Readonly<Record<string, unknown>>, payload: Readonly<Record<string, unknown>>) {
+  if (input.op || payload.supported === false || declined(payload)) return;
+  const action = lifecycleKind(input);
+  const job = recordValue(payload.job);
+  if (action === "cancel") {
+    if (!stringValue(input.jobId) || job.id !== input.jobId) return;
+  } else if (action !== "status" && job.action !== action) return;
+  return phases.get(stringValue(job.phase));
+}
+
+/** The tool can finish while the job is only queued. Never decorate acceptance as success. */
+export function lifecycleIndicator(activity: NormalizedToolActivity) {
+  const plugin = pluginInstallIndicator(activity);
+  if (plugin) return plugin;
+  if (activity.toolName !== "app" && activity.toolName !== "self_lifecycle") return;
+  const action = lifecycleKind(activity.input);
+  if (activity.input.op || !["rebuild", "restart", "rollback", "cancel", "status", "reload"].includes(action)) return;
+  if (activity.status === "in-progress") return "working";
+  if (activity.status === "error") return "error";
+  const payload = toolPayload(resultForPresentation(activity));
+  if (declined(payload)) return "stopped";
+  if (action === "reload" && payload.status === "queued") return "pending";
+  return jobPresentation(activity.input, payload)?.indicator ?? "notice";
+}
+
 function settingsDescription(
   input: Readonly<Record<string, unknown>>,
   result: ToolResultPresentation | undefined,
   status: ToolActivityStatus,
 ): string {
+  const change = pluginSettingChange(input, result, status);
+  if (change) return change.label;
   const kind = stringValue(input.kind), key = stringValue(input.key);
   const name = key.startsWith("plugin.") ? `the ${key.slice("plugin.".length)} plugin` : key;
   if (kind === "search") {
@@ -96,10 +135,20 @@ function settingsDescription(
     return query ? `Searched settings for “${query.slice(0, MAX_SEARCH_TERM_LENGTH)}”` : "Listed settings";
   }
   if (kind === "describe" || kind === "read") return status === "error" ? `Couldn't read ${name || "a setting"}` : `Checked ${name || "a setting"}`;
+  if (kind === "authorize_plugin") {
+    if (status === "in-progress") return `Reviewing key access for ${name}`;
+    if (status === "error") return `Couldn't verify key access for ${name}`;
+    const outcome = toolPayload(result).status;
+    if (outcome === "cancelled") return `Didn't grant key access to ${name}`;
+    if (outcome === "approved") return `Applying key access for ${name}`;
+    return outcome === "ready" ? `Verified key access for ${name}` : `Checked key access for ${name}`;
+  }
   if (kind === "request_secret") {
-    if (status === "in-progress") return `Asking you for ${key || "a key"}`;
-    if (status === "error") return `Couldn't ask for ${key || "a key"}`;
-    return toolPayload(result).status === "saved" ? `Saved ${key || "a key"}` : `You didn't save ${key || "a key"}`;
+    if (status === "in-progress") return "Waiting for private entry in Vault";
+    if (status === "error") return "Couldn’t confirm the Vault save";
+    const outcome = toolPayload(result).status;
+    if (outcome === "cancelled") return "Vault request cancelled";
+    return outcome === "saved" ? `Saved ${key || "a key"} to Vault` : "Couldn’t confirm the Vault save";
   }
   if (status === "in-progress") return `Asking to change ${name || "a setting"}`;
   if (status === "error") return `Couldn't change ${name || "a setting"}`;
@@ -119,7 +168,7 @@ function selfLifecycleDescription(
     if (status === "error") return "Couldn't check Promi status";
   }
   const requests: Readonly<Record<string, string>> = {
-    restart: "a Promi restart", rebuild: "a Promi update",
+    restart: "a Promi restart", rebuild: input.kind === "rebuild" ? "a Promi rebuild" : "a Promi update",
     rollback: "a restore of the previous Promi version", cancel: "cancellation of the Promi operation",
   };
   const request = requests[action] ?? "a Promi operation";
@@ -128,17 +177,10 @@ function selfLifecycleDescription(
   const payload = toolPayload(result);
   if (payload.supported === false) return "Promi app controls unavailable";
   if (action === "status") return "Checked Promi status";
-  if (/declined/i.test(stringValue(payload.message))) {
-    return action === "cancel" ? "Cancellation declined" : "Promi operation declined";
-  }
-  const job = recordValue(payload.job);
-  if (action === "cancel") {
-    return Boolean(stringValue(input.jobId)) && job.id === input.jobId && job.phase === "cancelled"
-      ? "Cancelled the Promi operation" : `Requested ${request}`;
-  }
-  // Completion of a tool call is acceptance of a request, not completion of its job.
-  return job.action === action && ["installing", "building", "draining", "cancelling", "stopping", "starting", "publishing"].includes(stringValue(job.phase))
-    ? `Queued ${request}` : `Requested ${request}`;
+  if (declined(payload)) return action === "cancel" ? "Cancellation declined" : "Promi operation declined";
+  const phase = jobPresentation(input, payload);
+  if (action === "cancel") return phase?.indicator === "stopped" ? "Cancelled the Promi operation" : `Requested ${request}`;
+  return phase?.indicator === "pending" ? `Queued ${request}` : `Requested ${request}`;
 }
 
 function selfReloadDescription(status: ToolActivityStatus): string {

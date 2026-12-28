@@ -9,11 +9,11 @@ Use [Vercel's agent-browser](https://github.com/vercel-labs/agent-browser) to lo
 
 ## Start the smallest session
 
-1. Identify the exact URL, task, and permitted actions. A request to look at a page allows observation, not signing in, sending, publishing, purchasing, deleting, granting access, or uploading private files. Ask before meaningful side effects. For Promi development, read the [repo launch rules](../../../AGENTS.md); use an already running disposable fixture or get separate permission for the exact scratch launch. This skill does not start Promi itself.
+1. Identify the exact URL, task, and permitted actions. A request to look at a page allows observation, not signing in, sending, publishing, purchasing, deleting, granting access, or uploading private files. Ask before meaningful side effects. For Promi development, read the [repo launch rules](../../../AGENTS.md); start or reuse a disposable loopback fixture without asking. Never attach to a live profile.
 2. Check for a trusted local `agent-browser` executable and compatible Chrome/Chromium. Use its `--help` and the [upstream docs](https://agent-browser.dev/commands) to confirm the flags below. If anything is missing, say what and ask before installing or downloading. Don't use `npx -y`, a cloud provider, remote Chrome, desktop tooling or a stealth mode as a fallback.
 3. Use a new short private scratch directory and socket directory for each task. Use an explicit config and a clean environment: no inherited `AGENT_BROWSER_*`, plugins, proxy settings, launch args, live profiles, restored state, extensions, `--auto-connect` or `--cdp`. Use exact hostnames with `--allowed-domains`; add a required dependency host only with permission. This is a hostname filter, not a port/origin boundary or OS firewall. If the session can't enforce the required restrictions, stop rather than weakening them. Do not disable Chromium's sandbox.
 
-Example for an **already approved synthetic loopback page**. Set `BIN`, `CHROME`, `RUN`, `SKILL` and `URL` to the actual authorized absolute executable paths, a newly created private scratch directory, this skill directory, and the exact test URL. Reuse the same values across calls; verify `URL` points to the intended fixture, not a live app. Create `$RUN/sockets` with owner-only permissions before starting.
+Example for an **synthetic loopback page**. Set `BIN`, `CHROME`, `RUN`, `SKILL` and `URL` to the actual authorized absolute executable paths, a newly created private scratch directory, this skill directory, and the exact test URL. Reuse the same values across calls; verify `URL` points to the intended fixture, not a live app. Create `$RUN/sockets` with owner-only permissions before starting.
 
 ```sh
 ab() {
@@ -33,7 +33,7 @@ ab close
 
 ## Run against a fresh Promi profile
 
-After the two builds and specific launch approval in [scratch browser testing](../scratch-browser-testing/SKILL.md), use the shared fixture with the agent-browser driver:
+After the two builds in [scratch browser testing](../scratch-browser-testing/SKILL.md), use the shared fixture with the agent-browser driver:
 
 ```sh
 node .agents/skills/scratch-browser-testing/scripts/run.mjs --agent-browser \

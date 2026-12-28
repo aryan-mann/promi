@@ -12,7 +12,7 @@ import {
   type ExtensionUiNotification,
   type ExtensionUiStatus,
   type ExtensionUiWidget,
-  type VaultKeySelection,
+  type VaultKeySelection, type VaultHostApproval,
 } from "@promi/protocol";
 
 export type NewAppInteraction = AppInteraction extends infer T
@@ -24,7 +24,7 @@ export type NewAppInteraction = AppInteraction extends infer T
 type CancelledOutcome = { readonly status: "cancelled" };
 export type AppInteractionOutcome =
   | { readonly status: "submitted"; readonly kind: "vault_input"; readonly reference: string }
-  | { readonly status: "submitted"; readonly kind: "credential_select"; readonly selection: VaultKeySelection }
+  | { readonly status: "submitted"; readonly kind: "credential_select"; readonly selection: VaultKeySelection; readonly hostApproval?: VaultHostApproval }
   | { readonly status: "submitted"; readonly kind: "select"; readonly value: string }
   | { readonly status: "submitted"; readonly kind: "confirm"; readonly confirmed: boolean }
   | { readonly status: "submitted"; readonly kind: "input"; readonly value: string }
@@ -65,10 +65,11 @@ export class InteractionBroker {
   snapshot(): AppInteraction[] {
     const ordinary = [...this.pending.values()].map(({ request }) => {
       if (request.kind === "select") return { ...request, options: [...request.options] };
-      if (request.kind === "credential_select") return { ...request, details: { ...request.details, keyHints: [...request.details.keyHints] } };
+      if (request.kind === "credential_select") return structuredClone(request);
       if (request.kind === "confirm") {
         return {
           ...request,
+          ...(request.lifecycle ? { lifecycle: { ...request.lifecycle } } : {}),
           ...(request.details ? { details: { ...request.details } } : {}),
         };
       }
@@ -210,7 +211,10 @@ export class InteractionBroker {
       throw new Error("Interaction response kind does not match the pending request");
     }
     if (response.kind === "credential_select" && pending.request.kind === "credential_select") {
-      this.take(response.interactionId)?.resolve({ status: "submitted", kind: "credential_select", selection: response.selection });
+      // An old picker only approved a destination, never a change to key-wide permissions.
+      const declared = pending.request.details.access?.hosts;
+      if (JSON.stringify(declared) !== JSON.stringify(response.hostApproval?.hosts)) throw new Error("Review the current key permissions before approving.");
+      this.take(response.interactionId)?.resolve({ status: "submitted", kind: "credential_select", selection: response.selection, hostApproval: response.hostApproval });
       return;
     }
     if (response.kind === "vault_input" && pending.request.kind === "vault_input") {

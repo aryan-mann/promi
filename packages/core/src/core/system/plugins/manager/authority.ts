@@ -86,7 +86,7 @@ export abstract class PluginManagerAuthority extends PluginManagerState {
   authorityExtension(): Extension {
     return defineExtension({ name: "promi.plugin-authority", hooks: [hook(ToolTask, {
       beforeTool: async (call, api, ctx) => {
-        if (this.ownsNativeTool(call.name) && !(await this.toolAuthority(call, api.taskId, ctx)).allowed) return { block: "Plugin source/task authority denied" };
+        if (this.ownsNativeTool(call.name) && !(await this.toolAuthority(call, api.taskId, ctx, api.conversationId)).allowed) return { block: "Plugin source/task authority denied" };
         return undefined;
       },
     })] });
@@ -102,9 +102,12 @@ export abstract class PluginManagerAuthority extends PluginManagerState {
     this.assertLoaded(loaded); return loaded.source;
   }
   /** Must compose with the parent's PermissionPolicy in ALL three phases, using its fifth taskId. */
-  async toolAuthority(call: Pick<ToolHookCall, "name">, taskId: TaskId, ctx: NativeContext): Promise<{ allowed: boolean; revision: string }> {
+  async toolAuthority(call: Pick<ToolHookCall, "name">, taskId: TaskId, ctx: NativeContext, conversation?: ToolExecutionApi["conversationId"]): Promise<{ allowed: boolean; revision: string }> {
     const loaded = this.toolOwner(call.name);
-    if (!loaded) return { allowed: false, revision: "native-source-unavailable" };
+    const turn = conversation === undefined ? undefined : this.turns.get(conversation);
+    if (!loaded || (turn && turn.revisions.get(loaded.source.plugin) !== loaded.source.revision)) {
+      return { allowed: false, revision: "native-source-unavailable" };
+    }
     try { this.retainLoaded(loaded, taskId, ctx); }
     catch { return { allowed: false, revision: "native-source-unavailable" }; }
     const revision = loaded.source.revision;

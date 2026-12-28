@@ -850,6 +850,16 @@ export async function importPiSessions(
   return piSessionImportResultSchema.parse(await response.json());
 }
 
+export function listChatSubscriptions(connection: CoreConnection, sessionId: string, signal?: AbortSignal) {
+  return requestJson(connection, sessionHttp.subscriptions, [sessionId], undefined, "Could not load watches", { signal });
+}
+
+export function pauseChatSubscription(connection: CoreConnection, sessionId: string, input: import("@promi/protocol").PauseSubscription) {
+  return requestJson(connection, sessionHttp.pauseSubscription, [sessionId], input, "Could not pause this watch", {
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 export async function listDeferredWaits(
   connection: CoreConnection,
   sessionId: string,

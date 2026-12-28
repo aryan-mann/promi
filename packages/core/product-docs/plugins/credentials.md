@@ -1,8 +1,8 @@
 # Plugin API keys
 
 A plugin can call a service with the person's API key **without ever seeing the key**. The person
-saves the key in the Vault, lists the hosts it may be sent to, and chooses it in the plugin's
-Settings. The plugin makes ordinary `fetch` calls through Promi; Promi adds the key inside Core and
+saves the key in Vault and approves it and its hosts in a [private chat card](promi://features/vault.md)
+or plugin Settings. The plugin makes ordinary `fetch` calls through Promi; Promi adds the key inside Core and
 streams the response back.
 
 **Good for:** a tool that calls a web API with the person's own key (a reader, a search API, an
@@ -14,7 +14,7 @@ upload or streaming API).
 1. **The plugin never sees the key.** Promi attaches it to each request.
 2. **The key decides where it can go.** Each Vault key has a list of allowed hosts. Promi sends it
    only over HTTPS to those hosts.
-3. **The person decides which plugin may use it**, by choosing the key in that plugin's Settings.
+3. **The person decides which plugin may use it**, by explicitly approving the key for that plugin.
 
 The plugin also says which hosts it needs. Settings shows when the chosen key doesn't allow all of
 them, with a button to add them to the key.
@@ -68,7 +68,7 @@ export default host => defineExtension({
         return { output: [{ type: "text", text: await response.text() }] };
       } catch (error) {
         if (error instanceof CredentialUnavailableError)
-          return { output: [{ type: "text", text: `Choose an Example API key in this plugin's Settings first (${error.status}).` }], isError: true };
+          return { output: [{ type: "text", text: `Ask to approve an Example API key first (${error.status}).` }], isError: true };
         throw error;
       }
     },
@@ -92,8 +92,8 @@ export default host => defineExtension({
 | `ready` | A key is chosen, approved for this plugin, and allowed on every host it needs. |
 | `not-configured` | No key is chosen. |
 | `locked` | The Vault is locked. |
-| `approval-required` | A key is named but not approved for this plugin version or destination. Ask the person to choose it again in Settings. |
-| `missing-hosts` | The chosen key isn't allowed on all the hosts the plugin needs. The person can add them in Settings. |
+| `approval-required` | A key is named but not approved for this plugin version or destination. Offer `settings` → `authorize_plugin` again. |
+| `missing-hosts` | The chosen key isn't allowed on all the hosts the plugin needs. Offer `settings` → `authorize_plugin` to review missing hosts. |
 | `unavailable` | The plugin has no `apiKey` key setting or is off. |
 
 ## What Promi enforces
@@ -107,7 +107,7 @@ export default host => defineExtension({
 - Responses are checked as they stream. If one contains the key (plain, URL-encoded, form-encoded,
   base64 or base64url at any offset, hex or JSON-escaped), Promi stops it with an error before the key's last bytes reach the
   plugin. Headers that contain it are dropped. Network errors come back without details.
-- Requests never open a dialog. The person chooses the key in Settings; unattended runs work the same.
+- Requests never open a dialog. The person approves the key separately; unattended runs work the same.
 - Turning the plugin off, changing its settings or code, locking the Vault, editing or revoking the
   key stops any request in flight. Removing a host takes effect on the next request.
 

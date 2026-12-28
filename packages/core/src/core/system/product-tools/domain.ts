@@ -210,8 +210,8 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
     return this.runtimeApps.call(id, token, call, signal);
   }
   closeRuntimeApp(id: string, token: string) { this.runtimeApps?.close(id, token); }
-  readSessionFile(id: string, path: string) { return readCanvasFile(this.filesystemPolicy(id), path, this.options.skills.readableFilePaths()); }
-  resolveSessionFile(id: string, path: string) { return resolveCanvasEntry(this.filesystemPolicy(id), path, this.options.skills.readableFilePaths()); }
+  readSessionFile(id: string, path: string) { return readCanvasFile(this.filesystemPolicy(id), path, this.options.skills.readableFilePaths(), plugin => this.options.plugins.documentationRoot(plugin)); }
+  resolveSessionFile(id: string, path: string) { return resolveCanvasEntry(this.filesystemPolicy(id), path, this.options.skills.readableFilePaths(), plugin => this.options.plugins.documentationRoot(plugin)); }
   renameSessionFile(id: string, path: string, name: string) { return renameCanvasEntry(this.filesystemPolicy(id), path, name); }
   deleteSessionFile(id: string, path: string) { return deleteCanvasEntry(this.filesystemPolicy(id), path); }
   writeSessionFile(id: string, path: string, content: string, revision: string) { return writeCanvasFile(this.filesystemPolicy(id), path, content, revision); }
@@ -265,9 +265,38 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
   /** Settings-visible plugins, as the Plugins page shows them. */
   pluginSettingsTarget(id: string) { return this.options.plugins.settingsTarget(id); }
   pluginStates(): P.PluginState[] { return this.options.plugins.snapshot(); }
-  /** Checks a configuration change before it is approved; the change itself applies once chats are idle. */
+  /** Check a configuration change before requesting approval. */
   validatePluginConfiguration(id: string, configuration: Record<string, string | number | boolean>) { this.options.plugins.validateConfigurationUpdate(id, configuration); }
-  async updatePlugin(id: string, input: P.PluginUpdate, options?: { waitForApply?: boolean }) {
+  pluginKeyBinding(id: string, field: string) { return this.options.plugins.credentialBinding(id, field); }
+
+  /** Host-only. Never read key-wide host approval from a plugin update or tool arguments. */
+  async bindPluginKey(binding: ReturnType<NativePluginManager["credentialBinding"]>, selection: P.VaultKeySelection,
+    scope: { hostApproval?: P.VaultHostApproval; signal?: AbortSignal; assertCurrent?: () => void }) {
+    const { plugin, field, consumer, reference, slot, label, hosts } = binding;
+    if (scope.hostApproval && JSON.stringify(scope.hostApproval.hosts) !== JSON.stringify(hosts)) throw new Error("Key destinations changed.");
+    const check = () => {
+      scope.assertCurrent?.(); this.lifecycle.assertAdmission();
+      const active = this.pluginKeyBinding(plugin, field);
+      if (active.consumer !== consumer || active.reference !== reference || reference !== selection.reference) throw new Error("Plugin access changed.");
+    };
+    check();
+    await this.vault.bindAll(slot, [{ consumer, label }], reference, selection.revision, {
+      expectedEntryId: selection.entryId, hostApproval: scope.hostApproval, signal: scope.signal, assertCurrent: check,
+    });
+    if (scope.hostApproval) {
+      check();
+      const state = await this.vault.checkBinding(consumer, reference);
+      const keys = await this.vault.list();
+      const entry = keys.entries.find(key => key.id === selection.entryId);
+      check();
+      if (state !== "ready" || !entry || keys.revision !== selection.revision + 1 || !hosts.every(host => P.vaultKeyHostAllowed(entry.hosts, host))) {
+        throw new Error("Couldn't verify key access. Review the plugin's key again.");
+      }
+    }
+    this.options.appState.invalidateSettings();
+  }
+
+  async updatePlugin(id: string, input: P.PluginUpdate, options?: { waitForApply?: boolean; approvedKey?: { field: string; hostApproval: P.VaultHostApproval } }) {
     return tracePluginOperation(this.options.store.pluginDiagnostics, { operation: "settings", plugin: id }, async () => {
       pluginStage("admission");
       assertOutsideNativeTask("Updating plugin settings");
@@ -276,6 +305,8 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
       // plugin's applied settings, so: check against the current binding, apply, then approve
       // the new binding only if its destination and key are exactly what was chosen.
       const selections = Object.entries(input.credentialSelections ?? {});
+      const approvedKey = options?.approvedKey;
+      if (approvedKey && (selections.length !== 1 || selections[0]?.[0] !== approvedKey.field)) throw new Error("Key approval does not match the field.");
       const approvals = new Map<string, ReturnType<NativePluginManager["credentialBinding"]>>();
       for (const [field, selection] of selections) {
         let current: ReturnType<NativePluginManager["credentialBinding"]>;
@@ -285,7 +316,10 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
       }
       this.computers.closePlugin(id); await this.computers.waitForStops();
       pluginStage("selection");
-      const result = await this.options.plugins.update(id, input, selections.length ? { ...options, waitForApply: true } : options);
+      for (const [field, before] of approvals) {
+        if (this.pluginKeyBinding(id, field).consumer !== before.consumer) throw new Error("The plugin changed. Review the key again.");
+      }
+      const result = await this.options.plugins.update(id, input, { waitForApply: selections.length > 0 || options?.waitForApply });
       if (options?.waitForApply && input.preference === "enabled" && !result.enabled) pluginFailure("candidate-rejected");
       for (const [field, selection] of selections) {
         if (selection.reference === "") continue;
@@ -297,7 +331,7 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
           || JSON.stringify(next.hosts) !== JSON.stringify(before.hosts) || JSON.stringify(next.auth) !== JSON.stringify(before.auth)) {
           throw new AppError("invalid_request", "The plugin changed while saving. Choose the key again.");
         }
-        await this.vault.bindAll(next.slot, [{ consumer: next.consumer, label: next.label }], selection.reference, selection.revision, { expectedEntryId: selection.entryId });
+        await this.bindPluginKey(next, selection, { hostApproval: approvedKey?.hostApproval });
       }
       this.computers.reconcile(); this.changed("settings"); return result;
     });

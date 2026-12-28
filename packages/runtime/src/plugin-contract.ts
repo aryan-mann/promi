@@ -16,7 +16,7 @@ export interface NativePluginSource {
 export interface NativePluginHost {
   readonly source: NativePluginSource;
   readonly info: { readonly host: "promi"; readonly nativeContract: 1; readonly sectionPrefix: string };
-  /** Immutable settings for this source incarnation. Changes apply after idle rebind. */
+  /** Immutable settings for this source incarnation. A later turn can use a fresh binding. */
   settings(): NativeSettings;
   onDispose(cleanup: () => void | Promise<void>): void;
   /** Requires an active, source-owned actual native tool invocation. */

@@ -52,13 +52,17 @@ Promi uses the native Anthropic provider for API keys and account sign-in. The p
 
 Use [Action Cards](action-cards.md) for registered, human-started plugin actions; existing approval and private input owners remain separate.
 
+## Plugin documentation
+
+For setup before activation, use the plugin's optional `com.promi.docs` folder with a required `index.md`. See [the author contract](promi://plugins/building.md). Discovery validates the entry and advertises its virtual address through Settings; `promi://plugin/<name>/...` resolves against the manager's selected candidate, not enabled tools, a caller-supplied folder or the bundled `promi://plugins/` guides. Both the native reader and the file canvas consume checked Markdown bytes, not a filesystem grant. Keep the URI stable and do not import code to read help. For bundled guides include required pages in the distribution asset checks. Verify discovery, reads while off, link containment and normal approval after enabling in isolation.
+
 ## Chat-driven setup of existing plugins
 
 Chats turn plugins on or off and change their settings through the `settings` product tool
-(`plugin.<id>` with `enable`, `disable` or `configure`; `request_secret` for a saved-key field).
-Every change is approved by the user and applied in the background once running chats are idle,
-with the outcome posted to the asking chat as a host note.
-`packages/core/src/core/system/product-tools/config-owner.ts` owns it.
+(`plugin.<id>` with `enable`, `disable` or `configure`; `authorize_plugin` for [plugin key setup](plugin-keys.md)).
+Approval is not completion. Queued changes run outside the requesting task, with the result
+posted in the asking chat. See `packages/core/src/core/system/product-tools/config-owner.ts`
+and [native publication](native-plugins.md) for the per-turn settings boundary.
 
 ## Plugins built in chat
 
@@ -77,13 +81,17 @@ gate; if no window opens, the plugin operation fails and chats keep going. Nativ
 tools and hooks, cannot enter the publication queue.
 The lifecycle keeps the previous selection while it waits for the drain, so a timed-out upgrade
 stays available to retry. `inspect` reads the saved record and marks an apply in progress. Promi posts the outcome
-as a chat note without starting a model turn. A data-risk downgrade is never accepted from chat;
+as a chat note and schedules a review in the asking chat. A data-risk downgrade is never accepted from chat;
 use Settings → Plugins. The tool is absent
 for subagents and refused in automation runs, temporary chats and unattended checks. The bundled
 guide [promi://plugins/start.md](promi://plugins/start.md) describes what a plugin can contain.
 After a successful apply, existing chats use the updated tools and prompt sections on their next turn.
 
-A preference-only switch in Settings saves immediately and attempts publication only if already safe. It does not wait for running chats or acquire a maintenance lease to drain them. If busy, Settings reports that Reload is needed. Turning a plugin off fences its current source immediately. The deferred Settings enable approval is pinned to the exact source and saved only after verified registration. Explicit Reload, chat-requested changes, and local-copy lifecycle operations still use the shared publication barrier.
+A preference switch saves immediately. Turning off fences the source immediately. A compatible
+installed registration can be reused; first activation, local-copy replacement, shared resource
+changes and explicit Reload still use the shared publication barrier. The enable approval is
+pinned to the exact source and saved only after verified registration. If publication cannot
+finish, follow the plugin’s Reload guidance rather than replaying an approved settings change.
 
 ## Add, reload, and test
 

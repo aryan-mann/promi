@@ -113,6 +113,7 @@ export interface WebSocketListenerOptions {
   lifecycleKey?: string;
   lifecycleDrain?: (paused?: boolean, options?: { notice?: true; interrupt?: string }) => Promise<{ paused: boolean; active: number; blockers: { label: string; active: number; oldestMs: number }[] }>;
   token: string;
+  subscriptions?: Pick<import("../subscriptions/manager.js").Subscriptions, "cards" | "pauseFromCard">;
   uploads?: { assertChat(id: string): void; save(id: string, name: string, bytes: Buffer): Promise<ChatUpload> };
   appState: Pick<AppStateService, "snapshotSection" | "revisionSnapshot" | "subscribe">;
   interactions: {

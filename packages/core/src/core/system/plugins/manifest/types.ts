@@ -67,6 +67,8 @@ export interface DiscoveredAgentPlugin {
   /** The plugin as Promi manages it: one Settings row with one switch for everything below. */
   readonly definition: PluginDefinition;
   readonly version?: string;
+  /** Canonical per-package documentation root. Never sent to a model or client. */
+  readonly docsRoot?: string;
   readonly skillPaths: readonly string[];
   /** Whether the plugin has an mcp.json for the MCP adapter to load. */
   readonly hasMcpServers: boolean;

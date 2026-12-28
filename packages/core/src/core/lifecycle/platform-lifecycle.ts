@@ -40,7 +40,7 @@ export function supervisorClient(input?: { url: string; key: string }) {
 export function createNativePlatformLifecycle(o: {
   interactions: InteractionBroker;
   supervisor?: ReturnType<typeof supervisorClient>;
-  trackRebuild?(chatId: string, jobId: string): void;
+  trackRebuild?(chatId: string, jobId: string): string;
   /** Re-read settings, credentials and plugins. Waits for every chat to be idle, so it is never awaited by the tool. */
   queueReload(chatId: string): void;
   /** Optional connection operations exposed through `app({ op: "connections", ... })`. */
@@ -106,7 +106,9 @@ export function createNativePlatformLifecycle(o: {
       if (input.kind === "cancel") {
         const job = status.job; if (!job || job.id !== input.jobId) throw new Error("Job changed; read status again");
         const answer = await o.interactions.request({ kind: "confirm", sessionId: source.publicId,
-          title: "Cancel this Promi operation?", message: `Cancel ${job.action} job ${job.id}? Cancellation may be unavailable after shutdown begins.` }, ctx.abortSignal);
+          lifecycle: { action: "cancel" }, confirmLabel: "Cancel operation",
+          title: "Cancel this Promi operation?", message: `Cancel ${job.action}? It may be too late if shutdown has started.`,
+          details: { label: "Details", content: `Job: ${job.id}` } }, ctx.abortSignal);
         check(); if (answer.status === "cancelled" || !answer.confirmed) return result({ cancelled: true, requested: false });
         return result(await request("/cancel", lifecycleStatusSchema, ctx.abortSignal, check, { jobId: input.jobId }));
       }
@@ -116,15 +118,20 @@ export function createNativePlatformLifecycle(o: {
       check();
       const interruptAfterGrace = capability?.generation === status.generation && capability?.boundedDrainAvailable;
       const drainPolicy = interruptAfterGrace
-        ? "Promi asks active assistants to wrap up and interrupts remaining work after 60 seconds."
-        : "Active turns must finish.";
+        ? "Work still running after 60 seconds will be interrupted."
+        : "Active work will finish first.";
       const descriptions = {
-        restart: "Restart the complete application using the current build?",
-        rebuild: "Install locked dependencies required by local source, build, and restart? Packages may be downloaded. Promi will wake this chat to report the result.",
-        rollback: "Restart the complete application using the previous compatible build?",
+        restart: "Restarts the current build and locks Vault.",
+        rebuild: "Restarts Promi, locks Vault and replaces the older rollback build.",
+        rollback: "Restarts the previous build and locks Vault.",
       };
       const answer = await o.interactions.request({ kind: "confirm", sessionId: source.publicId,
-        title: "Confirm Promi application operation", message: `${descriptions[input.kind]} Target generation: ${status.generation ?? "none"}. ${drainPolicy} Clients will reconnect.` }, ctx.abortSignal);
+        lifecycle: { action: input.kind }, confirmLabel: { rebuild: "Rebuild", restart: "Restart", rollback: "Roll back" }[input.kind],
+        title: "Confirm Promi application operation", message: `${descriptions[input.kind]}\n${drainPolicy}`,
+        details: { label: "Details", format: "text", content: [
+          ...(input.kind === "rebuild" ? ["Builds from local source. Locked dependencies may download. This chat will receive the result."] : []),
+          `Clients will reconnect. Target generation: ${status.generation ?? "none"}.`,
+        ].join("\n") } }, ctx.abortSignal);
       check(); if (answer.status === "cancelled" || !answer.confirmed) return result({ cancelled: true, requested: false });
       // The short-lived supervisor confirmation is for the two host requests,
       // not for the time a person needs to review the dialog. Never substitute a
@@ -140,8 +147,8 @@ export function createNativePlatformLifecycle(o: {
         { confirmation: prepared.confirmation, requestId: randomUUID() });
       if (input.kind === "rebuild" && accepted.job?.action === "rebuild") {
         try {
-          o.trackRebuild?.(source.publicId, accepted.job.id);
-          return result({ ...accepted, message: "Accepted, not completed. Finish this reply. Promi will wake this chat with the rebuild result." });
+          const receiptId = o.trackRebuild?.(source.publicId, accepted.job.id);
+          return result({ ...accepted, receiptId, message: "Accepted, not completed. Finish this reply. Promi will wake this chat with the rebuild result." });
         } catch {
           // The operation was already accepted. A failed receipt is not a reason to retry it.
           return result({ ...accepted, message: "Accepted, not completed. Couldn’t arrange a notification. Finish this reply and check status after reconnecting. Do not resubmit." });

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TOOL_CALL_ID_MAX_LENGTH } from "../transcript.js";
-import { credentialSelectionDetailsSchema, vaultKeySchema, vaultKeySelectionSchema, vaultReferenceSchema } from "../vault.js";
+import { credentialSelectionDetailsSchema, vaultHostApprovalSchema, vaultKeySchema, vaultKeySelectionSchema, vaultReferenceSchema } from "../vault.js";
 
 /**
  * A renderer-owned interaction that has parked work in the core until the user responds.
@@ -85,6 +85,7 @@ export const appInteractionSchema = z.discriminatedUnion("kind", [
   z.object({
     id: z.uuid(),
     kind: z.literal("confirm"),
+    lifecycle: z.object({ action: z.enum(["rebuild", "restart", "rollback", "cancel"]) }).strict().optional(),
     sessionId: z.string().min(1).max(256),
     title: z.string().min(1).max(2_000),
     message: z.string().max(800_000).optional(),
@@ -147,7 +148,7 @@ export type AppInteraction = z.infer<typeof appInteractionSchema>;
 
 export const appInteractionResponseSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("action_card"), interactionId: z.uuid() }).strict(),
-  z.object({ kind: z.literal("credential_select"), interactionId: z.uuid(), selection: vaultKeySelectionSchema }).strict(),
+  z.object({ kind: z.literal("credential_select"), interactionId: z.uuid(), selection: vaultKeySelectionSchema, hostApproval: vaultHostApprovalSchema.optional() }).strict(),
   z.object({ kind: z.literal("vault_input"), interactionId: z.uuid(), status: z.literal("saved"), reference: vaultReferenceSchema }).strict(),
   z.object({
     kind: z.literal("select"),

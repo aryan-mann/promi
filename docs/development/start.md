@@ -57,6 +57,7 @@ never bypass a disabled action, lock or recovery fence.
 
 ## Follow the relevant guide
 
+- **Screenshots and simulated UI states:** [Visual testing](promi://dev/visual-testing.md) — disposable profile, scripted data and a Discord watch example.
 - **Host:** [Runtime](promi://dev/application-runtime.md), [security boundaries](promi://dev/host-boundaries.md),
   [Tailscale Serve](promi://dev/tailscale-serve.md), [PWA identity](promi://dev/pwa-identity.md).
 - **Data:** [Transcripts](promi://dev/transcripts.md), [model-visible state](promi://dev/model-visible-state.md),

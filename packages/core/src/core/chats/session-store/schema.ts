@@ -310,6 +310,11 @@ export function installAuxiliaryTables(database: DatabaseSync): void {
   }
   // Additive and idempotent, so it needs no schema version and older builds simply ignore it.
   database.exec(UNREAD_REPLIES_SQL);
+  database.exec(`CREATE TABLE IF NOT EXISTS worker_archive_receipts (
+    chat_id TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+    coordinator_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    role_epoch TEXT NOT NULL
+  ) STRICT`);
   database.exec(`CREATE TABLE IF NOT EXISTS chat_visibility (
     chat_id TEXT PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
     visibility TEXT NOT NULL CHECK (visibility IN ('foreground', 'background')),

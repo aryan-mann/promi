@@ -1,4 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
+import { readPluginDocumentation } from "../../../prompts/product-docs.js";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import { z } from "zod";
@@ -88,9 +89,20 @@ export function readAgentPlugin(
     packageSource,
   );
 
+  let docsRoot: string | undefined;
+  if (extension.docs) {
+    try {
+      const root = join(realpathSync(pluginRoot), extension.docs);
+      readPluginDocumentation(`promi://plugin/${pluginName}/index.md`, () => root);
+      docsRoot = root;
+    } catch {
+      onDiagnostic(`Agent Plugin ${pluginName} ignores invalid com.promi.docs: expected a contained, unlinked UTF-8 index.md`);
+    }
+  }
   const ui = readContributions(pluginRoot, pluginName, extension.contributions, definition.configuration, onDiagnostic);
   return {
     root: pluginRoot,
+    ...(docsRoot ? { docsRoot } : {}),
     definition,
     ...(parsed.data.version !== undefined ? { version: parsed.data.version } : {}),
     skillPaths: readSkillPaths(pluginRoot, pluginName, onDiagnostic),
