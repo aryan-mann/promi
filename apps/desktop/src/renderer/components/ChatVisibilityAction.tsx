@@ -18,7 +18,7 @@ const selectCoordinators = ({ state }: Extract<CoreStateEnvelope, { section: "bo
   state.projects.map(project => project.coordinatorChatId);
 
 export function visibilityAction(chat: ChatMetadata | undefined, coordinators: readonly string[]) {
-  if (!chat || chat.kind !== "chat" || chat.automationRun || coordinators.includes(chat.id)) return undefined;
+  if (!chat || chat.kind !== "chat" || chat.surface || chat.automationRun || coordinators.includes(chat.id)) return undefined;
   return isBackground(chat)
     ? { visibility: "foreground", label: "Bring to foreground", Icon: BringToFront } as const
     : { visibility: "background", label: "Move to background", Icon: SendToBack } as const;

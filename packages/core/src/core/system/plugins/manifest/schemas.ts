@@ -72,6 +72,13 @@ const relativeFileSchema = z.string().min(1).max(255)
 export const contributionSchema = z.discriminatedUnion("kind", [
   z.object({
     ...contributionBase,
+    kind: z.literal("chatSurface"),
+    // A full chat is not a canvas panel. It has no bound file or model/tool bridge.
+    permissions: pluginPagePermissionsSchema.refine(p => p.capabilities.includes("channels") &&
+      p.capabilities.every(c => c === "scripts" || c === "channels"), "Chat surfaces require only scripts and channels"),
+  }).strict(),
+  z.object({
+    ...contributionBase,
     kind: z.literal("fileViewer"),
     /** File name endings this viewer opens, such as `.csv`; matched without regard to case. */
     fileSuffixes: z.array(z.string().regex(/^\.[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/u)).min(1).max(20),

@@ -75,7 +75,8 @@ export function useChatOrganization({
     ) ?? [],
     [allChats],
   );
-  const listedSessions = useMemo(() => fallbackChats(chatRecords), [chatRecords]);
+  // Never select a linked process implicitly on Home, archive, or delete.
+  const listedSessions = useMemo(() => fallbackChats(chatRecords).filter(chat => !chat.surface), [chatRecords]);
   const updateChatMetadata = useCallback(
     async (sessionId: string, update: ChatUpdate) => {
       try {
@@ -183,6 +184,7 @@ export function useChatOrganization({
     chatRecords,
     listedSessions,
     markChatUnread,
+    updateChatMetadata,
     renameChat,
     setChatPinned,
     archiveListedChat,

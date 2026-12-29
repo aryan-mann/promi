@@ -31,6 +31,7 @@ const pluginContributionBase = {
   generation: z.string().regex(/^[a-f\d]{16}$/),
 };
 export const pluginContributionSchema = z.discriminatedUnion("kind", [
+  z.object({ ...pluginContributionBase, kind: z.literal("chatSurface") }).strict(),
   z.object({
     ...pluginContributionBase,
     kind: z.literal("fileViewer"),

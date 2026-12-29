@@ -25,6 +25,12 @@ export interface SubthreadRow {
 
 export interface ChatRow {
   id: string;
+  surface_id: string | null;
+  target_label: string | null;
+  provider: string | null;
+  page: string | null;
+  reference: Uint8Array | null;
+  source: string | null;
   session_file: string;
   automation_run: number;
   visibility: string | null;

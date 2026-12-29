@@ -8,6 +8,7 @@ export const nativeDistributionAssets = Object.freeze([
   "native-bootstrap.mjs",
   "native-electron.mjs",
   ...pluginFiles("todo-board", "com.promi/ui/board.html", "skills/kanban-todo/SKILL.md"),
+  ...pluginFiles("terminal-link", "com.promi/terminal.html", "com.promi/attach.py"),
   ...pluginFiles("time-awareness"),
   ...pluginFiles("computer-use"),
   ...pluginFiles("discord", "docs/index.md", "docs/setup.md", "skills/discord-conversations/SKILL.md"),

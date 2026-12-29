@@ -112,6 +112,7 @@ export class ChatNotifications {
     return { chatId: id, status: inserted ? "inserted" : "deduplicated", notificationId };
   }
   async subscriptionIdle(id: string) {
+    this.host.require(id);
     const c = await this.options.native.conversation(id);
     return conversationExecution(await this.options.native.engine.snapshot(LiveDoc, c.id, bg)).phase === "idle" &&
       !(await this.options.native.engine.snapshot(InboxDoc, c.id, bg))?.items.length;
@@ -219,6 +220,7 @@ export class ChatNotifications {
   async hostNote(id: string, title: string, content: string, delivery?: { id: string; identity: string; wake?: boolean }): Promise<void> {
     const target = this.options.store.get(id);
     if (!target || (delivery && rowIdentity(target) !== delivery.identity)) return;
+    if (target.surface) throw new Error("A plugin page cannot receive chat notifications");
     const notificationId = delivery?.id
       ? (/^[a-f0-9-]{32,64}$/.test(delivery.id) ? delivery.id : hash(delivery.id))
       : randomUUID();

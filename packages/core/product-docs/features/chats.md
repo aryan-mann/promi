@@ -4,8 +4,11 @@ Promi has several chat contexts with different purposes and capabilities:
 
 - **Main Chat** is the permanent personal conversation. It is shown as **Promi** and owns personalization and self-configuration capabilities.
 - **Regular chats** are independent conversations for focused work. They can use the tools, skills, plugins, policies, and trusted directories active for that chat.
+- **Linked chats** open a plugin view instead of an AI conversation. **Terminal** is built in and on by default. Ask an ordinary chat to list local hc panes and link one using `terminal_panes`, not a shell search. You can turn Terminal off in Settings → Plugins. Confirm the link, open its row in Chats, then approve access for that view. Only approve interactive control if you intend to send input to that exact program.
 - **Temporary chats** remain saved and accessible by direct URL, but are omitted from normal discovery and should not be titled, archived, or otherwise organized.
 - **Automation-run chats** execute one saved automation independently and non-interactively. They cannot manage automation definitions.
+
+A linked chat has the usual title, emoji, description, pin, snooze and archive controls. Main Chat can organize it under the usual rules. You can find it by metadata, not by what was on screen. A link is not a message destination, project worker or assistant transcript. Closing or archiving disconnects the view; deleting removes the link, not the underlying program. Restoring a link never restarts a program. If the target ended, link a new one instead.
 
 Use `/reset` to start a fresh context without deleting the chat history. Scroll up to load earlier messages. Saved images load when you select **Load image**.
 

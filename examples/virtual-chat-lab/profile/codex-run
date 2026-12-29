@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+umask 077
+[ "$(pwd -P)" = "$1" ] || exit 1
+work=$1; client=$2; cli=$3; policy=$4; shift 4
+exec /usr/bin/env -i HOME="$client" CODEX_HOME="$client/auth" PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 TERM=xterm-256color COLORTERM=truecolor TMPDIR="$client/tmp" /usr/bin/sandbox-exec -D CLI="$cli" -D CLIENT="$client" -D WORK="$work" -f "$policy" "$cli" --no-daemon -C "$work" --sandbox read-only --ask-for-approval never -c 'cli_auth_credentials_store="file"' -c 'check_for_update_on_startup=false' -c 'analytics.enabled=false' -c 'web_search="disabled"' --disable apps --disable browser_use --disable computer_use --disable shell_tool --disable unified_exec --disable shell_snapshot --disable request_permissions "$@"

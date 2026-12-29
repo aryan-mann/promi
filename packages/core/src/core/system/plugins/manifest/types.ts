@@ -50,6 +50,7 @@ interface ContributionCommon {
 
 /** A UI contribution as discovered: where its entry lives and a digest of that entry. */
 export type AgentPluginContribution =
+  | (ContributionCommon & { readonly kind: "chatSurface" })
   | (ContributionCommon & { readonly kind: "fileViewer"; readonly fileSuffixes: readonly string[] })
   | (ContributionCommon & { readonly kind: "threadPanel"; readonly file: string; readonly tools: readonly string[]; readonly references?: PluginReferences })
   | (ContributionCommon & { readonly kind: "sidebarEntry"; readonly file: string });

@@ -1,0 +1,17 @@
+#!/bin/sh
+# For the owner in a private local terminal only. No account data in the pane or launcher logs.
+set -eu
+umask 077
+cd -P "$(dirname "$0")"
+case "$PWD" in /private/tmp/vchat.??????) ;; *) exit 1;; esac
+[ -t 0 ] && [ -t 1 ] && [ -t 2 ] && [ -f ready ] && [ ! -f stopped ] && [ -d client/auth ] && [ ! -L client ] && [ ! -L client/auth ] || { echo 'Open your Mac Terminal while the trial is running.'; exit 1; }
+[ ! -e client/signed-in ] || { echo 'Sign-in already completed.'; exit 0; }
+run() {
+  /usr/bin/env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin LANG=en_US.UTF-8 HOME="$PWD/client" CODEX_HOME="$PWD/client/auth" TMPDIR="$PWD/client/tmp" "$HOME/.local/bin/codex" -c 'cli_auth_credentials_store="file"' login "$@"
+}
+echo 'Sign in to Codex for the separate Promi trial only. Follow the device sign-in instructions below. Enter the code only on the official OpenAI page, never in chat.'
+run status >/dev/null 2>&1 || run --device-auth
+run status >/dev/null 2>&1 || exit 1
+[ ! -f stopped ] || exit 1
+(set -C; : > client/signed-in)
+echo 'Codex signed in. Enable Terminal Link in the test profile and ask Promi to link Codex.'

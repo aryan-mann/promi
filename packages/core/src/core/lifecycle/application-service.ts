@@ -31,7 +31,10 @@ export class NativeApplicationService extends NativePromiService {
     return connections.updateSignIn(server, input);
   }
   protected override onChatObservationDisposed(id: string) { this.connections?.()?.apps.closeChatViews(id); }
-  protected override onChatRetired(id: string) { this.connections?.()?.apps.closeChat(id); }
+  protected override onChatRetired(id: string) {
+    this.pages.closeChat(id);
+    this.connections?.()?.apps.closeChat(id);
+  }
   requestMcpApp(id: string, app: string, request: P.McpAppRequest, signal: AbortSignal) {
     const apps = this.connections?.()?.apps;
     if (!apps) throw new AppError("not_found", "This app view has ended.");

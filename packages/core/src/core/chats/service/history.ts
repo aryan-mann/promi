@@ -41,6 +41,7 @@ export class ChatHistory {
       }
       const title = row.title.toLocaleLowerCase(); let snippet: string | undefined;
       if (!terms.every(t => title.includes(t))) {
+        if (row.surface) continue; // No transcript; only the title can match.
         for await (const item of this.visibleMessages(row.id, options.agentContext)) {
           if (terms.every(t => item.text.toLocaleLowerCase().includes(t))) { snippet = searchSnippet(item, terms, options.agentContext); break; }
         }
@@ -113,6 +114,7 @@ export class ChatHistory {
   }
   async importLegacyChat(id: string, sourcePath: string, approvedHash: string, selected?: string | null) {
     this.options.lifecycle.assertAdmission();
+    this.host.require(id);
     const source = realpathSync(sourcePath), rootDirectory = realpathSync(this.options.historySnapshotsDirectory);
     if (!source.startsWith(rootDirectory + sep)) throw new Error("Import requires an approved immutable offline snapshot inside the private staging root");
     const frozen = await freezeLegacy(source, selected);
@@ -242,6 +244,7 @@ export class ChatHistory {
     return { bytes, contentType };
   }
   async getCompactionSummary(id: string, markerId: string): Promise<P.CompactionSummary> {
+    this.host.require(id);
     const { entry, index } = await transcriptEntry(await this.options.native.conversation(id), markerId);
     if (index !== 0 || (entry?.kind !== "pi.compaction" && entry?.kind !== "promi.legacy-compaction")) {
       throw new AppError("not_found", "Compaction not found");

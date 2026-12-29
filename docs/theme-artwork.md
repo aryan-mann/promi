@@ -18,6 +18,14 @@ Afterglow uses layered CSS gradients. The following photographs are bundled loca
 
 Paul Cézanne, [*House of Père Lacroix*](https://www.nga.gov/artworks/46577-house-pere-lacroix), 1873. National Gallery of Art, Washington, Ailsa Mellon Bruce Collection, 1963.10.102. Promi bundles a WebP copy of the [source image](https://api.nga.gov/iiif/f787246b-badc-4a5a-90b9-16b727c7fea1/full/1600,/0/default.jpg), which the museum identifies as public domain under its [Open Access policy](https://www.nga.gov/artworks/free-images-and-open-access).
 
+### Rainfall
+
+Rainfall uses six original, locally generated [WebP layers](../apps/desktop/src/renderer/rainfall/): a morning and dusk skyline, glass, fine rain, drifting droplets and foreground beads. The theme picker and default sign-in background use still artwork. The workspace reduces the rain behind text and stops motion when reduced motion is requested.
+
+### Midnight Reef
+
+Midnight Reef uses six original, procedurally rendered [WebP layers](../apps/desktop/src/renderer/midnight-reef/): water, a coral ledge, light rays, plankton, a shoal and a 64-frame manta ray. The picker and default sign-in background show a still scene. The workspace keeps the water dark on the welcome screen and uses a light or dark veil behind conversations. Reduced motion freezes the scene.
+
 ## Styling a theme
 
 The [renderer](../apps/desktop/src/renderer/workspace-theme.css) derives borders, selection colors and translucent fills from CSS variables. Built-in scenes register their name and optional local image in [the catalog](../apps/desktop/src/renderer/workspace-theme.ts). Keep light and dark values together with `light-dark()`.

@@ -64,7 +64,8 @@ export function ChatPeekCard({ chat }: { chat: ChatMetadata }) {
       <div className="chat-peek-title">
         <strong>{chat.title}</strong>
         <span className="chat-peek-status">
-          {status === "working" ? <><AgentMark state="working" size={14} />Working</>
+          {chat.surface ? <>Linked via <bdi>{chat.surface.provider}</bdi></>
+            : status === "working" ? <><AgentMark state="working" size={14} />Working</>
             : status === "waiting" ? <><Clock3 aria-hidden="true" />Waiting for you</>
             : status === "background" ? "Background thread"
             : status === "attention" ? <><CircleAlert aria-hidden="true" />New reply{chat.unreadCount && chat.unreadCount > 1 ? `s · ${chat.unreadCount}` : ""}</>

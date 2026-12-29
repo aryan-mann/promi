@@ -8,7 +8,9 @@ export type ChatIdentity = { publicId: string; identity: string };
 
 /** Shared host operations. Each workflow receives only the ports it calls. */
 export interface ChatServicePorts {
+  /** Native workflows must use require; only organization and unlink admit page-backed rows. */
   require(id: string): StoredSession;
+  requireMetadataRow(id: string): StoredSession;
   resolveTarget(id: string, mode: "observe" | "mutate"): Promise<{ row: StoredSession; conversation: Conversation; historicalReadOnly: boolean }>;
   now(): number;
   changed(...sections: P.CoreStateSection[]): void;

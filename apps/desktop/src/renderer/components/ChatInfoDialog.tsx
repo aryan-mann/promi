@@ -22,7 +22,7 @@ import {
   DialogTrigger,
 } from "./ui/dialog.js";
 
-function chatDetailsOptions(
+export function chatDetailsOptions(
   connection: CoreConnection | undefined,
   sessionId: string | undefined,
   open: boolean,
@@ -178,12 +178,13 @@ function ChatInfoContent({ details }: { details: ChatDetails }) {
     <div className="chat-info-content">
       <div className="chat-info-meta" data-semantic-id="chat-info-facts">
         <span>Started {formatTimestamp(details.createdAt)}</span>
-        <span>Last message {formatTimestamp(details.lastMessageAt)}</span>
+        {details.surface ? <span>Linked via <bdi>{details.surface.provider}</bdi></span>
+          : <span>Last message {formatTimestamp(details.lastMessageAt)}</span>}
         {details.archived ? <span className="chat-info-archived">Archived</span> : null}
         <CopyIdButton id={details.id} />
       </div>
 
-      <ChatSecuritySection chatId={details.id} />
+      {details.surface ? null : <ChatSecuritySection chatId={details.id} />}
 
       <section className="chat-info-history" aria-labelledby="chat-info-history-title">
         <h3 id="chat-info-history-title">Title and description history</h3>

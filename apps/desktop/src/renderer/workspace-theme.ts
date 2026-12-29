@@ -9,6 +9,8 @@ export const scenes = [
   { id: "afterglow", name: "Afterglow", image: null },
   { id: "stillwater", name: "Stillwater", image: "stillwater.webp" },
   { id: "canopy", name: "Canopy", image: "canopy.webp" },
+  { id: "rainfall", name: "Rainfall", image: null },
+  { id: "midnight-reef", name: "Midnight Reef", image: null },
 ] as const;
 
 export type Scene = typeof scenes[number];

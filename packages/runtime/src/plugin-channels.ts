@@ -3,6 +3,8 @@ import type { NativeJson, NativePluginHost } from "./plugin-contract.js";
 export interface NativePluginChannelContext {
   readonly args: NativeJson;
   readonly chatId: string;
+  /** Only a linked chat receives its provider-owned binding. Never derived from page args. */
+  readonly reference?: string;
   readonly signal: AbortSignal;
   send(bytes: Uint8Array): Promise<void>;
   /** Page-to-native bytes are only delivered on duplex channels. */

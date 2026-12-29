@@ -25,6 +25,12 @@ contributions are withheld with a reason; prepare refuses invalid plugin copies.
 An optional `enabledBy` names a boolean in the plugin's own Settings form; see
 [Settings](promi://plugins/settings.md#settings-without-code). It controls availability, not consent.
 
+## Linked chat pages
+
+A `chatSurface` contribution is the body of its own chat, not a canvas tab. Declare `id`, `title`, `entry` and `permissions` with just `scripts` and `channels` and the channel allowlist. Do not declare a bound file. Use a native tool with unsafe replay to request `host.call(api, "promi.linkChat", { page, reference, title }, context)` from an interactive conversation. `page` is this plugin's contribution ID. `reference` is a stable, non-secret identifier for the exact resource, never a credential or its contents. The host asks before linking or restoring and returns `{ id }`. Linking again preserves the chat's title and other metadata.
+
+Opening the chat requires a separate one-view decision. The native channel receives the stored `reference` alongside `chatId`. Reject missing or stale identities; page arguments are never authority. Stop promptly on abort, do not replay input, and explain unavailable resources in the view. Disabling or changing the plugin must not silently transfer ownership of an existing link.
+
 ## Requested page access
 
 ```json

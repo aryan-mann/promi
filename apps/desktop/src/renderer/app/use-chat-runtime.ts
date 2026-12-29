@@ -23,6 +23,7 @@ import {
 
 import { api, errorMessage } from "../api.js";
 import { coreConnectionKey, invalidateCoreState } from "../app-state-query.js";
+import { isSurfaceChatId } from "../chat-organization.js";
 import { serverAttachmentToFollow } from "../attachment-following.js";
 import {
   abandonChatOpen,
@@ -133,6 +134,18 @@ export function useChatRuntime({
 
   const attachSession = useCallback(
     async (sessionId: string) => {
+      // Keep organization and sidebar selection, but release the previous live view.
+      if (isSurfaceChatId(sessionId)) {
+        if (activeSessionIdRef.current === sessionId) return true;
+        supersedeSessionTransition();
+        serverAttachmentFollowRef.current = undefined;
+        activeSessionIdRef.current = sessionId;
+        setActiveSessionId(sessionId);
+        remoteRef.current = undefined;
+        remoteStateStore.set(undefined);
+        trimRemoteCache(undefined);
+        return true;
+      }
       const client = clientRef.current;
       if (!client) return false;
       setOpenFailureId(undefined);
@@ -153,7 +166,6 @@ export function useChatRuntime({
         return true;
       }
 
-      if (cached) await evictCachedRemote(sessionId);
       const transition = beginSessionTransition({ kind: "open", sessionId });
       activeSessionIdRef.current = sessionId;
       setActiveSessionId(sessionId);
@@ -161,6 +173,7 @@ export function useChatRuntime({
       remoteStateStore.set(undefined);
 
       try {
+        if (cached) await evictCachedRemote(sessionId);
         await remoteReleases.current.get(sessionId);
         if (!isCurrentSessionTransition(transition)) {
           abandonChatOpen(profile);
@@ -221,6 +234,7 @@ export function useChatRuntime({
   // A native extension move is already committed by the server. Hydrate THAT attachment, never
   // issue a second selection RPC. Explicit navigation, reconnect and later moves win.
   const followServerAttachment = useEffectEvent(async (client: ChatClient) => {
+    if (isSurfaceChatId(router.state.location.search.chat) || isSurfaceChatId(client.attachment?.sessionId)) return;
     const attachment = serverAttachmentToFollow({
       attachment: client.attachment,
       currentClient: clientRef.current === client,

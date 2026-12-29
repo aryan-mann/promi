@@ -151,6 +151,10 @@ export const chatResourceListSchema = z
     });
   });
 
+// A surface is a plugin page, not a conversation. Only its public identity crosses the wire.
+const surfaceName = z.string().min(1).refine(value =>
+  value === value.trim() && !/[\p{Cc}\p{Cs}]/u.test(value));
+
 export const chatMetadataSchema = z.object({
   id: z.string().min(1).max(256),
   parentChatId: z.string().min(1).max(256).optional(),
@@ -160,6 +164,7 @@ export const chatMetadataSchema = z.object({
   emoji: chatEmojiSchema.optional(),
   description: z.string().max(1_000).optional(),
   kind: z.enum(["chat", "profile"]),
+  surface: z.object({ provider: surfaceName.max(128), page: surfaceName.max(64) }).strict().optional(),
   tags: z.array(chatTagSchema).max(20),
   archived: z.boolean(),
   pinned: z.boolean().optional(),
@@ -192,6 +197,8 @@ export type ChatMetadata = z.infer<typeof chatMetadataSchema>;
 
 export const MAX_CHAT_INFO_HISTORY = 1_000;
 export const chatDetailsSchema = chatMetadataSchema.extend({
+  // Original non-secret target shown at approval, independent of later chat renames.
+  surfaceTarget: chatInfoSchema.shape.title.optional(),
   infoHistory: z.array(chatInfoSchema).max(MAX_CHAT_INFO_HISTORY),
   infoHistoryTruncated: z.boolean(),
 });

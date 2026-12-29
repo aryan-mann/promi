@@ -49,6 +49,7 @@ export interface AppPaths {
   readonly backgroundProcessesSkillFile: string;
   readonly cliPartnersSkillDir: string;
   readonly developmentProjectSkillFile: string;
+  readonly designSkillFile: string;
   readonly cliPartnersSkillFile: string;
   /** Retired built-in skill location, retained only for migration to promi://dev/. */
   readonly promiDevSkillDir: string;
@@ -260,6 +261,8 @@ export function createAppPaths(options: CreateAppPathsOptions = {}): AppPaths {
     backgroundProcessesSkillFile: join(backgroundProcessesSkillDir, "SKILL.md"),
     cliPartnersSkillDir,
     developmentProjectSkillFile: join(skillsDir, "development-project", "SKILL.md"),
+    // Outside ordinary discovery: optional defaults are resolved after user and package skills.
+    designSkillFile: join(skillsDir, ".design", "SKILL.md"),
     cliPartnersSkillFile: join(cliPartnersSkillDir, "SKILL.md"),
     promiDevSkillDir,
     promiDevSkillFile: join(promiDevSkillDir, "SKILL.md"),

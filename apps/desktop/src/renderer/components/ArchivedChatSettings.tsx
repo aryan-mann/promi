@@ -70,7 +70,9 @@ export function ArchivedChatSettings({ onRestore, onDelete, paging }: ArchivedCh
               setDeleteChat(undefined);
             }}>
               <DialogTitle>Delete chat?</DialogTitle>
-              <DialogDescription>“{deleteChat.title}” and its conversation history will be permanently deleted.</DialogDescription>
+              <DialogDescription>{deleteChat.surface
+                ? <>This removes the link to “{deleteChat.title}”. It won’t stop the linked process.</>
+                : <>“{deleteChat.title}” and its conversation history will be permanently deleted.</>}</DialogDescription>
               <div className="dialog-actions">
                 <DialogClose render={<Button type="button" variant="outline" />}>Cancel</DialogClose>
                 <Button type="submit" variant="destructive"><Trash2 />Delete</Button>

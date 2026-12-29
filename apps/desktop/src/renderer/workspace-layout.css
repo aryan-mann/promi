@@ -938,3 +938,33 @@ button.composer-chip:is(:hover, [data-popup-open]):not(:disabled) {
   content: ""; position: absolute; inset: auto 4px 4px auto; pointer-events: none;
   width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--text-dim);
 }
+
+/* A linked chat fills the work area, so even a floating navigation rail must clear its input. */
+[data-mobile="false"] > .app-body:has(.chat-surface) > .peek-island-spacer {
+  min-width: max(76px, var(--peek-rail-clearance, 0px));
+}
+.chat.chat-surface {
+  display: grid;
+  grid-template: 56px minmax(0, 1fr) / minmax(0, 1fr) auto auto;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  overflow-wrap: anywhere;
+}
+.chat-surface > * { grid-area: 2 / 1 / 3 / -1; min-width: 0; }
+.chat-surface > .plugin-file-viewer-frame { display: block; height: 100%; }
+.chat-surface > .chat-head {
+  grid-area: 1 / 1; display: flex; gap: 8px; min-height: 0; padding: 0 8px;
+  background: transparent; backdrop-filter: none;
+}
+.chat-surface > .chat-head .chat-heading h2 { display: block; white-space: nowrap; }
+.chat-surface > .surface-disconnect { grid-area: 1 / 2; align-self: center; }
+.chat-surface .composer-nav-button { flex-basis: 40px; width: 40px; height: 40px; }
+.chat-surface .plugin-page-permission { grid-template-columns: minmax(0, 1fr); }
+.chat-surface .plugin-page-permission-card > * { max-width: 100%; }
+.chat-surface > .chat-head-actions { grid-area: 1 / 3; gap: 0; padding-inline: 4px 8px; }
+.chat-surface > :is(.surface-state, .canvas-file-state) {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; padding: 20px; text-align: center; color: var(--text-dim); font-size: 14px;
+}
+[data-mobile="true"] .chat-surface :is(.chat-head-actions button, .surface-disconnect, .chat-heading) {
+  min-width: 40px; min-height: 40px;
+}

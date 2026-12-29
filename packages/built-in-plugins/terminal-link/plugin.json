@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "terminal-link",
+  "version": "0.1.0",
+  "description": "Link an existing local hc terminal in Chats. Requires hc and Python 3 with Unix PTY support. Promi can list pane IDs, not read or type in the terminal.",
+  "extensions": {
+    "com.promi": {
+      "displayName": "Terminal",
+      "category": "Core",
+      "defaultEnabled": true,
+      "native": { "contract": 1, "entry": "./com.promi/tools/main.mjs" },
+      "tools": { "direct": ["terminal_panes"] },
+      "contributions": [{
+        "kind": "chatSurface",
+        "id": "terminal",
+        "title": "Terminal",
+        "entry": "./com.promi/terminal.html",
+        "permissions": {
+          "capabilities": ["scripts", "channels"],
+          "channels": [{ "name": "terminal", "direction": "duplex" }],
+          "reason": "Show the live terminal and send your keystrokes, pastes and resizes to it. Input can run commands. Closing the view leaves the program running."
+        }
+      }]
+    }
+  }
+}

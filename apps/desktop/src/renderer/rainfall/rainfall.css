@@ -1,0 +1,203 @@
+/* Share the artwork with the static picker tile even when another scene is selected. */
+:root[data-scene="rainfall"], .theme-backdrop[data-scene="rainfall"] {
+  --rf-glass: url("./glass.webp");
+  --rf-sky: url("./dusk.webp");
+}
+:root[data-theme="light"][data-scene="rainfall"],
+:root[data-theme="light"] .theme-backdrop[data-scene="rainfall"] {
+  --rf-sky: url("./morning.webp");
+}
+.theme-backdrop[data-scene="rainfall"] {
+  background:
+    var(--rf-glass) 50% 45% / 823px 721px repeat,
+    var(--rf-sky) center / cover no-repeat var(--bg);
+}
+.theme-backdrop[data-scene="rainfall"][data-backdrop="sample"] {
+  background-size: 210px auto, cover;
+  --scene-tint: none;
+}
+
+:root[data-scene="rainfall"][data-theme] {
+  --bg: light-dark(#e6f2f6, #091929);
+  --bg-sidebar: light-dark(#dbeaf0, #0c1e31);
+  --bg-raised: light-dark(#f5fbfd, #11283c);
+  --text: light-dark(#102e41, #eff9ff);
+  --text-dim: light-dark(#314f63, #c4dcea);
+  --text-faint: light-dark(#415d70, #aac6d9);
+  --accent: light-dark(#005b72, #9feafa);
+  --accent-contrast: light-dark(#fff, #062638);
+  --primary: var(--accent);
+  --ring: var(--accent);
+  --accent-soft: light-dark(#c6e6ed, #1e455c);
+  --surface-hover: light-dark(#e1f1f6, #203e54);
+  --surface-selected: var(--accent-soft);
+  --border: light-dark(#acc7d4, #35566e);
+  --border-strong: light-dark(#7395a9, #668ca3);
+  --border-soft: light-dark(#cbdfe7, #263f55);
+  --tool-bg: light-dark(#e0eff5, #10263b);
+  --code-bg: light-dark(#edf5f8, #06121f);
+  --radius: 12px;
+  --radius-composer: 26px;
+  --radius-panel: 23px;
+  --surface-opacity: 76%;
+  --surface-blur: 19px;
+  --surface-edge: light-dark(#ffffffcf, #c7eeff47);
+  --surface-finish: linear-gradient(116deg, light-dark(#ffffff7a, #bcf3ff1c), transparent 39%, light-dark(#c6eafa1a, #589abb0d) 76%, light-dark(#fff6e946, #ffdec212));
+  --surface-shadow: inset 0 1px 0 light-dark(#fff, #dbfaff36), inset 0 -1px 1px #0a273c12, 0 5px 12px -6px #03193029, 0 16px 52px -14px light-dark(#193f5d47, #000e20ab);
+  --composer-fill: light-dark(#f8fdffcf, #0c233bc9);
+  --sidebar-fill: light-dark(#eef9ffda, #0c2135d6);
+  --settings-fill: light-dark(#f1fafdf0, #0f2539ef);
+  --send-fill: linear-gradient(153deg,light-dark(#0e7389, #c7f7ff),light-dark(#00495f, #80d5ee));
+  --login-filter: var(--surface-filter);
+  --login-radius: var(--radius-panel);
+  --rf-shower: url("./shower.webp");
+  --rf-drifts: url("./drifts.webp");
+  --rf-run: url("./run.webp");
+  --rf-shade: light-dark(#effaffc9, #0719308a);
+  --rf-rain: .54;
+  --rf-front: .92;
+
+  &[data-theme="light"] { --rf-rain: .82; }
+
+  /* The window is behind the app. Its edge detail remains sharp through the clear glass. */
+  .app-shell { background-color: var(--bg); }
+  .theme-backdrop[data-backdrop="workspace"] {
+    z-index: -2;
+    mask-image: var(--rf-mask, none);
+  }
+  /* A narrow or off-center transcript needs a veil across the whole width. */
+  .app-shell:has(.transcript, .automations-page) {
+    --rf-mask: linear-gradient(#0008, #0002 13%, #0002 82%, #0009);
+    --rf-front: .11;
+  }
+  @media (min-width: 1000px) {
+    .app-shell:has(.transcript, .automations-page):not(:has([data-pinned="true"])) {
+      --rf-mask: linear-gradient(to right, #000c, #0002 calc(50% - 390px), #0002 calc(50% + 390px), #000c),
+        linear-gradient(#0007, transparent 14%, transparent 81%, #0007);
+      --rf-front: .32;
+    }
+  }
+  .app-shell:has(.new-chat-prompt, .empty-hero) .theme-backdrop[data-backdrop="workspace"] {
+    --rf-mask: radial-gradient(ellipse 50% 49% at 50% 48%, #0004 0%, #0006 31%, #000 90%);
+  }
+  @media (max-width: 900px) {
+    .theme-backdrop[data-backdrop="workspace"] { background-position: 38% 58%, 82% center; }
+    .app-shell:has(.new-chat-prompt, .empty-hero) .theme-backdrop[data-backdrop="workspace"] {
+      --rf-mask: radial-gradient(ellipse 83% 40% at 50% 48%, #0003 0%, #0006 34%, #000 94%);
+    }
+  }
+
+  /* Two seamless sheets slide by one tile. Only the thin foreground tracks repaint. */
+  .theme-backdrop[data-backdrop="workspace"]::before,
+  .theme-backdrop[data-backdrop="workspace"]::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    background: none;
+    animation: none;
+    filter: none;
+    inset: 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .theme-backdrop[data-backdrop="workspace"]::before {
+      inset: -320px -14vh 0;
+      background: var(--rf-shower) repeat 0 0 / 288px 320px;
+      opacity: var(--rf-rain);
+      animation: rainfall-shower 1.16s linear infinite;
+    }
+    .theme-backdrop[data-backdrop="workspace"]::after {
+      inset: -597px 0 0;
+      background: var(--rf-drifts) repeat center top / 713px 597px;
+      opacity: .76;
+      animation: rainfall-slip 9.4s linear infinite;
+    }
+    .app-shell::before, .app-shell::after {
+      content: "";
+      position: absolute;
+      pointer-events: none;
+      z-index: -1;
+      inset-block: 0;
+      width: 32px;
+      opacity: var(--rf-front);
+      background: var(--rf-run) center -286px / 32px 286px no-repeat;
+      animation: rainfall-bead 12.8s -3.5s linear infinite;
+    }
+    .app-shell::before { right: 7%; }
+    .app-shell::after {
+      left: 9%;
+      transform: scale(-.76,1);
+      animation-duration: 17.3s;
+      animation-delay: -10.8s;
+    }
+  }
+  /* Glass follows Promi's surface tokens, leaving menus, approvals and dialogs opaque. */
+  [data-testid="dynamic-island"] {
+    --island-bg: var(--sidebar-fill);
+    --island-bg-open: var(--bg-raised);
+    --island-edge: var(--surface-edge);
+    --island-fg: var(--text);
+    --island-dim: var(--text-dim);
+    --island-hover: var(--surface-hover);
+  }
+  [data-testid="ask-promi-launcher"], .mobile-composer-pill {
+    background: var(--surface-finish), var(--composer-fill);
+    -webkit-backdrop-filter: var(--surface-filter);
+    backdrop-filter: var(--surface-filter);
+  }
+  [data-testid="message-composer"] :is(.composer, .mobile-composer-row):focus-within {
+    border-color: var(--ring);
+    box-shadow: var(--surface-shadow), 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent);
+  }
+  .mobile-composer-row:not(:focus-within) { box-shadow: var(--surface-shadow); }
+  .message.user:not(.xml-only) .message-body {
+    background: var(--surface-finish), light-dark(#d3edf6eb, #183d55ed);
+    box-shadow: inset 0 1px 0 light-dark(#ffffffbd, #d0f7ff20), inset 0 0 0 1px light-dark(#34586b1c, #90dfff20);
+  }
+  .new-chat-prompt, .empty-hero h1 { text-shadow: 0 2px 14px var(--rf-shade); }
+  .ask-promi-panel::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    animation: none;
+    filter: none;
+    inset: 0;
+    background: var(--rf-glass) center / 823px 721px, var(--rf-sky) 78% center / cover;
+    opacity: .11;
+  }
+  @media (prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active) {
+    & {
+      --sidebar-fill: var(--bg-raised);
+      --composer-fill: var(--bg-raised);
+      --settings-fill: var(--bg-raised);
+      --surface-filter: none;
+      --surface-edge: var(--border-strong);
+    }
+    .app-shell::before, .app-shell::after, .theme-backdrop[data-backdrop="workspace"]::before,
+    .theme-backdrop[data-backdrop="workspace"]::after, .ask-promi-panel::before { content: none; animation: none; }
+    .theme-backdrop[data-backdrop="workspace"] { opacity: .15; }
+  }
+}
+
+@keyframes rainfall-shower {
+  from { transform: skewX(-8deg) translateY(0); }
+  to { transform: skewX(-8deg) translateY(320px); }
+}
+@keyframes rainfall-slip {
+  0% { transform: translateY(0); }
+  12% { transform: translateY(50px); }
+  29% { transform: translateY(201px); }
+  41% { transform: translateY(228px); }
+  57% { transform: translateY(296px); }
+  75% { transform: translateY(473px); }
+  87% { transform: translateY(536px); }
+  100% { transform: translateY(597px); }
+}
+@keyframes rainfall-bead {
+  0% { background-position-y: -286px; }
+  14% { background-position-y: calc(26vh - 286px); }
+  23% { background-position-y: calc(29vh - 286px); }
+  24% { background-position-y: calc(29.2vh - 286px); }
+  44% { background-position-y: calc(66vh - 286px); }
+  50% { background-position-y: calc(68vh - 286px); }
+  77%, 100% { background-position-y: 100vh; }
+}

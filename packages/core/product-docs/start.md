@@ -9,7 +9,7 @@ Use this as a lookup, not a checklist. If you already know the relevant guide, g
 | Connect an MCP URL or check a connection | [Connections](promi://connections.md); keep the exact endpoint and use host sign-in only. |
 | Change a setting | Search `settings` with `kind: "search"`, then describe the matching resource for its live operations. See [Configuration](promi://configs.md) only if needed. |
 | Reload, restart, or recover Promi | [Maintenance](promi://features/maintenance.md). |
-| Change Promi's code or foundation | [Development](promi://dev/start.md). |
+| Change Promi's code or contribute a fix upstream | [Development](promi://dev/start.md) · [Prepare a pull request](promi://dev/contributing.md). |
 
 Settings and the live tools show which capabilities are available and which approvals they require.
 

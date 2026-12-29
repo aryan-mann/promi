@@ -5,6 +5,8 @@ Pi Durable owns conversation history and pending work in `conversations.v1.sqlit
 A chat's identity is its product row ID. See [Application runtime](promi://dev/application-runtime.md) for
 storage ownership, compatibility and recovery.
 
+Linked chats (`v:` IDs) use the same product metadata with an additive `chat_surfaces` binding but no Pi conversation. The original non-secret target label is for the host approval prompt, not the editable chat title. Keep provider references and source digests out of chat projections and model context. Unlink cascades to the binding, not the provider resource. See [plugin surfaces](promi://dev/plugin-surfaces.md).
+
 The renderer reads the live transcript from the attached ChatSession. For direct chat navigation
 it can request a bounded trajectory before attaching. Older transcript items and compaction
 summaries are fetched on demand. The core owns all transcript projection and visibility rules.

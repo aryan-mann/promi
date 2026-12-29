@@ -3,6 +3,7 @@ import type { Project } from "@promi/protocol";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect, useEffectEvent } from "react";
 
+import { isSurfaceChatId } from "../chat-organization.js";
 import type { AppPage, NavigateToChat } from "./helpers.js";
 import type { ChatRuntime } from "./use-chat-runtime.js";
 
@@ -83,8 +84,12 @@ export function useRouteSynchronization({
     }
     if (appPage === "automations" || appPage === "settings") return;
     if (appPage === "project" && !requestedProject) return;
-    if (!protocolConnected || !clientRef.current) return;
     const target = routeChatId;
+    if (target && isSurfaceChatId(target)) {
+      void attachSession(target);
+      return;
+    }
+    if (!protocolConnected || !clientRef.current) return;
     const following = serverAttachmentFollowRef.current;
     if (following && following.sessionId === target &&
       clientRef.current.attachment?.attachmentId === following.attachmentId) return;

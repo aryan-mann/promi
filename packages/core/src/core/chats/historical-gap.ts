@@ -27,7 +27,7 @@ export function captureHistoricalGapRow(store: SessionStore, publicId: string) {
  * Capture synchronously before any await, retaining the same role/identity/ABA guards. */
 function capturePublishedHistoricalGapRow(store: SessionStore, publicId: string) {
   const row = store.get(publicId);
-  if (!row || row.kind !== "chat" || row.sessionFile !== "" || row.temporary || row.archived) throw new Error("Historical gap published role refused");
+  if (!row || row.surface || row.kind !== "chat" || row.sessionFile !== "" || row.temporary || row.archived) throw new Error("Historical gap published role refused");
   const identity = rowIdentity(row), epoch = store.productRoleEpoch(publicId);
   return Object.freeze({ row, identity, assertCurrent() {
     const actual = store.get(publicId);
@@ -151,7 +151,7 @@ export async function freshHistoricalGapContinuation(runtime: PromiRuntime, stor
   choice: "explicit-human-start-empty-without-old-context") {
   if (choice !== "explicit-human-start-empty-without-old-context") throw new Error("Explicit human fresh-start choice required");
   const pin = capturePublishedHistoricalGapRow(store, sourceId), target = store.get(targetId);
-  if (!target || target.id === sourceId || target.kind !== "chat" || target.sessionFile || target.messageCount !== 0 || target.temporary || target.archived) throw new Error("Fresh empty target row required");
+  if (!target || target.surface || target.id === sourceId || target.kind !== "chat" || target.sessionFile || target.messageCount !== 0 || target.temporary || target.archived) throw new Error("Fresh empty target row required");
   const identity = rowIdentity(target), epoch = store.productRoleEpoch(targetId);
   const check = () => { pin.assertCurrent(); if (!store.get(targetId) || rowIdentity(store.get(targetId)!) !== identity || store.productRoleEpoch(targetId) !== epoch) throw new Error("Fresh target identity changed"); };
   const source = await runtime.conversation(sourceId);

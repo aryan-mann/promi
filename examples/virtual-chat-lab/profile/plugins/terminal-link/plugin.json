@@ -1,0 +1,13 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "terminal-link",
+  "version": "0.1.0",
+  "description": "Find the isolated Codex pane and link it in Chats after your approval. No terminal content goes to Promi.",
+  "extensions": {"com.promi": {
+    "displayName": "Terminal Link",
+    "category": "Productivity",
+    "defaultEnabled": false,
+    "native": {"contract": 1, "entry": "./com.promi/entry.mjs"},
+    "tools": {"direct": ["terminal_panes"]}
+  }}
+}

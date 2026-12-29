@@ -24,6 +24,8 @@
 @import "./components/model-onboarding.css" layer(promi-layout);
 @import "./workspace-layout.css" layer(promi-layout);
 @import "./workspace-theme.css" layer(promi-layout);
+@import "./rainfall/rainfall.css" layer(promi-layout);
+@import "./midnight-reef/midnight-reef.css" layer(promi-layout);
 @import "./mobile-quiet-workspace.css";
 @import "./mobile-composer-everywhere.css";
 @import "./components/ask-promi-panel.css" layer(promi-layout);

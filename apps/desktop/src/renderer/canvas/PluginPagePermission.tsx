@@ -1,11 +1,11 @@
 import { closePluginPage, openPluginPage, readPluginPagePermission } from "@promi/client";
-import type { PluginContribution, PluginPageCapability, PluginPagePermission, PluginPagePermissions } from "@promi/protocol";
+import type { ChatMetadata, PluginContribution, PluginPageCapability, PluginPagePermission, PluginPagePermissions } from "@promi/protocol";
 import { queryOptions, skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ShieldCheck } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { settingsStateOptions, useCoreConnection } from "../app-state-query.js";
 import { Button } from "../components/ui/button.js";
-import { useCanvas } from "./actions.js";
+import { useOptionalCanvas } from "./actions.js";
 import { createPluginPageLifetime, type OpenPluginPage } from "./plugin-page-lifetime.js";
 
 const selectSettingsRevision = (state: { revision: number }) => state.revision;
@@ -27,13 +27,24 @@ export function pageCapabilityLabel(capability: PluginPageCapability, permission
   return pageCapabilityLabels[capability];
 }
 
-export function PluginPagePermissionView({ contribution, path, children }: {
-  contribution: PluginContribution;
+export function usePageSessionId(chatId?: string): string {
+  const canvas = useOptionalCanvas();
+  const id = chatId ?? canvas?.sessionId;
+  if (!id) throw new Error("Missing chat for plugin page");
+  return id;
+}
+
+interface PageViewProps {
+  chat?: ChatMetadata & { surfaceTarget: string };
   path?: string;
-  children(view: OpenPluginPage): ReactNode;
+  children(view: OpenPluginPage, disconnect: () => void): ReactNode;
+}
+
+export function PluginPagePermissionView({ contribution, chat, path, children }: PageViewProps & {
+  contribution: PluginContribution;
 }) {
   const connection = useCoreConnection(), queryClient = useQueryClient();
-  const { sessionId } = useCanvas();
+  const sessionId = usePageSessionId(chat?.id);
   const revision = useQuery({ ...settingsStateOptions(connection), select: selectSettingsRevision }).data;
   const options = useMemo(() => queryOptions({
     queryKey: ["plugin-page-permission", connection?.serverId, connection?.httpOrigin, contribution.plugin, contribution.id, contribution.generation] as const,
@@ -43,24 +54,40 @@ export function PluginPagePermissionView({ contribution, path, children }: {
   const permission = useQuery(options);
   // Reconcile remembered/revoked permissions when another client changes Settings; never mirror them locally.
   useEffect(() => { void queryClient.invalidateQueries({ queryKey: options.queryKey }); }, [queryClient, revision, options.queryKey]);
-  if (permission.error) return <p className="canvas-file-state error">{permission.error.message}</p>;
+  if (permission.error) return <p role="alert" className="canvas-file-state error">{permission.error.message}{" "}
+    <Button variant="link" size="sm" onClick={() => void permission.refetch()}>Try again</Button></p>;
   if (!permission.data) return <p className="canvas-file-state">Checking page access…</p>;
-  return <PageApproval key={JSON.stringify([connection?.serverId, connection?.httpOrigin, sessionId, path, permission.data.fingerprint])} permission={permission.data} path={path}>{children}</PageApproval>;
+  if (chat ? contribution.kind !== "chatSurface" || path !== undefined ||
+    chat.surface?.provider !== contribution.plugin || chat.surface.page !== contribution.id ||
+    permission.data.plugin !== contribution.plugin || permission.data.id !== contribution.id ||
+    !permission.data.permissions.capabilities.includes("channels") ||
+    permission.data.permissions.capabilities.some(c => c !== "scripts" && c !== "channels")
+    : contribution.kind === "chatSurface") {
+    return <p role="alert" className="canvas-file-state error">This page isn’t available in this view.</p>;
+  }
+  return <PageApproval chat={chat} key={JSON.stringify([connection?.serverId, connection?.httpOrigin, sessionId, path, permission.data.fingerprint])} permission={permission.data} path={path}>{children}</PageApproval>;
 }
 
-function PageApproval({ permission, path, children }: {
+function PageApproval({ permission, chat, path, children }: PageViewProps & {
   permission: PluginPagePermission;
-  path?: string;
-  children(view: OpenPluginPage): ReactNode;
 }) {
   const connection = useCoreConnection(), queryClient = useQueryClient();
-  const { sessionId } = useCanvas();
+  const sessionId = usePageSessionId(chat?.id);
   const attempted = useRef(false);
   const [denied, setDenied] = useState(false);
   const [lifetime] = useState(() => createPluginPageLifetime({
     open: async (decision) => {
       if (!connection) throw new Error("Unable to connect");
-      return openPluginPage(connection, sessionId, permission.plugin, permission.id, { fingerprint: permission.fingerprint, ...(decision ? { decision } : {}), ...(path ? { path } : {}) });
+      if (chat && decision !== "once") throw new Error("Allow this view first.");
+      const page = await openPluginPage(connection, sessionId, permission.plugin, permission.id, {
+        fingerprint: permission.fingerprint, ...(decision ? { decision } : {}), ...(path ? { path } : {}),
+      });
+      if (chat && (page.fingerprint !== permission.fingerprint || !page.channelNonce || !page.capabilities.includes("channels") ||
+          page.capabilities.some(c => !permission.permissions.capabilities.includes(c)))) {
+        void closePluginPage(connection, sessionId, page.accessToken).catch(() => {});
+        throw new Error("The view changed. Review its access again.");
+      }
+      return page;
     },
     close: async (page) => {
       if (connection) await closePluginPage(connection, sessionId, page.accessToken);
@@ -73,6 +100,8 @@ function PageApproval({ permission, path, children }: {
     return () => { disposal.current = setTimeout(() => lifetime.dispose(), 0); };
   }, [lifetime]);
   const open = useMutation({
+    // Never queue a process grant for a later reconnect.
+    networkMode: chat ? "always" : "online",
     mutationFn: (decision?: "once" | "remember") => lifetime.open(decision),
     onSuccess: (_page, decision) => {
       if (decision === "remember") {
@@ -82,7 +111,7 @@ function PageApproval({ permission, path, children }: {
     },
   });
   useEffect(() => {
-    if (!permission.remembered || attempted.current) return;
+    if (chat || !permission.remembered || attempted.current) return;
     let cancelled = false;
     // Start after Strict Mode's subscription probe; its temporary unsubscribe would detach
     // the mutation observer from an open started during the first setup.
@@ -92,11 +121,11 @@ function PageApproval({ permission, path, children }: {
       open.mutate(undefined);
     });
     return () => { cancelled = true; };
-  }, [permission.remembered, open.mutate]);
+  }, [chat, permission.remembered, open.mutate]);
 
   const revoked = open.data !== undefined && (open.data.page.revocation !== permission.revocation || open.variables !== "once" && !permission.remembered);
   useEffect(() => { if (revoked) lifetime.release(); }, [lifetime, revoked]);
-  if (open.data && !revoked) return children(open.data);
+  if (open.data && !revoked) return children(open.data, () => { lifetime.release(); open.reset(); });
   if (open.isPending) return <p className="canvas-file-state">Opening approved page…</p>;
   const capabilities = permission.permissions.capabilities;
   const allow = (decision: "once" | "remember") => { attempted.current = true; setDenied(false); open.mutate(decision); };
@@ -104,7 +133,11 @@ function PageApproval({ permission, path, children }: {
     <section className="plugin-page-permission" data-semantic-id="plugin-page-permission">
       <div className="plugin-page-permission-card">
         <span className="plugin-page-permission-icon" aria-hidden="true"><ShieldCheck /></span>
-        <h3>Allow {permission.title}?</h3>
+        <h3>{chat ? <>Connect to “<bdi>{chat.surfaceTarget}</bdi>”?</> : <>Allow {permission.title}?</>}</h3>
+        {chat ? <p className="plugin-page-permission-reason">
+          <strong><bdi>{permission.title}</bdi> (<bdi>{permission.plugin}</bdi>)</strong> will let you view and interactively control the linked process.
+          Your input goes directly to it. Access lasts only for this view.
+        </p> : null}
         {permission.permissions.reason ? <p className="plugin-page-permission-reason">{permission.permissions.reason}</p> : null}
         {capabilities.length > 0
           ? <ul className="plugin-page-permission-capabilities" data-semantic-id="plugin-page-capabilities">
@@ -118,8 +151,8 @@ function PageApproval({ permission, path, children }: {
               <Button variant="link" size="sm" onClick={() => { void queryClient.invalidateQueries({ queryKey: ["plugin-page-permission"] }); }}>Try again</Button></p>
           : null}
         <div className="plugin-page-permission-actions">
-          <Button disabled={!connection} onClick={() => allow("remember")}>Always allow</Button>
-          <Button variant="outline" disabled={!connection} onClick={() => allow("once")}>Allow once</Button>
+          {chat ? null : <Button disabled={!connection} onClick={() => allow("remember")}>Always allow</Button>}
+          <Button variant={chat ? "default" : "outline"} disabled={!connection} onClick={() => allow("once")}>Allow once</Button>
           <Button variant="ghost" onClick={() => { attempted.current = true; setDenied(true); }}>Deny</Button>
         </div>
         <details className="plugin-page-permission-details">
@@ -127,10 +160,15 @@ function PageApproval({ permission, path, children }: {
           <dl>
             {path ? <><dt>File</dt><dd><code>{path}</code></dd></> : null}
             <dt>Source</dt><dd><code>{permission.source}</code></dd>
-            <dt>Limits</dt><dd>No network, credentials, camera, microphone or popups. {capabilities.includes("tools.call")
-              ? "Tools it uses run in this chat under your tool rules."
-              : "The plugin’s own tools were approved separately."}</dd>
-            <dt>Always allow</dt><dd>Covers this exact page until it changes. Revoke it in Settings → Plugins.</dd>
+            {chat ? <>
+              <dt>Chat</dt><dd><code>{chat.id}</code></dd>
+              <dt>Limits</dt><dd>No access to Promi files or tools through this page. The linked process keeps its own permissions.</dd>
+            </> : <>
+              <dt>Limits</dt><dd>No network, credentials, camera, microphone or popups. {capabilities.includes("tools.call")
+                ? "Tools it uses run in this chat under your tool rules."
+                : "The plugin’s own tools were approved separately."}</dd>
+              <dt>Always allow</dt><dd>Covers this exact page until it changes. Revoke it in Settings → Plugins.</dd>
+            </>}
           </dl>
         </details>
       </div>

@@ -57,6 +57,7 @@ never bypass a disabled action, lock or recovery fence.
 
 ## Follow the relevant guide
 
+- **Contribute a local change upstream:** [Prepare a pull request](promi://dev/contributing.md) without publishing unrelated edits.
 - **Screenshots and simulated UI states:** [Visual testing](promi://dev/visual-testing.md) — disposable profile, scripted data and a Discord watch example.
 - **Host:** [Runtime](promi://dev/application-runtime.md), [security boundaries](promi://dev/host-boundaries.md),
   [Tailscale Serve](promi://dev/tailscale-serve.md), [PWA identity](promi://dev/pwa-identity.md).

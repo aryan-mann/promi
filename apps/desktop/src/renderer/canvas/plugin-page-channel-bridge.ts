@@ -12,7 +12,7 @@ const unavailable = { ok: false, error: "Channel unavailable" } satisfies Plugin
 const ok = { ok: true } satisfies PluginPageChannelResult;
 
 /** Owns ports for exactly one approved frame. No application credentials cross these ports. */
-export function createPluginPageChannelBridge(connection: CoreConnection, sessionId: string, accessToken: string, documentNonce: string, signal: AbortSignal) {
+export function createPluginPageChannelBridge(connection: CoreConnection, sessionId: string, accessToken: string, documentNonce: string, signal: AbortSignal, onDisconnect?: () => void) {
   let socket: Socket | undefined;
   const lanes = new Map<string, { deliver(bytes: Uint8Array, ack: Ack): void; close(notify?: boolean): void }>();
   const dispose = () => {
@@ -25,7 +25,7 @@ export function createPluginPageChannelBridge(connection: CoreConnection, sessio
     if (socket) return socket;
     const active = createPluginPageChannelConnection(connection);
     socket = active;
-    const failed = () => { if (socket === active) dispose(); };
+    const failed = () => { if (socket === active) { dispose(); onDisconnect?.(); } };
     active.on("disconnect", failed);
     active.on("connect_error", failed);
     active.on("channel:data", (input: unknown, ack: unknown) => {

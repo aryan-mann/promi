@@ -159,7 +159,16 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
   }
   protected abstract runHostTool(id: string, plugin: string, name: string, args: JsonObject, signal?: AbortSignal, check?: () => void, hostOnly?: boolean): Promise<NestedToolExecutionResult>;
   abstract submitSessionMessage(id: string, input: P.SessionMessage): Promise<void>;
-  protected require(id: string): StoredSession { const row = this.options.store.get(id); if (!row) throw new AppError("not_found", "Unknown chat"); return row; }
+  protected requireMetadataRow(id: string): StoredSession {
+    const row = this.options.store.get(id);
+    if (!row) throw new AppError("not_found", "Unknown chat");
+    return row;
+  }
+  protected require(id: string): StoredSession {
+    const row = this.requireMetadataRow(id);
+    if (row.surface) throw new AppError("invalid_request", "This action requires a conversation, not a linked chat.");
+    return row;
+  }
   protected changed(...sections: P.CoreStateSection[]) { this.options.appState.refresh(...sections); }
   protected metadata(id: string) { const row = this.options.store.productMetadataFor(id); if (!row) throw new AppError("not_found", "Unknown chat"); return row; }
   protected async confirm(id: string, title: string, message: string, signal?: AbortSignal,
@@ -169,8 +178,8 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
     return response.status === "submitted" && response.kind === "confirm" && response.confirmed;
   }
   getChatDetails(id: string): P.ChatDetails {
-    const row = this.require(id), infoHistory = row.infos.slice(-P.MAX_CHAT_INFO_HISTORY);
-    return { ...this.metadata(id), infoHistory, infoHistoryTruncated: infoHistory.length < row.infos.length };
+    const row = this.requireMetadataRow(id), infoHistory = row.infos.slice(-P.MAX_CHAT_INFO_HISTORY);
+    return { ...this.metadata(id), ...(row.surface && { surfaceTarget: row.surface.targetLabel }), infoHistory, infoHistoryTruncated: infoHistory.length < row.infos.length };
   }
   setChatDisplayMode(id: string, displayMode: P.ChatDisplayMode) { this.require(id); const row = this.options.store.patch(id, { displayMode }); this.changed("chats"); return row!; }
   clearChatDisplayModes() { const cleared = this.options.store.clearDisplayModes(); if (cleared) this.changed("chats"); return { cleared }; }
@@ -383,10 +392,27 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
     return { path, exists: existsSync(path) };
   }
   private pageFile(id: string, input: string) { const absolute = resolve(input); let ancestor = absolute; while (!existsSync(ancestor)) { const parent = dirname(ancestor); if (parent === ancestor) throw new Error("No trusted parent"); ancestor = parent; } return resolve(this.filesystemPolicy(id).resolveTrustedPath(ancestor), relative(ancestor, absolute)); }
+  private requireSurface(row: StoredSession, plugin: string, page: string) {
+    const binding = row.surface;
+    if (!binding || binding.provider !== plugin || binding.page !== page) throw new Error("This page does not belong to the linked chat.");
+    if (row.archived) throw new Error("Restore the archived link before opening it.");
+    const active = this.options.plugins.activeSource(plugin);
+    if (!active) throw new Error("The linked plugin is unavailable. Check Settings → Plugins.");
+    if (active.digest !== binding.source) throw new Error("The linked plugin changed. Review it before deleting this link and linking again.");
+    return binding;
+  }
   openPluginPage(id: string, plugin: string, contribution: string, input: P.PluginPageOpen) {
-    this.require(id); const source = this.options.plugins.pageSource(plugin, contribution), permission = this.pluginPagePermission(plugin, contribution);
+    const row = this.requireMetadataRow(id);
+    if (row.surface) this.requireSurface(row, plugin, contribution);
+    const source = this.options.plugins.pageSource(plugin, contribution), permission = this.pluginPagePermission(plugin, contribution);
     if (input.fingerprint !== permission.fingerprint) throw new Error("Page changed; review its access again");
     const c = this.options.plugins.contributions().find(c => c.plugin === plugin && c.id === contribution); if (!c) throw new Error("Page unavailable");
+    if (c.kind === "chatSurface") {
+      this.requireSurface(row, plugin, contribution);
+      if (input.decision !== "once" || input.path !== undefined) throw new Error("Approve access for this view only.");
+      return this.pages.open(id, permission, "", source.html, "once");
+    }
+    if (row.surface) throw new Error("The linked chat page is no longer available.");
     let path: string;
     if (c.kind === "fileViewer") { if (!input.path || !c.fileSuffixes.some(s => input.path!.toLowerCase().endsWith(s.toLowerCase()))) throw new Error("Choose a supported file"); const f = this.readSessionFile(id, input.path); if (f.kind !== "text") throw new Error("Text file required"); path = f.path; }
     else { path = this.pageFile(id, this.resolvePluginPanelFile(id, plugin, contribution).path); if (input.path && resolve(input.path) !== path) throw new Error("Page is bound to another file"); }
@@ -403,21 +429,22 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
   closePluginPage(id: string, token: string) { this.pages.close(id, token); }
   private pluginPageChannelAuthority(sessionId: string, token: string, name: string) {
     this.lifecycle.assertAdmission();
-    this.require(sessionId);
+    const row = this.requireMetadataRow(sessionId);
     const access = this.pageAccess(sessionId, token, "channels");
     const { plugin, id, fingerprint, permissions } = access.permission;
+    const binding = row.surface && this.requireSurface(row, plugin, id);
     const grant = permissions.channels?.find(channel => channel.name === name);
     if (!grant) throw new Error("This page was not approved for that channel");
     const channel = this.options.plugins.pageChannel(plugin, id, grant.name);
     if (channel.direction !== grant.direction) throw new Error("Plugin page channel direction changed");
     return {
-      authority: { direction: grant.direction, open: channel.open, expiresAt: access.expiresAt, identity: `${channel.revision}:${fingerprint}:${grant.name}` },
+      authority: { ...(binding && { reference: binding.reference }), direction: grant.direction, open: channel.open, expiresAt: access.expiresAt, identity: `${channel.revision}:${fingerprint}:${grant.name}` },
       pageSignal: access.lifetime.signal,
       sourceSignal: channel.signal,
     };
   }
   resolvePluginPageChannel(sessionId: string, token: string, name: string): {
-    direction: P.PluginPageChannelDirection; open: NativePluginChannel["open"]; expiresAt: number; identity: string;
+    direction: P.PluginPageChannelDirection; open: NativePluginChannel["open"]; expiresAt: number; identity: string; reference?: string;
   } {
     return this.pluginPageChannelAuthority(sessionId, token, name).authority;
   }

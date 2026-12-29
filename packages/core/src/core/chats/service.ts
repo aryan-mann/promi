@@ -65,7 +65,7 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
       actor: id => {
         const { store, toolPolicies, automations } = options;
         const row = store.get(id);
-        if (!options.pluginCallers || this.closed || !this.lifecycle.accepting || !row || row.archived ||
+        if (!options.pluginCallers || this.closed || !this.lifecycle.accepting || !row || row.surface || row.archived ||
           row.automationRun || automations.isRunChat(id) || store.projectForChat(id)?.project.archived) return;
         // Tombstones also catch role/trust and policy changes that were undone while waiting.
         return [rowIdentity(row), store.productRoleEpoch(id), toolPolicies.revision(),
@@ -84,6 +84,7 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
     // overrides such as MCP view retirement still dispatch through the service.
     const ports: ChatServicePorts = {
       require: id => this.require(id),
+      requireMetadataRow: id => this.requireMetadataRow(id),
       resolveTarget: (id, mode) => this.conversations.resolveTarget(id, mode),
       now: () => options.now?.() ?? Date.now(),
       changed: (...sections) => this.changed(...sections),
@@ -174,7 +175,11 @@ export class NativePromiService extends NativeProductDomain<NativePromiServiceOp
   }
   /** Bootstrap closes over these callbacks before open; invoke only after initialize. */
   scheduleProduct() {
-    return nativeScheduleProduct({ row: id => this.options.store.get(id),
+    return nativeScheduleProduct({
+      row: id => {
+        const row = this.options.store.get(id);
+        return row?.surface ? undefined : row;
+      },
       assertAdmission: () => this.lifecycle.assertAdmission(),
       assertRetained: () => this.lifecycle.assertRetained(),
       assertModel: (tx, target, id) => this.assertNativeScheduleModel(tx, target, id) });

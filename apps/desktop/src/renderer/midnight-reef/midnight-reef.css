@@ -1,0 +1,222 @@
+/* The static tile also needs the art while another scene is selected. */
+:root[data-scene="midnight-reef"], .theme-backdrop[data-scene="midnight-reef"] {
+  --reef-water: url("./water.webp");
+  --reef-ledge: url("./ledge.webp");
+  --reef-rays: url("./rays.webp");
+  --reef-manta: url("./manta.webp");
+  --reef-shoal: url("./shoal.webp");
+  --reef-plankton: url("./plankton.webp");
+}
+.theme-backdrop[data-scene="midnight-reef"]:is([data-backdrop="sample"], [data-backdrop="login"]) {
+  --scene-tint: none;
+  background:
+    var(--reef-ledge) center / 100% 100% no-repeat,
+    var(--reef-shoal) 78% 37% / 33% auto no-repeat,
+    var(--reef-plankton) center / 60% auto repeat,
+    var(--reef-rays) top / 100% 83% no-repeat,
+    var(--reef-water) center / 100% 100% no-repeat #020c18;
+}
+.theme-backdrop[data-scene="midnight-reef"]:is([data-backdrop="sample"], [data-backdrop="login"])::before {
+  content: "";
+  position: absolute;
+  top: 10%;
+  left: 24%;
+  width: 26%;
+  aspect-ratio: 162/119;
+  transform: rotate(-8deg);
+  background: var(--reef-manta) 0 19.047619% / 100% 6400% no-repeat;
+}
+
+:root[data-scene="midnight-reef"][data-theme] {
+  --bg: light-dark(#e3f1f4, #020c18);
+  --bg-raised: light-dark(#f5fbfc, #0a2032);
+  --bg-sidebar: light-dark(#deedf0, #051523);
+  --text: light-dark(#072b3c, #edfaff);
+  --text-dim: light-dark(#244a5f, #bddce6);
+  --text-faint: light-dark(#37566a, #a4c5d5);
+  --accent: light-dark(#00586a, #80efdf);
+  --primary: var(--accent);
+  --accent-contrast: light-dark(#fff, #00232b);
+  --ring: var(--accent);
+  --accent-soft: light-dark(#cbe7ea, #123948);
+  --border-strong: light-dark(#668c9d, #53879c);
+  --border: light-dark(#96bac4, #24495f);
+  --border-soft: light-dark(#c2dce1, #163145);
+  --surface-hover: light-dark(#d4eef0, #16384b);
+  --surface-selected: var(--accent-soft);
+  --code-bg: light-dark(#eef8fa, #010914);
+  --tool-bg: light-dark(#daebf0, #071a2b);
+  --radius: 12px;
+  --radius-composer: 24px;
+  --radius-panel: 22px;
+  --surface-blur: 18px;
+  --surface-opacity: 82%;
+  --surface-edge: light-dark(#ddffffae, #94dcee44);
+  --surface-finish: linear-gradient(117deg, light-dark(#ffffff63, #94f9ff0d), transparent 27%, transparent 81%, #287ba014);
+  --surface-shadow: inset 0 1px 0 light-dark(white, #c4faff21), 0 5px 24px -9px #0006147a, 0 20px 58px -20px #00071755;
+  --composer-fill: light-dark(#f3fbfcdf, #071b30c9);
+  --sidebar-fill: light-dark(#f3fbfce3, #071d2cde);
+  --settings-fill: light-dark(#f4fafbea, #071a29f0);
+  --send-fill: linear-gradient(135deg, light-dark(#086980, #aaffeb), light-dark(#014057, #5bd3df));
+  --welcome-text: #ecfbff;
+  --welcome-hint: #d1eff8;
+  --reef-veil: radial-gradient(ellipse 44% 52% at 50% 52%, #00102259, transparent);
+  --reef-wall: var(--reef-ledge) center / 100% 100% no-repeat;
+  --login-filter: var(--surface-filter);
+  --login-radius: var(--radius-panel);
+
+  /* The sea is outside the workspace. All four motion layers sit below the UI and its hit targets. */
+  .app-shell {
+    background: var(--reef-water) center / 100% 100% no-repeat #020c18;
+  }
+  .app-shell::before, .app-shell::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+  }
+  /* A slow moving current carries fine silt through the sunbeams. */
+  .app-shell::before {
+    z-index: -3;
+    background: var(--reef-plankton) center / 620px auto repeat, var(--reef-rays) top / 100% 83% no-repeat;
+    mix-blend-mode: screen;
+    mask-image: linear-gradient(to right,transparent,black 13% 87%,transparent),linear-gradient(black 78%,transparent);
+    mask-composite: intersect;
+    transform-origin: 50% 0;
+    opacity: .76;
+  }
+  /* Keep the normal Promi backdrop's clip so a swimmer entering the frame never adds scrollbars. */
+  .theme-backdrop[data-backdrop="workspace"] {
+    background: transparent;
+    z-index: -2;
+  }
+  .theme-backdrop[data-backdrop="workspace"]::before,
+  .theme-backdrop[data-backdrop="workspace"]::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+    inset: auto;
+    left: 0;
+    filter: none;
+    animation: none;
+  }
+  .theme-backdrop[data-backdrop="workspace"]::before {
+    width: clamp(208px, 32vw, 620px);
+    aspect-ratio: 764/300;
+    top: 22%;
+    opacity: .75;
+    background: var(--reef-shoal) center / contain no-repeat;
+    transform: translateX(50vw) rotate(-6deg);
+  }
+  /* The manta is one transparent strip of 64 procedurally posed wing phases. */
+  .theme-backdrop[data-backdrop="workspace"]::after {
+    width: clamp(100px, min(18vw, 27vh), 305px);
+    aspect-ratio: 162/119;
+    top: 7%;
+    opacity: .84;
+    background: var(--reef-manta) 0 19.047619% / 100% 6400% no-repeat;
+    transform: translate(25vw, 1vh) rotate(-8deg);
+  }
+  .app-shell::after {
+    z-index: -1;
+    background: var(--reef-veil), var(--reef-wall), var(--reef-plankton) 20% 80% / 955px auto repeat;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .app-shell::before { animation: midnight-current 17s ease-in-out -8s alternate infinite; }
+    .theme-backdrop[data-backdrop="workspace"]::before { animation: midnight-shoal 53s linear -32s infinite; }
+    .theme-backdrop[data-backdrop="workspace"]::after {
+      animation: midnight-pass 43s linear -24s infinite, midnight-fin 4.7s steps(64,end) -1s infinite;
+    }
+  }
+  /* The welcome view stays dark in both modes. Mist behind actual messages follows the device. */
+  .app-shell:has(.transcript, .automations-page):not(:has(.new-chat-prompt, .empty-hero)) {
+    --reef-veil: linear-gradient(to right, transparent, var(--reef-reading) max(10%, 50% - 390px), var(--reef-reading) min(90%, 50% + 390px), transparent);
+    --reef-reading: light-dark(#e7f4f9de, #020e1ca3);
+  }
+  .app-shell:has(.transcript):has([data-pinned="true"]):not(:has(.new-chat-prompt, .empty-hero)) {
+    --reef-veil: linear-gradient(var(--reef-reading),var(--reef-reading));
+  }
+  @media (max-width: 980px) {
+    .app-shell:has(.transcript, .automations-page):not(:has(.new-chat-prompt, .empty-hero)) {
+      --reef-veil: linear-gradient(light-dark(#ebfaffbf, #020e1c45),light-dark(#e7f4f9dd,#020e1c81) 22% 79%,light-dark(#ebfaffbd, #020e1c52));
+    }
+  }
+  @media (max-aspect-ratio: 6/5) {
+    .app-shell { --reef-wall: var(--reef-ledge) center bottom / 112% 82% no-repeat; }
+  }
+  @media (max-aspect-ratio: 4/5) {
+    .app-shell {
+      --reef-wall: var(--reef-ledge) 13% bottom / 169% 57% no-repeat, var(--reef-ledge) 87% bottom / 169% 64% no-repeat;
+      background-size: 142% 100%;
+    }
+    .theme-backdrop[data-backdrop="workspace"]::after { width: 30vw; top: 12%; }
+  }
+  .new-chat-prompt, .empty-hero h1 { color: var(--welcome-text); text-shadow: 0 2px 12px #000a1f9e; }
+  [data-testid="dynamic-island"] {
+    --island-bg: var(--sidebar-fill);
+    --island-bg-open: var(--bg-raised);
+    --island-edge: var(--surface-edge);
+    --island-fg: var(--text);
+    --island-dim: var(--text-dim);
+    --island-hover: var(--surface-hover);
+  }
+  [data-testid="ask-promi-launcher"], .mobile-composer-pill {
+    background: var(--surface-finish), var(--composer-fill);
+    -webkit-backdrop-filter: var(--surface-filter);
+    backdrop-filter: var(--surface-filter);
+  }
+  [data-testid="message-composer"] :is(.composer, .mobile-composer-row):focus-within {
+    border-color: var(--ring);
+    box-shadow: var(--surface-shadow), 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent);
+  }
+  .mobile-composer-row:not(:focus-within) { box-shadow: var(--surface-shadow); }
+  .message.user:not(.xml-only) .message-body {
+    background: var(--surface-finish), light-dark(#d0ecf2f2, #0d3547ec);
+    box-shadow: inset 0 1px #bcfaff22, inset 0 0 0 1px #72ddff18;
+  }
+  .ask-promi-panel::before {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+    animation: none;
+    inset: 0;
+    filter: none;
+    background: var(--reef-wall), var(--reef-water) center / cover;
+    opacity: .33;
+  }
+  &[data-theme="light"] .ask-promi-panel::before { opacity: .07; }
+  @media (prefers-contrast: more), (prefers-reduced-transparency: reduce), (forced-colors: active) {
+    & {
+      --sidebar-fill: var(--bg-raised);
+      --composer-fill: var(--bg-raised);
+      --settings-fill: var(--bg-raised);
+      --surface-filter: none;
+      --surface-edge: var(--border-strong);
+      --welcome-text: var(--text);
+    }
+    .app-shell { background: var(--bg); }
+    .app-shell::before, .app-shell::after, .theme-backdrop[data-backdrop="workspace"]::before,
+    .theme-backdrop[data-backdrop="workspace"]::after,.ask-promi-panel::before { content: none; animation: none; }
+  }
+}
+
+@keyframes midnight-current {
+  0% { transform: translateX(-3%) scale(.92,.95); opacity: .57; }
+  53% { transform: scale(.98,.983); opacity: 1; }
+  100% { transform: translateX(3%) scale(.92,1); opacity: .76; }
+}
+@keyframes midnight-shoal {
+  0% { transform: translate(-105%,8vh) rotate(-7deg); }
+  41% { transform: translate(calc(41vw - 59%),-4vh) rotate(-9deg); }
+  72% { transform: translate(calc(72vw - 28%),-1vh) rotate(5deg); }
+  100% { transform: translate(102vw,-7vh) rotate(-5deg); }
+}
+@keyframes midnight-pass {
+  0% { transform: translate(105vw,20vh) rotate(13deg) scale(.8); opacity: .34; }
+  28% { transform: translate(calc(72vw - 28%),8vh) rotate(4deg) scale(.94); opacity: .6; }
+  56% { transform: translate(calc(44vw - 56%),2vh) rotate(-9deg); opacity: .87; }
+  80% { transform: translate(calc(20vw - 80%),12vh) rotate(-23deg) scale(1.12); opacity: .74; }
+  100% { transform: translate(-112%,21vh) rotate(-25deg) scale(1.2); opacity: .25; }
+}
+/* With 64 frames, 100% spans 63 steps. The 64th wraps back to the first. */
+@keyframes midnight-fin { from { background-position-y: 0%; } to { background-position-y: calc(100% * 64 / 63); } }

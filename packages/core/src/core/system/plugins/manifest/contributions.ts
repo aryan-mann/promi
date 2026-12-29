@@ -142,7 +142,8 @@ export function readContributions(
             ...common, kind: "threadPanel", file: contribution.file, tools: [...new Set(contribution.tools ?? [])],
             ...(contribution.references ? { references: contribution.references } : {}),
           }
-        : { ...common, kind: "sidebarEntry", file: contribution.file });
+        : contribution.kind === "chatSurface" ? { ...common, kind: "chatSurface" }
+          : { ...common, kind: "sidebarEntry", file: contribution.file });
   }
   if (!invalidMessageUi) {
     try {

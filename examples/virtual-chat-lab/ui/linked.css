@@ -1,0 +1,91 @@
+.linked-page,
+.linked-empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: var(--bg);
+  color: var(--text);
+}
+.linked-page { min-height: 0; overflow: hidden; }
+.linked-empty {
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--text-dim);
+}
+.linked-page > header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 18px;
+  flex: 0 0 52px;
+  box-sizing: border-box;
+  color: var(--text-dim);
+  font-size: 14px;
+}
+.linked-page > header strong {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-weight: 550;
+  color: var(--text);
+}
+.linked-rows {
+  display: grid;
+  gap: 2px;
+  padding: 4px 0;
+}
+.linked-rows .chat-title-row { display: flex; gap: 9px; align-items: center; }
+.term-frame {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  margin: 4px 4px max(10px, env(safe-area-inset-bottom)) 16px;
+  overflow: hidden;
+}
+.term-viewport {
+  position: absolute;
+  inset: 0;
+  contain: layout size;
+  overflow: hidden;
+}
+.term-viewport .xterm {
+  height: 100%;
+  background: var(--bg);
+}
+.term-viewport .xterm .xterm-viewport {
+  background-color: var(--bg);
+}
+.term-frame > .term-note {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: var(--bg);
+  color: var(--text-dim);
+  font-size: 13px;
+}
+.term-viewport[data-phase="ended"] + .term-note {
+  inset: auto 10px 8px auto;
+  padding: 4px 8px;
+  pointer-events: none;
+}
+@media (max-width: 720px) {
+  .term-frame { margin: 4px 0 max(8px, env(safe-area-inset-bottom)) 10px; }
+  .linked-page > header { padding: 5px 12px; }
+  .linked-page > header .composer-nav-button { width: 36px; height: 36px; min-width: 36px; flex-basis: 36px; }
+}
+
+/* The terminal grid and both sides of a pinned sidebar share one canvas. */
+.app-shell:has(.linked-page .term-viewport) {
+  background: var(--bg);
+}
+.app-shell:has(.linked-page .term-viewport) > .theme-backdrop[data-backdrop="workspace"] {
+  display: none;
+}

@@ -5,6 +5,7 @@ import {
   chatFieldSetBySchema,
   chatVisibilitySchema,
   chatInfoSchema,
+  chatMetadataSchema,
   chatParentRelationSchema,
   chatResourceListSchema,
   chatTagSchema,
@@ -61,8 +62,28 @@ export const storedSessionBaseSchema = z.object({
   resources: chatResourceListSchema.default([]),
 });
 
+const surfaceId = z.uuidv4();
+
+// No normalization: distinct references must never collapse onto a different link.
+const opaqueIdentity = z.string().min(1).max(2_048).refine(value =>
+  value.trim().length > 0 && !/[\p{Cc}\p{Cs}]/u.test(value));
+export const storedSurfaceSchema = chatMetadataSchema.shape.surface.unwrap().extend({
+  reference: opaqueIdentity,
+  source: opaqueIdentity,
+  targetLabel: chatInfoSchema.shape.title.regex(/^[^\p{Cc}\p{Cs}\p{Bidi_Control}]+$/u),
+});
+
 export const storedSessionSchema = storedSessionBaseSchema
-  .extend({ tags: z.array(chatTagSchema).max(20).default([]) })
+  .extend({
+    tags: z.array(chatTagSchema).max(20).default([]),
+    surface: storedSurfaceSchema.optional(),
+  })
+  // A missing or malformed link must never turn a virtual chat into a Pi target.
+  .refine(row => row.surface
+    ? row.id.startsWith("v:") && surfaceId.safeParse(row.id.slice(2)).success &&
+      row.kind === "chat" && row.sessionFile === "" && !row.temporary && !row.parentChatId &&
+      !row.automationRun && !row.modelRef && !row.cwd && !row.trustedDirectories.length
+    : !row.id.startsWith("v:"), "Invalid virtual chat identity")
   .transform((session) => ({
     ...session,
     lastMessageAt:

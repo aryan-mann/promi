@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import type { DatabaseSync } from "node:sqlite";
 import {
   chatInfoSchema,
@@ -165,8 +166,10 @@ function readSessions(
       last_message_at, message_count, last_completed_at, last_notification_at, last_viewed_at,
       import_source, model_ref, archived, pinned, snoozed_till, temporary, parent_chat_id, emoji, emoji_set_by,
       display_mode, snooze_set_by, v.visibility, v.set_by AS visibility_set_by,
+      s.chat_id AS surface_id, s.provider, s.page, s.target_label, CAST(s.reference AS BLOB) AS reference, s.source,
       EXISTS(SELECT 1 FROM automation_chat_origins WHERE session_id = chats.id) AS automation_run
-    FROM chats LEFT JOIN chat_visibility v ON v.chat_id = chats.id ${chatFilter}
+    FROM chats LEFT JOIN chat_visibility v ON v.chat_id = chats.id
+      LEFT JOIN chat_surfaces s ON s.chat_id = chats.id ${chatFilter}
   `).all(...args) as unknown as ChatRow[];
   return rows.flatMap((row, index) => {
     const replies = unread.get(row.id);
@@ -174,6 +177,11 @@ function readSessions(
     const parsed = storedSessionSchema.safeParse({
       id: row.id,
       sessionFile: row.session_file,
+      ...(row.surface_id === null ? {} : { surface: {
+        provider: row.provider, page: row.page, source: row.source, targetLabel: row.target_label,
+        // Reject damaged bytes instead of resolving a truncated or replacement-character reference.
+        reference: row.reference && isUtf8(row.reference) ? Buffer.from(row.reference).toString("utf8") : undefined,
+      } }),
       ...(row.cwd === null ? {} : { cwd: row.cwd }),
       title: row.title,
       userManagedTitle: row.user_managed_title === 1,
@@ -226,6 +234,7 @@ export function toProductMetadata(session: StoredSession): ChatMetadata {
     title: info?.title ?? session.title,
     ...(info?.description ? { description: info.description } : {}),
     kind: session.kind,
+    ...(session.surface ? { surface: { provider: session.surface.provider, page: session.surface.page } } : {}),
     ...(session.parentChatId ? { parentChatId: session.parentChatId } : {}),
     ...(session.parentChatId && session.parentRelation ? { parentRelation: session.parentRelation } : {}),
     ...(session.emoji ? { emoji: { ...session.emoji } } : {}),

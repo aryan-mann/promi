@@ -24,7 +24,7 @@ function outcomeFor(jobId: string, job: LifecycleJob | null) {
     title: "Rebuild result unavailable", content: "The original rebuild is no longer in the update history. Check the running version before trying again.",
   };
   switch (job.phase) {
-    case "succeeded": return { title: "Rebuild complete", content: "The new build is running. If prompted, choose Save and Load to update this page." };
+    case "succeeded": return { title: "Rebuild complete", content: "The new build is running." };
     case "failed": return { title: "Rebuild failed", content: job.failureKind ? failureReason[job.failureKind] : "Check App & updates before trying again." };
     case "cancelled": return { title: "Rebuild cancelled", content: "The rebuild was cancelled. No retry was requested." };
     default: return undefined;

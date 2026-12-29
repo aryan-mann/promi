@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { NativePluginManager } from "./manager.js";
 import type { NativePluginService } from "./contract.js";
 import type { NativePluginCallers } from "./callers.js";
@@ -12,7 +13,9 @@ const text = (value: unknown, max: number, field: string, optional = false): str
 /** Service closures authenticate original invocation/source before yielding profile-owned
  * metadata. A plugin cannot ask for another plugin, a selected chat ID or an arbitrary path.
  * No raw credential resolver, Models replacement, loader or legacy session enters this map. */
-export function nativePluginServices(options: { plugins(): NativePluginManager; artifactsDir: string; callers: NativePluginCallers; interactions?: InteractionBroker; captureActionChat?(chatId: string): () => void; reportAction?(chatId: string, id: string, title: string, message: string): Promise<void> }): Readonly<Record<string, NativePluginService>> {
+export function nativePluginServices(options: {
+  linkSurface?(binding: { provider: string; page: string; reference: string; source: string; title: string }): string;
+  plugins(): NativePluginManager; artifactsDir: string; callers: NativePluginCallers; interactions?: InteractionBroker; captureActionChat?(chatId: string): () => void; reportAction?(chatId: string, id: string, title: string, message: string): Promise<void> }): Readonly<Record<string, NativePluginService>> {
   const metadata: NativePluginService = async (invocation, request, context) => {
     invocation.assertCurrent();
     if (request !== null) throw new Error("Plugin metadata accepts no caller parameters");
@@ -64,6 +67,39 @@ export function nativePluginServices(options: { plugins(): NativePluginManager; 
     resolved.assertCurrent(); invocation.assertCurrent();
     return { confirmed: reply.status === "submitted" && reply.kind === "confirm" && reply.confirmed, interactive: true };
   };
+  // This creates only metadata. A separate human decision in the viewing browser
+  // is required to receive data or send input, including after archive/restore.
+  const linkChat: NativePluginService = async (invocation, request, context) => {
+    const parsed = z.strictObject({
+      page: z.string().min(1).max(64), reference: z.string().max(2048).refine(value => value.trim().length > 0 && !/[\p{Cc}\p{Cs}]/u.test(value)),
+      title: z.string().trim().min(1).max(120).regex(/^[^\p{Cc}\p{Cs}\p{Bidi_Control}]+$/u),
+    }).safeParse(request);
+    if (!parsed.success) throw new Error("Invalid linked chat request");
+    const { page, reference, title } = parsed.data;
+    const { plugin: provider, digest: source } = invocation.source;
+    const resolved = await caller(invocation, context);
+    if (!resolved.chatId || !resolved.interactive || resolved.fromPage || !options.linkSurface || !options.captureActionChat) {
+      throw new Error("Linking requires an interactive chat");
+    }
+    const assertChat = options.captureActionChat(resolved.chatId);
+    const check = () => {
+      context.abortSignal?.throwIfAborted();
+      assertChat(); resolved.assertCurrent(); invocation.assertCurrent();
+      const manager = options.plugins();
+      if (manager.activeSource(provider) !== invocation.source ||
+          !manager.contributions().some(c => c.plugin === provider && c.id === page && c.kind === "chatSurface")) {
+        throw new Error("The linked chat provider is no longer available");
+      }
+    };
+    check();
+    const answer = await confirm(invocation, {
+      title: "Link this chat?", message: `Add or restore “${title}” in Chats? Opening it requires separate access approval.`,
+      confirmLabel: "Link chat", timeoutSeconds: 120,
+    }, context);
+    if (!answer || typeof answer !== "object" || !("confirmed" in answer) || answer.confirmed !== true) throw new Error("Link not approved");
+    check();
+    return { id: options.linkSurface({ provider, page, source, reference, title }) };
+  };
   const offerAction: NativePluginService = async (invocation, request, context) => {
     const resolved = await caller(invocation, context);
     const interactions = options.interactions;
@@ -99,5 +135,5 @@ export function nativePluginServices(options: { plugins(): NativePluginManager; 
       return { status: "offered", id: card.id };
     } catch (error) { proof.dispose(); throw error; }
   };
-  return Object.freeze({ "plugin.metadata": metadata, "promi.confirm": confirm, "promi.interactive": interactive, "promi.actions.offer": offerAction });
+  return Object.freeze({ "plugin.metadata": metadata, "promi.linkChat": linkChat, "promi.confirm": confirm, "promi.interactive": interactive, "promi.actions.offer": offerAction });
 }

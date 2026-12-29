@@ -51,6 +51,7 @@ export function projectForChat(
 
 export function createProject(state: StoreState, input: Project): Project {
   const project = projectSchema.parse(input);
+  if (project.coordinatorChatId.startsWith("v:")) throw new Error("A virtual chat cannot coordinate a project");
   state.write((database) => {
     database.prepare(`INSERT INTO projects
         (id, name, directory, coordinator_chat_id, created_at, updated_at, position, archived, snoozed_till)
@@ -119,6 +120,7 @@ export function setProjectSnoozedTill(
 
 export function createThread(state: StoreState, input: ProjectThread): ProjectThread {
   const thread = projectThreadSchema.parse(input);
+  if (thread.chatId.startsWith("v:")) throw new Error("A virtual chat cannot join a project");
   state.write((database) => {
     database.prepare(`INSERT INTO project_threads
         (project_id, chat_id, name, goal, created_at) VALUES (?, ?, ?, ?, ?)`)
@@ -134,7 +136,7 @@ export function moveThread(
   target: { projectId: string; name: string; goal: string; directory: string } | null,
 ): StoredSession {
   const current = store.get(chatId);
-  if (!current || current.kind !== "chat" || current.temporary) throw new Error("Only regular chats can move into projects");
+  if (!current || current.surface || current.kind !== "chat" || current.temporary) throw new Error("Only regular chats can move into projects");
   if (store.projects().some((project) => project.coordinatorChatId === chatId)) {
     throw new Error("A project coordinator cannot move to another project");
   }

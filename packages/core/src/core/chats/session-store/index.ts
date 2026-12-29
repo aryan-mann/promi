@@ -88,7 +88,8 @@ export class SessionStore {
   }
 
   metadata(): SessionMetadata[] {
-    return this.list().map((session) => ({
+    // The conversation protocol can list only targets it can attach to.
+    return this.list().filter(session => !session.surface).map((session) => ({
       id: session.id,
       createdAt: session.createdAt,
       updatedAt: session.updatedAt,
@@ -148,6 +149,10 @@ export class SessionStore {
    * a fresh grant or an arbitrary post-await role rebaseline. */
   setModelRefAtRoleEpoch(id: string, expected: string, modelRef: string): string {
     return chats.setModelRefAtRoleEpoch(this.state, this, id, expected, modelRef);
+  }
+
+  linkSurface(input: chats.SurfaceLink): StoredSession {
+    return chats.linkSurface(this.state, input);
   }
 
   upsert(input: StoredSessionInput): StoredSession {

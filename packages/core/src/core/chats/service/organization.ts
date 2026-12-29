@@ -12,7 +12,7 @@ import { prefix, slug } from "./chat-values.js";
 import type { NativeProductActor, NativePromiServiceOptions } from "./options.js";
 import type { ChatServicePorts } from "./ports.js";
 
-type OrganizationHost = Pick<ChatServicePorts, "require" | "now" | "changed" | "source" | "assertSelection" | "assertNativeModel" | "metadata"> & {
+type OrganizationHost = Pick<ChatServicePorts, "require" | "requireMetadataRow" | "now" | "changed" | "source" | "assertSelection" | "assertNativeModel" | "metadata"> & {
   stopArchivedChats(chats: readonly StoredSession[], callerChatId?: string): Promise<void>;
   createStored(input: P.CreateChatOptions & { parentRelation?: P.ChatParentRelation }, extra?: Partial<StoredSession>, grant?: string, effort?: P.ThinkingLevel, check?: () => void): Promise<string>;
   project(id: string): P.Project;
@@ -139,9 +139,9 @@ export class ChatOrganization {
     } };
   }
   async updateChat(id: string, input: P.ChatUpdate): Promise<StoredSession> {
-    const row = this.host.require(id);
+    const row = this.host.requireMetadataRow(id);
     if (row.kind === "profile") throw new AppError("invalid_request", "Main Chat cannot be organized");
-    if (input.visibility !== undefined && (row.temporary || this.options.automations.isRunChat(id) || this.options.store.projectForChat(id)?.role === "coordinator")) {
+    if (input.visibility !== undefined && (row.surface || row.temporary || this.options.automations.isRunChat(id) || this.options.store.projectForChat(id)?.role === "coordinator")) {
       throw new AppError("invalid_request", "Only lasting chats and project workers have a visibility choice");
     }
     this.options.store.patch(id, {
@@ -150,15 +150,15 @@ export class ChatOrganization {
       ...(input.emoji === undefined ? {} : { emoji: { value: input.emoji, setBy: "user" } }),
       ...(input.snoozedTill === undefined ? {} : { snoozedTill: input.snoozedTill ?? undefined, snoozeSetBy: input.snoozedTill === null ? undefined : "user" }),
     });
-    const newlyArchived = input.archived !== undefined
-      ? this.options.store.setArchived(id, input.archived).filter(session => session.archived)
-      : [];
     if (input.title !== undefined) {
       this.options.store.patch(id, { userManagedTitle: true });
       this.options.store.appendInfo(id, { title: input.title, description: row.infos.at(-1)?.description ?? "" });
     }
+    const newlyArchived = input.archived !== undefined
+      ? this.options.store.setArchived(id, input.archived).filter(session => session.archived)
+      : [];
     this.host.changed("chats");
-    const current = this.host.require(id);
+    const current = this.host.requireMetadataRow(id);
     if (input.archived === true) await this.stopArchiveTargets(current, newlyArchived);
     return current;
   }
@@ -204,7 +204,11 @@ export class ChatOrganization {
     }
     if (changes.projectId !== undefined) await this.moveChatToProject(id, changes.projectId, check);
     check();
-    const row = this.host.require(id); if (row.kind !== "chat" || row.temporary) throw new Error("This chat cannot be organized");
+    const row = this.host.requireMetadataRow(id);
+    if (row.kind !== "chat" || row.temporary) throw new Error("This chat cannot be organized");
+    if (row.surface && (source.child || source.row.id !== this.options.store.profile()?.id)) {
+      throw new Error("Only Main Chat may organize a plugin page");
+    }
     const userSnoozed = row.snoozeSetBy === "user" && (row.snoozedTill ?? 0) > this.host.now();
     this.options.store.patch(id, {
       ...(changes.visibility === undefined ? {} : { visibility: changes.visibility, visibilitySetBy: "model" }),
@@ -216,7 +220,7 @@ export class ChatOrganization {
       ? this.options.store.setArchived(id, changes.archived).filter(session => session.archived)
       : [];
     this.host.changed("chats");
-    if (changes.archived === true) await this.stopArchiveTargets(this.host.require(id), newlyArchived, source.row.id);
+    if (changes.archived === true) await this.stopArchiveTargets(this.host.requireMetadataRow(id), newlyArchived, source.row.id);
     return this.host.metadata(id);
   }
 }

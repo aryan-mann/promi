@@ -1,0 +1,8 @@
+(version 1)
+(allow default)
+(deny network*)
+(allow network-outbound (remote ip "localhost:PORT"))
+(deny file-write*)
+(allow file-write* (subpath (param "ROOT")) (subpath "/dev"))
+(deny file-read-data (subpath "/Users") (subpath "/private/tmp"))
+(allow file-read-data (subpath (param "ROOT")) (literal (param "CLI")) (regex #"^/Users/[^/]+/\.codex/packages/standalone/[^/]+/bin/codex$"))

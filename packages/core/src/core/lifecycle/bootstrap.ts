@@ -34,6 +34,7 @@ import { NativePluginManager } from "../system/plugins/manager.js";
 import { NativeProductBindings } from "../system/product-tools/bindings.js";
 import { NATIVE_PRODUCT_TOOL_NAMES } from "../system/product-tools/tools.js";
 import { ensureStartOfChatSkill } from "../prompts/start-of-chat.js";
+import { ensureDesignSkill } from "../prompts/design.js";
 import { ensureDevelopmentProjectSkill } from "../prompts/development-project.js";
 import { ensureCliPartnersSkill } from "../prompts/cli-partners.js";
 import { ensureBackgroundProcessesSkill } from "../prompts/background-processes.js";
@@ -216,6 +217,7 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     // Promi-owned skills and the shared task template are refreshed from the bundled copies on every start.
     ensureStartOfChatSkill(paths); ensureBackgroundProcessesSkill(paths); ensureCliPartnersSkill(paths); ensureTaskWorkspace(paths);
     const developmentSkill = ensureDevelopmentProjectSkill(paths);
+    const designSkill = ensureDesignSkill(paths);
     // Skills and MCP servers plugins bring at runtime: copied under the profile, removed when they unload.
     const pluginResources = restricted ? undefined : bindNativePluginRuntimeResources({ paths, plugins: () => plugins,
       onSkillsChanged: () => { void skills.refresh().catch(() => {}); },
@@ -226,7 +228,8 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     if (pluginResources) cleanup.push(() => pluginResources.close());
     const skills = new NativeSkillCatalog(paths.skillsDir, { sharedSkillsDir: paths.sharedSkillsDir, sharedSkillsBoundary: paths.sharedAgentsDir,
       ownedSkills: [paths.startOfChatSkillFile, paths.backgroundProcessesSkillFile, paths.cliPartnersSkillFile, paths.taskWorkspaceSkillFile, ...(developmentSkill ? [developmentSkill] : [])]
-        .map(filePath => ({ filePath, core: true })),
+        .map(filePath => ({ filePath, core: true }))
+        .concat(designSkill ? [{ filePath: designSkill, core: false }] : []),
       agentPluginSkillPaths: () => plugins?.agentPluginSkillPaths() ?? [] }); cleanup.push(() => skills.close());
     const templates = new NativePromptTemplateCatalog({ profileRoots: [{ path: paths.promptsDir }],
       sharedRoots: [{ path: paths.sharedPromptsDir, boundary: paths.sharedAgentsDir }], bundledRoots: [{ path: bundledPromptTemplatesRoot() }] }); cleanup.push(() => templates.close());
@@ -459,7 +462,14 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
       if (row) await service.hostNote(chatId, title, message, { id, identity: rowIdentity(row) });
     }
     let credentialFetch: ReturnType<typeof createPluginCredentialFetch> | undefined;
-    const services: Record<string, NativePluginService> = { ...nativePluginServices({ plugins: () => plugins, artifactsDir: paths.artifactsDir, callers, interactions, captureActionChat, reportAction }), ...modelAuthority?.services,
+    const services: Record<string, NativePluginService> = { ...nativePluginServices({ plugins: () => plugins, artifactsDir: paths.artifactsDir, callers, interactions, captureActionChat, reportAction,
+      linkSurface: binding => {
+        lifecycle.assertAdmission();
+        const linked = store.linkSurface(binding);
+        appState?.refresh("chats");
+        return linked.id;
+      },
+    }), ...modelAuthority?.services,
       "promi.computers.v1": computerService({ callers, runtime, cache: paths.cacheDir, broker: () => service.agentComputerBroker(),
         present: (id, p) => appState?.presentItem(id, { kind: "computer", config: { plugin: p.plugin, provider: p.id } }) }),
       "todo-board.metadata": todoBoardMetadataService({ paths, source: () => plugins.source("todo-board"), resolveCaller: callers.resolve }) };

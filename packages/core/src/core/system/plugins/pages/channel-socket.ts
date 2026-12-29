@@ -12,6 +12,7 @@ export type ResolvedPluginPageChannel = {
   open: NativePluginChannel["open"];
   expiresAt: number;
   identity: string;
+  reference?: string;
 };
 
 type Resolve = (sessionId: string, token: string, name: string) => ResolvedPluginPageChannel;
@@ -92,7 +93,7 @@ class Lane {
     void Promise.resolve().then(async () => {
       if (!this.revalidate()) return;
       await this.backend.open({
-        args: this.request.args, chatId: this.request.sessionId, signal: this.abort.signal,
+        reference: this.backend.reference, args: this.request.args, chatId: this.request.sessionId, signal: this.abort.signal,
         send: bytes => this.send(bytes), messages: this.messages(),
       });
       if (this.current() && this.inbound?.yielded) this.settleInbound(ok);
@@ -111,7 +112,7 @@ class Lane {
     try {
       const {sessionId, accessToken, name} = this.request;
       const next = this.resolve(sessionId, accessToken, name);
-      if (next.identity === this.backend.identity && next.open === this.backend.open && next.direction === this.backend.direction) return true;
+      if (next.identity === this.backend.identity && next.reference === this.backend.reference && next.open === this.backend.open && next.direction === this.backend.direction) return true;
     } catch { /* The grant or exact source retired. */ }
     this.close();
     return false;

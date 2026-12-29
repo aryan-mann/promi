@@ -705,9 +705,9 @@ system-prompt section; explicit requests in the current conversation override st
 
 Skills settings reads optional `title` and `disabled` fields from each `SKILL.md` frontmatter.
 `title` falls back to a humanized skill name. The host inventory, not self-declared frontmatter,
-marks built-in core skills; those skills are always enabled and cannot be toggled. Disabling another skill writes `disabled: true` into that skill's own frontmatter; the
-managed `AGENTS.md` tells chats not to follow a skill carrying that marker. Skills remain listed and
-invokable so the model can inspect that marker rather than requiring a second enablement registry.
+marks built-in core skills; those skills are always enabled and cannot be toggled. Disabling another skill writes `disabled: true` into that skill's own frontmatter. It remains in
+Settings but is excluded from the prompt, skill commands and `skill://` reads. For optional
+built-ins and precedence see [Prompts and documentation](docs/development/prompts-and-docs.md).
 Native bootstrap rewrites the Promi-owned skills (`start-of-chat`, `task-workspace`,
 `background-processes`, `cli-partners`) from sources in `packages/core/src/core/prompts/`,
 including `packages/core/src/core/prompts/managed-skills/`, on every start, so profile edits do not persist. The

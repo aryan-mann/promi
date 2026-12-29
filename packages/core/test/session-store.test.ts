@@ -615,6 +615,7 @@ describe("SessionStore", () => {
         "chat_infos",
         "chat_resources",
         "chat_subthreads",
+        "chat_surfaces",
         "chat_tags",
         "chat_trusted_directories",
         "chat_unread_replies",

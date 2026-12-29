@@ -29,6 +29,9 @@ in the prefix.
   profile copies. The host inventory establishes core ownership, not frontmatter.
   Don't follow disabled skills or let a profile editor rewrite externally managed shared
   or package skills. Preserve canonical root checks and revision-safe edits.
+  For switchable defaults, follow `design.ts`: keep the managed file outside ordinary
+  discovery, register it as non-core, and carry the disabled flag forward on upgrade.
+  The catalogue resolves it only after installed, shared and package skills.
 
 ## Which guide should change?
 

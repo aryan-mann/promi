@@ -15,7 +15,7 @@ export function reusableEmptyChat(
   },
 ): string | undefined {
   const projectChats = new Set([...projects.map((project) => project.coordinatorChatId), ...projectThreads.map((thread) => thread.chatId)]);
-  const empty = fallbackChats(chats).filter((chat) => neverUsed(chat)
+  const empty = fallbackChats(chats).filter((chat) => !chat.surface && neverUsed(chat)
     && chat.parentChatId === undefined && chat.tags.length === 0 && !projectChats.has(chat.id));
   if (activeChatId && empty.some((chat) => chat.id === activeChatId)) return activeChatId;
   return empty.reduce<ChatMetadata | undefined>((newest, chat) => !newest || chat.createdAt > newest.createdAt ? chat : newest, undefined)?.id;

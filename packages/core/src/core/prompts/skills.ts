@@ -132,11 +132,13 @@ export class NativeSkillCatalog {
   private reload(overrides: { agentPluginSkillPaths?: readonly string[]; assertCurrent?: () => void } = {}): void {
     overrides.assertCurrent?.();
     const diagnostics: ResourceDiagnostic[] = [];
-    const groups: { roots: readonly ResourceRoot[]; origin: "local" | "shared" | "package" }[] = [
+    const groups: { roots: readonly ResourceRoot[]; origin: "local" | "shared" | "package" | "fallback" }[] = [
       { roots: [{ path: this.root }, ...(this.options.profileSkillRoots ?? [])], origin: "local" },
       { roots: this.options.sharedSkillsDir ? [{ path: this.options.sharedSkillsDir, boundary: this.options.sharedSkillsBoundary ?? this.options.sharedSkillsDir }] : [], origin: "shared" },
       { roots: this.options.localPackageSkillRoots ?? [], origin: "package" },
       { roots: (overrides.agentPluginSkillPaths ?? this.options.agentPluginSkillPaths?.() ?? []).map(path => ({ path, boundary: path.endsWith("SKILL.md") ? dirname(path) : path })), origin: "package" },
+      // Installed skills win even when disabled. Optional built-ins never take over their names.
+      { roots: (this.options.ownedSkills ?? []).filter(s => !s.core).map(s => ({ path: s.filePath, boundary: this.root })), origin: "fallback" },
     ];
     const next = new Map<string, CatalogSkill>();
     for (const group of groups) for (const file of discoverResources(this.boundaryPins.roots(group.roots), "skill", diagnostics)) {
@@ -144,7 +146,8 @@ export class NativeSkillCatalog {
         const { fields } = parseResourceMarkdown(file.raw);
         const name = fields.name;
         if (typeof name !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(name) || typeof fields.description !== "string" || !fields.description.trim()) throw new Error("Skill requires a valid name and description");
-        const owned = group.origin === "local" ? this.options.ownedSkills?.find(s => s.filePath === file.path && file.filePath === join(file.boundary, relative(this.root, s.filePath))) : undefined;
+        const owned = group.origin === "local" || group.origin === "fallback" ? this.options.ownedSkills?.find(s => s.filePath === file.path && file.filePath === join(file.boundary, relative(this.root, s.filePath))) : undefined;
+        if (group.origin === "fallback" && !owned) throw new Error("Optional skill binding changed");
         const state = skillStateSchema.parse({ id: name, name, title: typeof fields.title === "string" && fields.title.trim() ? fields.title.trim() : humanTitle(name), description: fields.description.trim(), enabled: owned?.core === true || fields.disabled !== true, core: owned?.core === true, source: group.origin === "package" ? "package" : group.origin === "shared" ? "shared" : owned ? "built-in" : "installed" });
         if (!next.has(state.id)) next.set(state.id, { ...state, file, hidden: owned?.core === true && owned.hidden === true, disableModelInvocation: fields["disable-model-invocation"] === true });
       } catch (error) { diagnostics.push({ path: file.path, message: String(error) }); }

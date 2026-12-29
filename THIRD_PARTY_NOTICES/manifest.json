@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "scope": "Conservative notice collection, not a release SBOM or legal sign-off. Production-name inventory plus selected bundled renderer dependencies, copied source and optional speech runtime. Platform artifacts require separate review.",
-  "lockfileSha256": "13dd35e510947c6d4c031aacad756274b2d9353b759a181d88c866f9a50d803b",
+  "lockfileSha256": "2afbd5b706c297197abe5d4acd1e03c2a542fb850dd722f2e6a675c03893dd37",
   "patches": [
     {
       "file": "patches/@anthropic-ai__sdk@0.129.0.patch",
@@ -4279,6 +4279,24 @@
         }
       ],
       "installedPackageJsonSha256": "35aecb16da42bf3843ed197db638dff79d178fc23783bfae77070fcfa4d0ae94"
+    },
+    {
+      "name": "@xterm/xterm",
+      "version": "6.0.0",
+      "declaredLicense": "MIT",
+      "notices": [
+        {
+          "file": "texts/b569f629d00f2626a8100df2a1798210535621e42164dfd426a6fe5aac7b0ccd.txt",
+          "sha256": "b569f629d00f2626a8100df2a1798210535621e42164dfd426a6fe5aac7b0ccd",
+          "source": {
+            "kind": "installed-package",
+            "package": "@xterm/xterm",
+            "version": "6.0.0",
+            "path": "LICENSE"
+          }
+        }
+      ],
+      "installedPackageJsonSha256": "f5a0dde40a146d6c7a86b22daf6e5740517e5d708ec1d162197e0445431d8f4f"
     },
     {
       "name": "@yuuang/ffi-rs-darwin-arm64",

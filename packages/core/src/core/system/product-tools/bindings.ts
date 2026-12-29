@@ -299,7 +299,9 @@ export class NativeProductBindings {
   }
   private async read(call: ProductCall, input: ProductObject): Promise<ProductJson> {
     await this.current(call); const request = readRequest.parse(input);
-    const subagents = request.conversation_id && !this.o.store.get(request.conversation_id) ? this.o.subagents?.() : undefined;
+    // A missing or unlinked page ID must not fall through to a subagent lookup.
+    const subagents = request.conversation_id && !request.conversation_id.startsWith("v:") &&
+      !this.o.store.get(request.conversation_id) ? this.o.subagents?.() : undefined;
     if (subagents && request.conversation_id && request.operation !== "list") return json(await this.readSubagent(call, subagents, request.conversation_id, request));
     if (request.operation === "read") {
       if (!request.conversation_id) throw new Error("read needs conversation_id");
@@ -311,6 +313,7 @@ export class NativeProductBindings {
       return json({ results: results.slice(request.offset, request.offset + request.limit), total: results.length });
     }
     const summary = (row: P.ChatMetadata) => ({ id: row.id, title: row.title, description: row.description ?? "",
+      ...(row.surface ? { surface: row.surface } : {}),
       archived: row.archived, updatedAt: row.updatedAt, ...(row.visibility ? { visibility: row.visibility, visibilitySetBy: row.visibilitySetBy } : {}) });
     if (request.conversation_ids) {
       // Specific threads by id; unknown ids are reported rather than failing the call.

@@ -186,7 +186,7 @@ export class NativePluginManager extends PluginManagerMutations {
     return filters;
   }
   panelFile(plugin: string, id: string): { file: string; mainChatOnly: boolean } {
-    const { c } = this.page(plugin, id); if (c.kind === "fileViewer") throw new Error("Not a bound panel");
+    const { c } = this.page(plugin, id); if (c.kind === "fileViewer" || c.kind === "chatSurface") throw new Error("Not a bound panel");
     return { file: c.file, mainChatOnly: c.kind === "sidebarEntry" };
   }
   credentialFields(id: string): string[] { return Object.entries(this.candidate(id).plugin.definition.configuration?.schema.properties ?? {}).filter(([, p]) => p.type === "string" && p.format === "secret-ref").map(([key]) => key); }

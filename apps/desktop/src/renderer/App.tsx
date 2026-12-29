@@ -21,6 +21,8 @@ import { ChatList } from "./components/ChatList.js";
 import { PluginSidebarEntries } from "./components/PluginSidebarEntries.js";
 import { PluginStylesheets } from "./components/PluginStylesheets.js";
 import { AskPromiButton } from "./components/AskPromiButton.js";
+import { ChatSurface } from "./app/chat-surface.js";
+import { isSurfaceChatId } from "./chat-organization.js";
 import { chatDisplayDefault } from "./chat-display-default.js";
 import { resolveChatView } from "./chat-render-mode.js";
 import { ChatSearch } from "./components/ChatSearch.js";
@@ -135,7 +137,7 @@ export function App() {
     sessionTransition,
     protocolConnected,
     protocolReconnecting,
-    activeSessionId,
+    activeSessionId: selectedId,
     openFailureId,
     protocolBusy,
     hasAuthoritativeSnapshot,
@@ -143,6 +145,8 @@ export function App() {
     attachSession,
     createChat,
   } = runtime;
+  const surfaceId = appPage === "chat" && isSurfaceChatId(routeChatId) ? routeChatId : undefined;
+  const activeSessionId = surfaceId || isSurfaceChatId(selectedId) ? undefined : selectedId;
   const navigateToSettings = useCallback((view?: SettingsView) => {
     void router.navigate({ to: AppRoute.Settings, search: settingsDestination(view),
       state: settingsOpen ? true : automationsMatch ? settingsOverAutomations
@@ -150,10 +154,10 @@ export function App() {
     });
   }, [router, settingsOpen, automationsMatch, requestedChatId, activeSessionId, projectMatch?.params.projectId]);
   const profileSessionId = bootstrap?.mainChat.sessionId;
-  const trajectorySessionId = appPage === "onboard"
+  const displaySessionId = appPage === "onboard"
     ? profileSessionId
     : routeChatId ?? (projectMatch ? undefined : activeSessionId);
-  const trajectoryQuery = useSessionTrajectory(connection, trajectorySessionId);
+  const trajectoryQuery = useSessionTrajectory(connection, isSurfaceChatId(displaySessionId) ? undefined : displaySessionId);
   const submission = useMessageSubmission({
     connection, activeSessionId, activeSessionIdRef, remoteRef, showSessionNotice, setNotice,
   });
@@ -165,6 +169,7 @@ export function App() {
     chatRecords,
     listedSessions,
     markChatUnread,
+    updateChatMetadata,
     renameChat,
     setChatPinned,
     archiveListedChat,
@@ -182,7 +187,6 @@ export function App() {
     profileSessionId, requestedProject, listedSessions, navigateToChat,
   });
 
-  const displaySessionId = trajectorySessionId;
   const activeMetadata = allChats?.find((session) => session.id === displaySessionId);
   const activeCoordinatorProject = activeMetadata
     ? projects.find((project) => project.coordinatorChatId === activeMetadata.id)
@@ -212,7 +216,7 @@ export function App() {
   }, [activeSessionId, activity?.interactions]);
   // Never replace the conversation with setup before we know whether it has pending requests.
   const modelSetupNeeded = activity !== undefined && shouldShowModelOnboarding({
-    conversation: appPage === "chat",
+    conversation: appPage === "chat" && !surfaceId,
     ready: !modelMissing,
     startingChat,
     browsing: browsingWithoutModel,
@@ -229,9 +233,9 @@ export function App() {
   }, [appPage, navigateToChat, routeChatId]);
   const showConversation = useCallback(() => {
     if (appPage !== "automations") return;
-    const target = activeSessionId ?? profileSessionId;
+    const target = selectedId ?? profileSessionId;
     if (target) void navigateToChat(target);
-  }, [appPage, activeSessionId, profileSessionId, navigateToChat]);
+  }, [appPage, selectedId, profileSessionId, navigateToChat]);
   const createNewChat = useCallback(() => {
     sidebarRef.current?.closeOnNavigation();
     // Without project membership we cannot tell whether an empty chat is safe to reuse.
@@ -276,14 +280,14 @@ export function App() {
   const { recoveredMainDraft } = transcriptActions;
 
   // Drop the boot cover as soon as meaningful content is ready: either a direct `?chat=` trajectory
-  // preview or `bootstrap && chats` (for sidebar + shell), without waiting for slow secondary
+  // preview, a linked chat shell, or `bootstrap && chats`, without waiting for slow secondary
   // catalogues like models, settings, or Pi runtime attachment.
   const bootDone = Boolean(
-    stateError || refreshRequired || trajectory || bootstrapChatsReady || hasAuthoritativeSnapshot,
+    stateError || refreshRequired || trajectory || (surfaceId && connection) || bootstrapChatsReady || hasAuthoritativeSnapshot,
   );
 
   const fatalError = stateError ? errorMessage(stateError) : undefined;
-  useNoticeToasts(notices, activeSessionId);
+  useNoticeToasts(notices, surfaceId ?? activeSessionId);
 
   const failedChatId = openFailureId === (routeChatId ?? activeSessionId) ? openFailureId : undefined;
   const composerRecovery = composerRecoveryFor({
@@ -339,7 +343,7 @@ export function App() {
           projectThreads={projectThreads}
           activeProjectId={projectMatch?.params.projectId}
           onOpenProject={openProject}
-          activeChatId={activeSessionId}
+          activeChatId={surfaceId ?? activeSessionId}
           onSelect={selectChat}
           onRename={renameChat}
           onMarkUnread={markChatUnread}
@@ -383,8 +387,10 @@ export function App() {
         <WorkspaceRecovery refreshRequired={refreshRequired} />
       ) : (
       <div className="min-h-0 flex-1">
-      <ConversationPageContent value={
-      <CanvasWorkspace
+      <ConversationPageContent value={surfaceId ? (
+        <ChatSurface key={surfaceId} id={surfaceId} status={refreshRequired ? "refresh" : workspaceStatus}
+          update={updateChatMetadata} onArchive={archiveListedChat} onRestore={restoreChat} />
+      ) : <CanvasWorkspace
         sessionId={activeSessionId}
         projectId={requestedProject?.id
           ?? projectThreads.find((thread) => thread.chatId === activeSessionId)?.projectId

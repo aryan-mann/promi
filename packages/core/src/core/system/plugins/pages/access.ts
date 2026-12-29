@@ -90,6 +90,10 @@ export class PluginPageAccess {
     if (this.active.get(token)?.sessionId === sessionId) this.drop(token);
     this.prune();
   }
+  closeChat(sessionId: string): void {
+    for (const [token, access] of this.active) if (access.sessionId === sessionId) this.drop(token);
+    this.prune();
+  }
   private drop(token: string): void {
     const access = this.active.get(token);
     this.active.delete(token);

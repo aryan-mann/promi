@@ -503,7 +503,7 @@ export const ChatList = memo(function ChatList({
                     <Pencil />
                     Rename
                   </ContextMenuItem>
-                  <ContextMenuItem
+                  {!chat.surface ? <ContextMenuItem
                     disabled={
                       chat.needsAttention || chat.lastCompletedAt === undefined
                     }
@@ -511,7 +511,7 @@ export const ChatList = memo(function ChatList({
                   >
                     <Mail />
                     Mark as unread
-                  </ContextMenuItem>
+                  </ContextMenuItem> : null}
                   <ContextMenuItem onClick={() => onSetPinned(chat.id, !chat.pinned)}>
                     <Pin />
                     {chat.pinned ? "Unpin" : "Pin"}
@@ -569,8 +569,8 @@ export const ChatList = memo(function ChatList({
             <ChatActionTile icon={Pencil} label="Rename" onClick={run(() => openDialog({ kind: "rename", chat }))} />
             <ChatActionTile icon={Pin} label={chat.pinned ? "Unpin" : "Pin"} active={chat.pinned}
               onClick={run(() => onSetPinned(chat.id, !chat.pinned))} />
-            <ChatActionTile icon={Mail} label="Mark unread" disabled={chat.needsAttention || chat.lastCompletedAt === undefined}
-              onClick={run(() => onMarkUnread(chat.id))} />
+            {!chat.surface ? <ChatActionTile icon={Mail} label="Mark unread" disabled={chat.needsAttention || chat.lastCompletedAt === undefined}
+              onClick={run(() => onMarkUnread(chat.id))} /> : null}
           </>}
           rows={<>
             <ChatVisibilityAction chatId={chat.id} surface="sheet" onClose={close} />
@@ -631,7 +631,8 @@ export const ChatList = memo(function ChatList({
               />
             ) : (
               <DialogDescription>
-                “{dialog.chat.title}” and its conversation history will be permanently deleted.
+                {dialog.chat.surface ? <>This removes the link to “{dialog.chat.title}”. It won’t stop the linked process.</>
+                  : <>“{dialog.chat.title}” and its conversation history will be permanently deleted.</>}
               </DialogDescription>
             )}
             <div className="dialog-actions">

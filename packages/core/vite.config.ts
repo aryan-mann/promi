@@ -1,5 +1,5 @@
-import { cpSync, readdirSync, rmSync } from "node:fs";
-import { builtinModules } from "node:module";
+import { cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { builtinModules, createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -8,6 +8,19 @@ import { buildAppRuntime } from "../../apps/desktop/scripts/build-app-runtime.mj
 import { defineConfig } from "vite";
 import { nativeBuildGraph } from "./native-build-graph.js";
 import { nativeDistributionBuild } from "./native-distribution-build.js";
+
+// Sandboxed plugin pages are self-contained. Include the pinned browser assets
+// and MIT notice in the reviewed distribution, not in the source tree or a CDN.
+function bundleTerminalPage(output: string) {
+  const path = resolve(output, "terminal-link/com.promi/terminal.html");
+  const root = dirname(createRequire(import.meta.url).resolve("@xterm/xterm/package.json"));
+  const read = (file: string) => readFileSync(resolve(root, file), "utf8");
+  const html = readFileSync(path, "utf8"), marker = "<!-- XTERM_BUNDLE -->";
+  if (html.split(marker).length !== 2) throw new Error("Terminal entry must declare exactly one xterm bundle");
+  const js = read("lib/xterm.js").replace(/<\/script/gi, "<\\/script");
+  const bundle = `<!-- ${read("LICENSE")} -->\n<style>${read("css/xterm.css")}</style>\n<script>${js}\n</script>`;
+  writeFileSync(path, html.replace(marker, () => bundle));
+}
 
 const external = [
   ...builtinModules,
@@ -84,7 +97,7 @@ export default defineConfig({
             filter: (path) => !path.endsWith("/tools") && !path.endsWith("/tests"),
           });
         }
-
+        bundleTerminalPage(bundledPlugins);
       },
     },
   ],

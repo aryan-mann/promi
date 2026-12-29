@@ -51,7 +51,7 @@ function agentChangeNeedsWrite(
   return false;
 }
 
-type ConversationHost = Pick<ChatServicePorts, "require" | "now" | "changed" | "diagnostic" | "assertSelection" | "retireObservation" | "computers" | "onChatRetired"> & {
+type ConversationHost = Pick<ChatServicePorts, "require" | "requireMetadataRow" | "now" | "changed" | "diagnostic" | "assertSelection" | "retireObservation" | "computers" | "onChatRetired"> & {
   reconcileEvents(): Promise<void>;
   recoverChatChanges(): Promise<void>;
   requestReconcile(scope: readonly ConversationId[]): void;
@@ -91,6 +91,7 @@ export class ChatConversations {
     }
     const delegated: string[] = [];
     for (const row of store.list()) {
+      if (row.surface) continue;
       if (row.sessionFile) {
         const imported = (await this.options.native.engine.snapshot(HistoryImports, bg))?.items.find(i => i.publicId === row.id);
         if (imported?.phase === "reconciled") await this.reconcileRow(row.id);
@@ -211,6 +212,9 @@ export class ChatConversations {
   async createStored(input: P.CreateChatOptions & { parentRelation?: P.ChatParentRelation }, extra: Partial<StoredSession> = {}, grant?: string, effort?: P.ThinkingLevel, check: () => void = () => {}) {
     check();
     const id = input.id ?? randomUUID(), cwd = input.cwd ?? this.options.paths.workspaceDir;
+    if (id.startsWith("v:") || input.parentChatId?.startsWith("v:") || extra.surface) {
+      throw new AppError("invalid_request", "A plugin page cannot be used as a conversation or parent chat");
+    }
     if (this.options.store.get(id)) throw new AppError("invalid_request", "Chat already exists");
     const model = this.options.modelSettings.resolveChatModel(input.model);
     const selectedEffort = effort ?? (model ? this.options.modelSettings.defaultThinkingLevel(model.provider, model.id) : (this.options.defaults.thinkingLevel ?? undefined));
@@ -278,6 +282,10 @@ export class ChatConversations {
   /** Stop active turns, queued inputs, subagents, schedules, notifications, and chat-owned hosts when archiving. */
   async stopArchivedChats(chats: readonly StoredSession[], callerChatId?: string): Promise<void> {
     for (const chat of chats) {
+      if (chat.surface) {
+        this.host.onChatRetired(chat.id);
+        continue;
+      }
       const deferConversationAbort = callerChatId === chat.id;
       this.options.interactions.cancelRequests(chat.id);
       await this.options.scheduleView.cancelAll(chat.id, rowIdentity(chat));
@@ -296,7 +304,16 @@ export class ChatConversations {
     }
   }
   async deleteSession(id: string) {
-    const row = this.host.require(id); if (row.kind === "profile" || this.options.store.projects().some(p => p.coordinatorChatId === id)) throw new Error("Main Chat and project coordinators cannot be deleted");
+    const row = this.host.requireMetadataRow(id);
+    if (row.surface) {
+      // Unlink only. The provider owns the underlying object; there is no native journal.
+      this.options.lifecycle.assertAdmission();
+      this.options.store.remove(id);
+      this.host.onChatRetired(id);
+      this.host.changed("bootstrap", "chats");
+      return;
+    }
+    if (row.kind === "profile" || this.options.store.projects().some(p => p.coordinatorChatId === id)) throw new Error("Main Chat and project coordinators cannot be deleted");
     // A plugin publication must not rebind this chat between its tombstone and its removal.
     await this.options.lifecycle.fresh(async () => {
       const c = await this.options.native.conversation(id);

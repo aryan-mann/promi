@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import { chatInfoSchema, type ChatInfo } from "@promi/protocol";
 import { productRoleEpoch as readProductRoleEpoch } from "../../system/product-tools/role-epochs.js";
 import type { SessionStore } from "./index.js";
 import type { StoreState } from "./metadata.js";
-import { storedSessionSchema } from "./stored-session.js";
+import { storedSessionSchema, storedSurfaceSchema } from "./stored-session.js";
 import type { StoredSession, StoredSessionInput } from "./types.js";
 
 export function productRoleEpoch(
@@ -34,7 +35,48 @@ export function setModelRefAtRoleEpoch(
   return nextEpoch;
 }
 
+export type SurfaceLink = Omit<NonNullable<StoredSession["surface"]>, "targetLabel"> & { title: string };
+
+const linkSchema = storedSurfaceSchema.omit({ targetLabel: true }).extend({
+  title: storedSurfaceSchema.shape.targetLabel,
+});
+
+/** The writer lock covers lookup, identity check and publication of both rows. The
+ * title is only a seed; linking an existing surface never rewrites user metadata. */
+export function linkSurface(state: StoreState, input: SurfaceLink): StoredSession {
+  const parsed = linkSchema.safeParse(input);
+  if (!parsed.success) throw new Error("Invalid virtual chat link");
+  const { provider, page, reference, source, title } = parsed.data;
+  let id: string | undefined;
+  state.write(database => {
+    const existing = database.prepare(`SELECT chat_id, source = ? AS same_source FROM chat_surfaces
+      WHERE provider = ? AND page = ? AND reference = ?`).get(source, provider, page, reference);
+    if (existing) {
+      if (!existing.same_source) throw new Error("This chat belongs to a different plugin source");
+      state.refreshIfChanged();
+      const row = typeof existing.chat_id === "string" && state.sessionsById.get(existing.chat_id);
+      if (!row || !row.surface) throw new Error("Invalid stored virtual chat");
+      id = row.id;
+      if (row.archived) database.prepare("UPDATE chats SET archived = 0 WHERE id = ?").run(id);
+      return;
+    }
+    id = `v:${randomUUID()}`;
+    const now = Date.now();
+    database.prepare(`INSERT INTO chats
+      (id, kind, session_file, title, created_at, updated_at, last_message_at, archived, pinned)
+      VALUES (?, 'chat', '', ?, ?, ?, ?, 0, 0)`).run(id, title, now, now, now);
+    database.prepare(`INSERT INTO chat_surfaces (chat_id, provider, page, reference, source, target_label)
+      VALUES (?, ?, ?, ?, ?, ?)`).run(id, provider, page, reference, source, title);
+  });
+  const stored = id === undefined ? undefined : state.sessionsById.get(id);
+  const binding = stored?.surface;
+  if (!stored || !binding || binding.provider !== provider || binding.page !== page ||
+      binding.reference !== reference || binding.source !== source) throw new Error("Could not load linked chat");
+  return stored;
+}
+
 export function upsert(state: StoreState, input: StoredSessionInput): StoredSession {
+  if (input.surface || input.id.startsWith("v:")) throw new Error("Use linkSurface to link a virtual chat");
   const session = storedSessionSchema.parse(input);
   state.write((database) => writeSession(database, session));
   const stored = state.sessionsById.get(session.id);
@@ -50,6 +92,7 @@ export function patch(
   state.write((database) => {
     const current = state.sessionsById.get(id);
     if (!current) return;
+    if (hasOwn(changes, "surface")) throw new Error("A chat’s plugin link cannot be changed");
     const next = storedSessionSchema.parse({ ...current, ...changes, id });
     const columns: string[] = [];
     const values: Array<string | number | null> = [];

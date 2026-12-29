@@ -3,6 +3,12 @@
 The parts of a plugin that show up in Promi's interface or run alongside it. Part of
 [Developing and testing plugins](promi://dev/plugins.md).
 
+## Linked chat surfaces
+
+A `chatSurface` is an approved plugin page in place of a conversation, not another chat list. `promi.linkChat` in `system/plugins/services.ts` binds the verified native source to a resource through `SessionStore.linkSurface`. Only the provider and page are public; the channel gets the opaque reference from the host. `system/product-tools/domain.ts` checks binding, active source, archive status and per-view consent. Page capabilities are scripts and channels only. Use [the page contract](promi://plugins/pages.md) and the built-in Terminal package as the reference. Its browser assets are bundled in core's Vite build.
+
+Keep linked chats on the normal metadata paths. Exclude them from Pi startup, attachment, transcript operations, project roles and empty-chat reuse. Verify with an isolated local terminal manager and a disposable program, never a private pane. Check typed input, stale-target rejection, archive revocation, and that reopening the link after restarting the core requires fresh access.
+
 ## Computer providers
 
 Plugin host API 4 adds optional source-bound desktop adapters, independent human/agent grants and a host-owned computer canvas. It adds no real device driver or native setup. See [computer provider hooks](computer-providers.md) for the fixed backend/tool/host-service contract, transport limits, teardown and fake-provider workflow. Generic plugin pages keep their existing network/device isolation.
