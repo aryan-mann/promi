@@ -2,7 +2,7 @@
 
 Part of [Chats](promi://features/chats.md). Its settings are described in [Dictation](promi://configs/dictation.md).
 
-**On a phone, hold the waveform button while voice mode is off to dictate into your draft.** Wait for the recording timer, speak, then release to insert the transcription at the cursor. Slide left and release to discard it. Quick dictation never sends, interrupts a reply or turns on spoken replies, even with **Send right away** enabled. Tap the waveform instead to open voice mode.
+**Hold the waveform button while voice mode is off to dictate without sending.** Wait for the recording timer, speak, then release. On desktop, dictation appends to the end of your draft, even when text is selected. On a phone, it inserts at the cursor or replaces the selection. Slide left and release, or press **Esc** while holding, to discard it. Quick dictation never sends, interrupts a reply or turns on spoken replies, even with **Send right away** enabled. Click or tap the waveform briefly to open voice mode.
 
 Voice mode is for talking with Promi instead of typing. Turn it on with the waveform button beside
 the message box, or type `/voice` (again to turn it off). It needs a local dictation model or a cloud transcription service and key in
@@ -23,8 +23,9 @@ and asks once before sending what it hears. Voice is off by default.
   shown in the chat.
 - The eye button hides reply text while voice mode is on; this choice is kept on the device.
 - Open **…** at the bottom right of a reply and choose **Say out loud** to hear it read aloud,
-  with or without voice mode on. **Stop speaking** in the same menu, or **Esc**, stops it. In voice
-  mode it replaces whatever was being said, including a reply still being written.
+  with or without voice mode on. Choose **Stop speaking** above the message box or press **Esc**
+  to stop playback. In voice mode the stop button is on the voice bar. Reading a reply replaces
+  whatever was being said, including a reply still being written.
 - On first entering voice mode, choose **Download and use** for local speech, or **Use browser
   voice**. Local speech needs `uv` and downloads about 120 MB of model files plus required Python
   dependencies. Declining downloads nothing and uses the browser/device voice (availability varies).

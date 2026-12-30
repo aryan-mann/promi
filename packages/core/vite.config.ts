@@ -3,6 +3,7 @@ import { builtinModules, createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { designBuildFiles } from "./src/core/transport/design-assets.js";
 import { libraryGroups } from "./src/core/apps/libraries.js";
 import { buildAppRuntime } from "../../apps/desktop/scripts/build-app-runtime.mjs";
 import { defineConfig } from "vite";
@@ -51,6 +52,7 @@ const sourceDirectory = dirname(fileURLToPath(import.meta.url));
 const productDocumentationSource = resolve(sourceDirectory, "product-docs");
 const developmentDocumentationSource = resolve(sourceDirectory, "../../docs/development");
 const promptTemplatesSource = resolve(sourceDirectory, "prompts");
+const designSource = resolve(sourceDirectory, "../../apps/desktop/vendor/side-labs-design");
 const builtInPluginsSource = resolve(sourceDirectory, "../built-in-plugins");
 
 
@@ -67,8 +69,12 @@ export default defineConfig({
         this.addWatchFile(developmentDocumentationSource);
         this.addWatchFile(promptTemplatesSource);
         this.addWatchFile(builtInPluginsSource);
+        this.addWatchFile(designSource);
       },
       async closeBundle() {
+        for (const name of designBuildFiles) {
+          cpSync(resolve(designSource, name), resolve(sourceDirectory, "dist/design", name));
+        }
         await buildAppRuntime(resolve(sourceDirectory, "dist"), libraryGroups);
         const presets = resolve(sourceDirectory, "dist/app-presets");
         rmSync(presets, { recursive: true, force: true });

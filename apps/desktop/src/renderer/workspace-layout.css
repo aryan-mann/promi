@@ -890,7 +890,7 @@ button.composer-chip:is(:hover, [data-popup-open]):not(:disabled) {
 .composer .circle.attach[aria-expanded="true"] { background: var(--bg-raised); color: var(--text); }
 .composer .circle.attach[aria-expanded="true"] svg { rotate: 45deg; }
 @media (prefers-reduced-motion: reduce) { .composer .circle.attach svg { transition: none; } }
-.composer-input-row:has(> .circle.attach) > .composer-controls { padding-bottom: 3px; }
+.composer-input-row:has(> .circle.attach, > .quick-dictation) > .composer-controls { padding-bottom: 3px; }
 
 /* Steering is the default while a reply runs; hovering send slides a round Queue button up out of
    it. Send goes darker meanwhile, so "now" and "after this reply" read as two different buttons. */
@@ -933,6 +933,15 @@ button.composer-chip:is(:hover, [data-popup-open]):not(:disabled) {
 .peek-island-title-slot:empty { display: none; }
 
 .peek-island-title-slot:has(.canvas-document-mode) { order: -1; align-items: center; gap: 6px; }
+/* A design preview shares its phone header with Send, file actions and full screen.
+   Drop the redundant mode badge, not the filename or unsaved dot. */
+[data-mobile="true"] .peek-island-head:has([data-semantic-id="send-design-comments"]) {
+  gap: 4px;
+  .canvas-document-mode { display: none; }
+  .canvas-document-toolbar button, .peek-island-action { width: 44px; height: 44px; }
+  .canvas-document-toolbar svg, .peek-island-action svg { width: 18px; height: 18px; }
+}
+
 .canvas-preview-name { font-style: italic; }
 .canvas-island-tab[data-preview]::after {
   content: ""; position: absolute; inset: auto 4px 4px auto; pointer-events: none;

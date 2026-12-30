@@ -15,6 +15,7 @@ import { AgentMark } from "./AgentMark.js";
 export function VoiceModeButton({ voice, mobile, disabled, hold }: { voice: VoiceMode; mobile: boolean; disabled: boolean; hold: DictationHold }) {
   if (!voice.available) return null;
   const label = voice.on ? "Turn off voice mode" : "Voice mode";
+  const hint = mobile ? "Tap for voice mode, hold to dictate" : "Click for voice mode, hold to append dictation";
   return (
     <Button
       type="button"
@@ -30,8 +31,8 @@ export function VoiceModeButton({ voice, mobile, disabled, hold }: { voice: Voic
       onClick={() => { if (!hold.consumeClick()) voice.toggle(); }}
       disabled={disabled && !voice.on}
       aria-label={label}
-      aria-description={hold.enabled ? "Tap for voice mode. Hold to dictate into the draft. Slide left to cancel." : undefined}
-      title={hold.enabled ? "Tap for voice mode, hold to dictate" : mobile || voice.on ? label : "Voice mode: hold Space to talk and hear replies"}
+      aria-description={hold.enabled ? `${hint}. Slide left to cancel.` : undefined}
+      title={hold.enabled ? hint : mobile || voice.on ? label : "Voice mode: hold Space to talk and hear replies"}
     >
       <AudioLines size={17} aria-hidden="true" />
     </Button>

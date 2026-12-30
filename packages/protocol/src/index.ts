@@ -2,6 +2,7 @@ export * from "./runtime-apps.js";
 export * from "./chat.js";
 export { NOTIFICATION_EVENTS, type NotificationEvent } from "./transcript.js";
 export * from "./http.js";
+export * from "./design-comments.js";
 export * from "./permissions.js";
 export * from "./message-context.js";
 export * from "./chat-content-segments.js";

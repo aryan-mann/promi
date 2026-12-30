@@ -4,7 +4,6 @@ import {
   type ChatSessionState,
   createWebSocketTransportFactory,
   listCommands,
-  replaySession as replaySessionRequest,
   rewindSessionInput as rewindSessionRequest,
   submitSessionMessage,
 } from "@promi/client";
@@ -407,8 +406,6 @@ function PanelConversation({ host, context, onHeadPointerDown, defaultPinned }: 
     Boolean(state) && mightHaveSessionHistory(transcript, metadata?.messageCount ?? 0), transcript);
   const phase = state?.snapshot.phase;
   const busy = (phase !== undefined && phase !== "idle") || submitting;
-  const model = state?.snapshot.model;
-  const modelRef = model ? `${model.provider}/${model.id}` : undefined;
   const costHistory = useMemo(() => conversationTurnCosts(transcript), [transcript]);
   const extensionGeneration = state?.snapshot.extensionGeneration;
   const { data: commands = [] } = useQuery({
@@ -456,12 +453,6 @@ function PanelConversation({ host, context, onHeadPointerDown, defaultPinned }: 
       draftId.current += 1;
       setDraft({ id: draftId.current, text: restored.text, images: restored.images });
     }, (cause: unknown) => setNotice(errorMessage(cause)));
-  }, [connection, mainChatId]);
-  const replay = useCallback((messageId: string, ref: string) => {
-    const separator = ref.indexOf("/");
-    if (!connection || !mainChatId || separator <= 0) return;
-    void replaySessionRequest(connection, mainChatId, messageId, { provider: ref.slice(0, separator), id: ref.slice(separator + 1) })
-      .catch((cause: unknown) => setNotice(errorMessage(cause)));
   }, [connection, mainChatId]);
   const copy = useCallback((text: string) => {
     void navigator.clipboard?.writeText(text).catch(() => setNotice("Could not copy this response"));
@@ -534,11 +525,9 @@ function PanelConversation({ host, context, onHeadPointerDown, defaultPinned }: 
         interactions={interactions}
         operations={operations}
         models={models}
-        modelRef={modelRef}
         branchActionsDisabled={!state || busy}
         onRewind={rewind}
         onCopy={copy}
-        onReplay={replay}
         onRespond={onRespond}
         hasOlder={history.hasOlder}
         loadingOlder={history.loadingOlder}

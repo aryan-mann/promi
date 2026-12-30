@@ -1,5 +1,7 @@
 # Writing Promi apps
 
+For editable design boards and visual controls in Canvas, use a [single `.artifact.tsx` design](promi://apps/designs.md) instead of an inline app.
+
 Use [native nodes](promi://features/message-ui.md) for simple content. Check `promi_ui` with `{"type":"list"}` and prefer an existing [preset](promi://apps/presets.md). For a one-off interaction, use inline `jsx` source or write a trusted `.tsx` or `.jsx` file and present it with `{"type":"app","path":"/project/counter.tsx","height":180}`. Canvas can preview the same files alongside their source. No project setup, dependencies or dev server needed.
 
 ```tsx

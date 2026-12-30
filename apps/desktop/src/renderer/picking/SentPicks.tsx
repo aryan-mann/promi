@@ -12,7 +12,8 @@ import "./sent-picks.css";
 // This only identifies a page reference. The canvas still resolves it under this chat's policy.
 function isPage(source: string) {
   if (source.split("/").includes("..")) return false;
-  return (/^\/(?!\/)[^\0\r\n]+$/u.test(source) && documentPreviewKind(source) === "html") ||
+  const kind = documentPreviewKind(source);
+  return (/^\/(?!\/)[^\0\r\n]+$/u.test(source) && (kind === "html" || kind === "design")) ||
     /^promi:\/\/[a-z0-9][a-z0-9._/-]{0,255}\.html$/u.test(source);
 }
 

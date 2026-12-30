@@ -60,6 +60,7 @@ export interface NativeProductOptions {
   modelSettings: NativeModelSettings; skills: Pick<NativeSkillCatalog, "readableFilePaths" | "update" | "skillPaths" | "document" | "saveDocument">; toolPolicies: ToolPolicyStore; vault: CredentialVault;
   /** Core Voice: the Dictate action and the on-device voice. */
   voice?: CoreVoice;
+  designReviews?: { access(file: P.CanvasFileContent, input: P.DesignCommentsInput): P.DesignCommentsResult };
   /** Bootstrap supplies the product default, not an import from the legacy onboarding extension. */
   defaultUserInfo: string;
   appState: {
@@ -558,6 +559,11 @@ export abstract class NativeProductDomain<Options extends NativeProductOptions =
   getReviewComparison(id: string, input: P.ReviewDiffRequest) { this.require(id); return readReviewComparison(input, this.options.paths.home); }
   getReviewFileDiff(id: string, input: P.ReviewFileDiffRequest) { this.require(id); return readReviewFileDiff(input, this.options.paths.home); }
   getReviewPullRequest(id: string, input: P.ReviewPullRequestRequest) { this.require(id); return findGithubPullRequestForReview(input.repoPath, this.options.paths.home, { token: this.options.config.githubTokenForCore() }); }
+  designComments(id: string, input: P.DesignCommentsInput) {
+    this.require(id);
+    if (!this.options.designReviews) throw new Error("Design comments are unavailable.");
+    return this.options.designReviews.access(this.readSessionFile(id, input.path), input);
+  }
   listReviewComments(id: string, path: string, branch: string) { return this.reviewStore.list(this.reviewRepo(id, path), branch); }
   createReviewComment(id: string, input: P.ReviewCommentCreate) { return this.reviewStore.create(id, { ...input, repoPath: this.reviewRepo(id, input.repoPath) }); }
   createReviewReply(id: string, comment: string, input: P.ReviewMessageCreate) { this.require(id); return this.reviewStore.reply(comment, input); }

@@ -119,7 +119,6 @@ export interface ActiveConversationProps {
   onWrapUp(): Promise<void>;
   onRewind(messageId: string): void;
   onCopy(text: string): void;
-  onReplay(messageId: string, ref: string): void;
   onRespond(response: AppInteractionResponse): Promise<void>;
   getChatSession(): ChatSession | undefined;
 }
@@ -177,7 +176,6 @@ export function ActiveConversation({
   onWrapUp,
   onRewind,
   onCopy,
-  onReplay,
   onRespond,
   getChatSession,
 }: ActiveConversationProps) {
@@ -417,7 +415,6 @@ export function ActiveConversation({
             interactions={interactions}
             operations={activeOperations}
             models={modelOptions}
-            modelRef={modelRef}
             branchActionsDisabled={
               !activeSessionId ||
               busy ||
@@ -427,7 +424,6 @@ export function ActiveConversation({
             }
             onRewind={onRewind}
             onCopy={onCopy}
-            onReplay={onReplay}
             onRespond={onRespond}
             hasOlder={history.hasOlder}
             loadingOlder={history.loadingOlder}

@@ -1,7 +1,7 @@
 // Built normal core, real model registration, policy, transcript and client.
 // Only the provider's inference is scripted; the host actually compiles the JSX.
-import { openRuntimeApp, invokeRuntimeApp, closeRuntimeApp, fetchRuntimeLibrary } from "../dist/client.mjs";
-import { mkdir, writeFile, symlink } from "node:fs/promises";
+import { designAssetsPath, openRuntimeApp, invokeRuntimeApp, closeRuntimeApp, fetchRuntimeLibrary } from "../dist/client.mjs";
+import { mkdir, readFile, writeFile, symlink } from "node:fs/promises";
 import { join } from "node:path";
 import assert from "node:assert/strict";
 import { fauxAssistantMessage, fauxToolCall } from "@promi/runtime/models";
@@ -68,6 +68,30 @@ try {
 
   await f.idle(chat);
   const connection = f.app().connection;
+  // A design uses same-origin modules and workers, not the inline app compiler.
+  // The scoped URL serves only reviewed static bytes and never needs the app bearer.
+  assert.equal((await fetch(new URL("/app/design-assets", connection.httpOrigin))).status, 401);
+  const path = await designAssetsPath(connection);
+  assert.ok(!path.includes(connection.token));
+  const design = name => new URL(path + name, connection.httpOrigin);
+  const vendor = name => readFile(new URL(`../../../apps/desktop/vendor/side-labs-design/${name}`, import.meta.url));
+  const headers = JSON.parse(await vendor("headers.json"));
+  for (const name of ["editor.mjs", "editor.css", "parent.mjs", "runner.html", "runner.mjs", "runtime.mjs", "compiler.js"]) {
+    const asset = await fetch(design(name));
+    assert.equal(asset.status, 200, name);
+    assert.equal(asset.headers.get("cache-control"), "no-store");
+    assert.equal(asset.headers.get("content-type")?.split(";")[0], name === "runner.html" ? "text/html" : name === "editor.css" ? "text/css" : "text/javascript");
+    if (name === "runner.html") {
+      for (const [key, value] of Object.entries(headers)) assert.equal(asset.headers.get(key), value);
+      assert.match(headers["Content-Security-Policy"], /connect-src 'none'/);
+    } else assert.equal(asset.headers.get("content-security-policy"), null);
+    assert.ok((await vendor(name)).equals(Buffer.from(await asset.arrayBuffer())), name);
+  }
+  for (const other of ["headers.json", "LICENSES.txt", "editor.mjs?file=upload", "..%2Fserve.mjs", "user.artifact.tsx"]) {
+    assert.equal((await fetch(design(other))).status, 404);
+  }
+  assert.equal((await fetch(design("runner.html"), { method: "POST" })).status, 401);
+  assert.equal((await fetch(design("runner.html"), { headers: { Origin: "https://outside.invalid" } })).status, 401);
   const view = await openRuntimeApp(connection, chat.id, { type: "preset", name: "activity" }, "dark");
   if (!view.token) throw new Error("Expected app approval capability");
   const document = await fetch(view.url);

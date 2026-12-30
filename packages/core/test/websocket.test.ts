@@ -1800,6 +1800,7 @@ function serviceStub(
       revision: "1".repeat(64),
       patch: "",
     }),
+    designComments: () => ({ commentsFile: "/scratch/Design.comments.json", threads: [] }),
     listReviewComments: () => [],
     createReviewComment: (id, input) => {
       const commentId = "00000000-0000-4000-8000-000000000001";

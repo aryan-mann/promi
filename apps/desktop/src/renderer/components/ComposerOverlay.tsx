@@ -1,5 +1,8 @@
 import { createContext, use, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { Square } from "lucide-react";
+import { useReadAloud } from "../voice/read-aloud.js";
+import { ComposerChip } from "./ComposerChip.js";
 
 // Draft controls stay owned by the composer (including its pending state),
 // but share one scrolling strip with conversation controls in every layout.
@@ -8,12 +11,18 @@ const StripTarget = createContext<HTMLDivElement | null>(null);
 
 export function ComposerChipStrip({ children, options }: PropsWithChildren<{ options?: ReactNode }>) {
   const ref = use(StripRef);
+  const playback = useReadAloud();
+  const showStop = playback?.speaking && !playback.voiceMode;
   return <div className="composer-context-float">
     <div ref={ref} className="composer-top-action" data-testid="composer-context-strip" data-semantic-id="composer-context-strip"
       role="region" aria-label="Conversation connections and actions" tabIndex={0}>
       {children}
     </div>
-    {options && <div className="composer-strip-options">{options}</div>}
+    {(showStop || options) && <div className="composer-strip-options">
+      {showStop && <ComposerChip icon={Square} tone="accent" className="stop-speaking" data-semantic-id="stop-speaking"
+        onMouseDown={event => event.preventDefault()} onClick={playback.stop}>Stop speaking</ComposerChip>}
+      {options}
+    </div>}
   </div>;
 }
 

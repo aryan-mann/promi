@@ -145,7 +145,6 @@ describe("TranscriptTimeline first-page history reveal & compaction markers", ()
         ],
         streaming: false,
         renderMode: "default" as const,
-        models: [],
         branchActionsDisabled: false,
         hasOlderHistory: true,
         loadingOlder: false,
@@ -154,7 +153,6 @@ describe("TranscriptTimeline first-page history reveal & compaction markers", ()
         onLoadOlder,
         onRewind: () => undefined,
         onCopy: () => undefined,
-        onReplay: () => undefined,
         uiInteractions: [] as Extract<AppInteraction, { kind: "ui" }>[],
         onRespond: async () => undefined,
       };

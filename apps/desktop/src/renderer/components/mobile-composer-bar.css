@@ -2,7 +2,7 @@
 
 /* Only the draft's own focus enters editing. Keep attachments, pending work and Send
    in place. A menu, dialog or a different composer must not hide these controls. */
-.composer-overlay:has(.mobile-composer-textarea:focus) > .composer-context-float,
+.composer-overlay:has(.mobile-composer-textarea:focus) > .composer-context-float:not(:has(.stop-speaking)),
 .mobile-composer-line:has(.mobile-composer-textarea:focus) > .mobile-composer-bar { display: none; }
 
 .mobile-composer-bar {
@@ -35,7 +35,7 @@
 .mobile-composer-pill .voice-mode-toggle:disabled { background: var(--border); color: var(--text-dim); }
 .mobile-composer-pill button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* Only the field changes. Keep the held button under the finger. */
+/* Keep the pointer-capturing waveform mounted and stationary throughout a hold. */
 .voice-mode-toggle[data-hold] { touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; }
 .composer-area[data-dictation] { --dictation-color: var(--accent); }
 .composer-area[data-dictation="discard"] { --dictation-color: var(--danger); }
@@ -43,7 +43,8 @@
   border-color: color-mix(in srgb, var(--dictation-color) 55%, var(--mobile-chat-border));
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--dictation-color) 5%, transparent);
 }
-.composer-area[data-dictation] .mobile-composer-pill .voice-mode-toggle {
+.composer-area[data-dictation] .composer-controls > :not(.voice-mode-toggle) { visibility: hidden; }
+.composer-area[data-dictation] :is(.mobile-composer-pill, .composer-controls) .voice-mode-toggle {
   color: var(--bg); background: var(--dictation-color);
   box-shadow: 0 0 0 5px color-mix(in srgb, var(--dictation-color) 14%, transparent);
 }

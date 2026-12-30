@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { editQueuedMessageSchema, reorderPendingWorkSchema, sendQueuedMessagesSchema } from "./chat.js";
 import * as s from "./core.js";
+import { designCommentsInputSchema, designCommentsResultSchema } from "./design-comments.js";
 import * as apps from "./runtime-apps.js";
 import * as pages from "./plugin-pages.js";
 import * as security from "./tool-policies.js";
@@ -51,6 +52,8 @@ const files = `${session}/files`;
 const project = "/app/projects/:project";
 const ack = z.object({ id: z.string() });
 
+export const designCommentsHttp = endpoint("POST", `${session}/design-comments`, designCommentsInputSchema, designCommentsResultSchema);
+
 export const reviewHttp = {
   pullRequest: endpoint("POST", `${session}/review-pull-request`, s.reviewPullRequestRequestSchema, s.reviewPullRequestResultSchema),
   fileDiff: endpoint("POST", `${session}/review-diff/file`, s.reviewFileDiffRequestSchema, s.reviewDiffSchema),
@@ -64,6 +67,9 @@ export const reviewHttp = {
   update: endpoint("PATCH", `${comments}/:comment`, s.reviewCommentUpdateSchema, s.reviewCommentSchema),
   delete: endpoint("DELETE", `${comments}/:comment`, noBody, noContent),
 };
+
+export const designAssetsHttp = endpoint("GET", "/app/design-assets", noBody,
+  z.object({ path: z.string().regex(/^\/app\/design-assets\/[A-Za-z0-9_-]{43}\/$/) }).strict());
 
 export const runtimeAppHttp = {
   open: endpoint("POST", `${session}/runtime-apps/open`, apps.runtimeAppOpenSchema, apps.runtimeAppViewSchema, 201),

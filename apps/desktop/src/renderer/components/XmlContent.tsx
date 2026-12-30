@@ -14,7 +14,7 @@ import { useState, type ComponentType, type ReactNode } from "react";
 import { z } from "zod";
 
 import { promptAttributes } from "@promi/protocol";
-import { SentDetails, sentPicks, sentPrompt, sentReference, type SentContext } from "./SentContext.js";
+import { SentDetails, sentDesignComments, sentPicks, sentPrompt, sentReference, type SentContext } from "./SentContext.js";
 import { useOptionalCanvas } from "../canvas/actions.js";
 import { canvasRequest } from "../canvas/types.js";
 import { decodeXmlEntities, type XmlContentBlock } from "../chat-content-segments.js";
@@ -67,6 +67,11 @@ export function createXmlContentRegistry(entries: readonly XmlContentEntry[]): R
 }
 
 export const xmlContentRegistry = createXmlContentRegistry([
+  {
+    name: "promi:design-comments", attributes: z.object({}).strict(), body: "opaque",
+    description: "Selected discussion IDs for a local design file.",
+    renderer: XmlContentCard, sent: sentDesignComments,
+  },
   {
     name: "promi:picks", attributes: z.object({}).strict(), body: "opaque",
     description: "Selected excerpts with read-only source references and user notes.",

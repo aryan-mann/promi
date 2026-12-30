@@ -1,6 +1,6 @@
 import { segmentChatContent, type XmlContentBlock } from "./chat-content-segments.js";
 import { parseQuickMessage } from "./quick-message.js";
-import { readPromptContext, readSentPicks } from "./sent-context.js";
+import { readDesignComments, readPromptContext, readSentPicks } from "./sent-context.js";
 
 function withNote(label: string, note?: string): string {
   return note?.trim() ? `${label}: ${note.trim()}` : label;
@@ -9,6 +9,7 @@ function withNote(label: string, note?: string): string {
 function blockPreview(block: XmlContentBlock, search: boolean): string | undefined {
   const attr = (key: string) => block.attributes.find(({ name }) => name === key)?.value.trim();
   switch (block.tagName) {
+    case "promi:design-comments": return readDesignComments(block)?.label;
     case "promi:picks": {
       const picks = readSentPicks(block);
       if (!picks) return "Picks";

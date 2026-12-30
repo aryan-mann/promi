@@ -48,3 +48,28 @@ export function readPromptContext(block: XmlContentBlock) {
   const body = promptBody.safeParse(jsonBody(block));
   return body.success ? { name: attribute.value, ...body.data } : undefined;
 }
+
+// A design review is a reference to an explicit set of discussions, not a
+// copy of the TSX, private comments, or unrelated composer attachments.
+const designRequest = "Read promi://features/design-reviews.md, then review only the referenced design comments.";
+const designReference = z.strictObject({
+  request: z.literal(designRequest),
+  path: z.string().max(8192).regex(/^\/(?!\/)[^\0\r\n]+\.artifact\.tsx$/iu).refine(p => !p.split("/").includes("..")),
+  commentsFile: z.string().startsWith("/").endsWith(".comments.json").max(8192),
+  ids: z.array(z.uuid()).min(1).refine(ids => new Set(ids).size === ids.length),
+});
+
+export function formatDesignComments(path: string, commentsFile: string, ids: readonly string[]) {
+  const data = designReference.safeParse({ request: designRequest, path, commentsFile, ids });
+  if (!data.success) return undefined;
+  return `<promi:design-comments>\n${messageContextJson(data.data)}\n</promi:design-comments>`;
+}
+
+export function readDesignComments(block: XmlContentBlock) {
+  if (block.tagName !== "promi:design-comments" || block.attributes.length) return undefined;
+  const data = designReference.safeParse(jsonBody(block));
+  if (!data.success) return undefined;
+  const { path, ids } = data.data;
+  const label = `${ids.length} design ${ids.length === 1 ? "comment" : "comments"} · ${path.split("/").at(-1)}`;
+  return { path, label };
+}

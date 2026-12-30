@@ -1,15 +1,16 @@
-import { reviewHttp as review } from "@promi/protocol";
+import { designCommentsHttp, reviewHttp as review } from "@promi/protocol";
 import type { HttpRouteContext } from "../http-helpers.js";
 import { jsonRoute } from "./json.js";
 
 class ReviewNotFound extends Error {}
 const commentStatus = (error: unknown) => error instanceof ReviewNotFound ? 404 : 400;
 
-/** Local Git comparisons and review discussions for a chat's Review canvas. */
+/** Local file-scoped design comments and repository-scoped Git reviews. */
 export function handleReviewRoutes(context: HttpRouteContext): boolean {
   const { service } = context.options;
   const run = jsonRoute(context);
-  return run(review.pullRequest, 400, (input, id) => service.getReviewPullRequest(id, input))
+  return run(designCommentsHttp, 400, (input, id) => service.designComments(id, input))
+    || run(review.pullRequest, 400, (input, id) => service.getReviewPullRequest(id, input))
     || run(review.fileDiff, 400, (input, id) => service.getReviewFileDiff(id, input))
     || run(review.comparison, 400, (input, id) => service.getReviewComparison(id, input))
     || run(review.list, 400, ({ repoPath, branch }, id) => service.listReviewComments(id, repoPath, branch))

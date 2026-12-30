@@ -450,7 +450,6 @@ export function App() {
           onWrapUp={submission.wrapUp}
           onRewind={transcriptActions.rewindFromTranscript}
           onCopy={transcriptActions.copyFromTranscript}
-          onReplay={transcriptActions.replayFromTranscript}
           onRespond={submission.respondToUi}
           getChatSession={submission.getChatSession}
         />

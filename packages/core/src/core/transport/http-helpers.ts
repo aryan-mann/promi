@@ -19,6 +19,7 @@ export interface HttpRouteContext {
   readonly url: URL | undefined;
   readonly options: WebSocketListenerOptions;
   readonly htmlPreviews: HtmlPreviewCapabilities;
+  readonly designPath: string;
   readonly vaultAttemptLimiter: VaultAttemptLimiter;
   /** Uploads currently being received, shared by every request to one listener. */
   readonly uploadSlots: { active: number };

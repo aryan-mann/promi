@@ -1,4 +1,5 @@
-import { HtmlPicker, HtmlPickToolbar } from "../picking/HtmlPicker.js";
+import { ViewerHeaderSlot } from "./ViewerHeader.js";
+import { HtmlPicker } from "../picking/HtmlPicker.js";
 import { withPickBridge } from "../picking/html-bridge.js";
 import { createHtmlPreview } from "@promi/client";
 import {
@@ -25,6 +26,7 @@ import { RuntimeAppView } from "../components/RuntimeAppView.js";
 import { Button } from "../components/ui/button.js";
 import { Textarea } from "../components/ui/textarea.js";
 import { useCanvas } from "./actions.js";
+import { DesignPreview } from "./DesignPreview.js";
 import { CanvasCode } from "./CanvasCode.js";
 import { CanvasFileName } from "./CanvasFileName.js";
 import {
@@ -66,10 +68,13 @@ export function TextDocumentView({ session, headerAction, toolbar, notice, previ
   const editable = session.editable && preview === undefined;
   const dirty = editable && session.dirty;
   const detected = documentPreviewKind(file.path);
-  const previewKind = detected === "markdown" || preview !== undefined ? undefined : detected;
-  const [pickSlot, setPickSlot] = useState<HTMLSpanElement | null>(null);
+  // Packaged Electron loads file://, which cannot host the same-origin HTTP
+  // runner. Keep source editing available; never fall back to the JSX runtime.
+  const sourceOnly = detected === "design" && typeof location !== "undefined" && location.protocol === "file:";
+  const previewKind = detected === "markdown" || sourceOnly || preview !== undefined ? undefined : detected;
+  const [actionSlot, setActionSlot] = useState<HTMLSpanElement | null>(null);
   const [view, setView] = useState<DocumentView>(() => readStoredDocumentView(previewKind, editable));
-  const editorKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+  const editorKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     if (event.key.toLowerCase() !== "s" || (!event.metaKey && !event.ctrlKey)) return;
     event.preventDefault();
     saveDraft();
@@ -81,13 +86,14 @@ export function TextDocumentView({ session, headerAction, toolbar, notice, previ
 
   const sourceLabel = editable ? "Edit file" : "View source";
   const SourceIcon = editable ? Pencil : FileCode;
-  const mode = !editable || (previewKind && view === "preview") ? "View" : "Edit";
+  const mode = !editable || (previewKind && previewKind !== "design" && view === "preview") ? "View" : "Edit";
   const title = <>{toolbar ? <span className="canvas-document-mode">{mode}</span> : null}<CanvasFileName name={file.name} path={file.path} />{toolbar && dirty ? <CanvasUnsavedDot /> : null}</>;
 
   return (
-    <section className="canvas-file">
+    <section className="canvas-file" onKeyDown={previewKind === "design" && view === "preview" ? editorKeyDown : undefined}>
       <CanvasContentHead className="canvas-file-head" title={title}>
-        {previewKind === "html" && view === "preview" && <span className="html-pick-slot" ref={setPickSlot} />}
+        {view === "preview" && (previewKind === "html" || previewKind === "design") &&
+          <span className={previewKind === "html" ? "html-pick-slot" : "contents"} ref={setActionSlot} />}
         {toolbar ? <CanvasDocumentToolbar mode={mode} dirty={dirty}>
           {previewKind ? <DropdownMenuItem onClick={() => selectView(view === "preview" ? "edit" : "preview")}>
             {view === "preview" ? <SourceIcon aria-hidden="true" /> : <Eye aria-hidden="true" />}
@@ -126,11 +132,13 @@ export function TextDocumentView({ session, headerAction, toolbar, notice, previ
         </>}
       </CanvasContentHead>
       {notice ?? <FileNotice file={file} />}
+      {sourceOnly && <p className="canvas-file-notice">Use Promi’s browser view to edit the design visually.</p>}
       {editable ? <DocumentStatus session={session} kind="text" /> : null}
       {view === "preview" && previewKind ? (
-        <HtmlPickToolbar value={pickSlot}>
-          <DocumentPreview key={session.edit?.baseRevision ?? file.revision} kind={previewKind} file={file} content={content} />
-        </HtmlPickToolbar>
+        <ViewerHeaderSlot value={actionSlot}>
+          <DocumentPreview key={previewKind === "design" ? session.key : session.edit?.baseRevision ?? file.revision}
+            kind={previewKind} file={file} content={content} onChange={editable ? session.change : undefined} />
+        </ViewerHeaderSlot>
       ) : editable ? (
         <Textarea
           className="canvas-file-editor"
@@ -227,7 +235,9 @@ export function DocumentPreview({
   kind,
   file,
   content,
+  onChange,
 }: {
+  onChange?(source: string): void;
   kind: Exclude<DocumentPreviewKind, "markdown">;
   file: CanvasTextFileContent;
   /** The current draft, which may differ from the saved file content. */
@@ -241,6 +251,11 @@ export function DocumentPreview({
         limit, so it cannot be shown here. Open it in a browser or another app instead.
       </p>
     );
+  }
+  if (kind === "design") {
+    if (content.length > 32_768) return <p className="canvas-file-state error" role="alert">Shorten the source to 32,768 characters or fewer to preview this design.</p>;
+    return <DesignPreview key={onChange ? "writable" : file.revision} path={file.path} revision={file.revision}
+      dirty={content !== file.content} source={content} onChange={onChange} />;
   }
   if (kind === "app") return <AppDocumentPreview file={file} content={content} />;
   if (kind === "html") return <HtmlDocumentPreview content={content} name={file.name} path={file.path} />;

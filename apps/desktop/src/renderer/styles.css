@@ -7188,9 +7188,11 @@ button.skill-reference:focus-visible {
   scrollbar-width: none;
 }
 
-/* Keep Options tappable even when the neighboring chips overflow. */
+/* Stop and Options stay reachable even when the neighboring chips overflow. */
+.stop-speaking .composer-chip-icon { fill: currentColor; width: 10px; height: 10px; }
 .composer-context-float > .composer-strip-options {
   display: flex;
+  gap: 7px;
   flex: none;
   align-items: center;
   pointer-events: auto;

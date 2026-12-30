@@ -270,7 +270,7 @@ async function startVite() {
               },
             },
           }
-        : {}),
+        : { proxy: { "^/app/design-assets/": coreProxy() } }),
     },
   });
   if (demo) guardDemoUpgrades(server.httpServer);

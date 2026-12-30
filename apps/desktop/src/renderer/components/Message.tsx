@@ -17,7 +17,6 @@ import {
   MessageSquareText,
   PencilLine,
   Quote,
-  RefreshCw,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -46,7 +45,6 @@ import {
   type AssistantWorkItem,
   type ResponseState,
 } from "../transcript-groups.js";
-import type { ModelOption } from "../model-options.js";
 import {
   formatToolInvocation,
   presentToolActivities,
@@ -68,7 +66,7 @@ import {
   ContextMenuTrigger,
 } from "./ui/context-menu.js";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
 } from "./ui/dropdown-menu.js";
 import {
@@ -469,12 +467,7 @@ export interface AssistantTurnProps {
   items: readonly AssistantWorkItem[];
   responseState: ResponseState;
   startedAt: number;
-  replayMessageId?: string;
-  models: readonly ModelOption[];
-  modelRef?: string;
-  branchActionsDisabled: boolean;
   onCopy(text: string): void;
-  onReplay(messageId: string, modelRef: string): void;
   uiInteractions: readonly Extract<AppInteraction, { kind: "ui" }>[];
   onRespond(response: AppInteractionResponse): Promise<void>;
 }
@@ -509,12 +502,7 @@ export const AssistantGroup = memo(function AssistantGroup({
   items,
   responseState,
   startedAt,
-  replayMessageId,
-  models,
-  modelRef,
-  branchActionsDisabled,
   onCopy,
-  onReplay,
   uiInteractions,
   onRespond,
 }: AssistantTurnProps) {
@@ -538,12 +526,7 @@ export const AssistantGroup = memo(function AssistantGroup({
     <AssistantTurnMenu
       hasCopyText={hasAssistantTurnCopyText(items)}
       getCopyText={getCopyText}
-      replayMessageId={replayMessageId}
-      models={models}
-      modelRef={modelRef}
-      branchActionsDisabled={branchActionsDisabled}
       onCopy={onCopy}
-      onReplay={onReplay}
     >
         <MessageRow className={active ? "message assistant streaming" : "message assistant"}>
           <MessageContent>
@@ -637,36 +620,23 @@ export function AssistantTurnMenu({
   copyText,
   hasCopyText,
   getCopyText,
-  replayMessageId,
-  models,
-  modelRef,
-  branchActionsDisabled,
   onCopy,
-  onReplay,
   children,
-}: Pick<
-  AssistantTurnProps,
-  "replayMessageId" | "models" | "modelRef" | "branchActionsDisabled" | "onCopy" | "onReplay"
-> & {
+}: Pick<AssistantTurnProps, "onCopy"> & {
   children: ReactNode;
 } & (
   | { copyText: string; hasCopyText?: undefined; getCopyText?: undefined }
   | { copyText?: undefined; hasCopyText: boolean; getCopyText(): string }
 )) {
   const readAloud = useReadAloud();
-  const replayModels = useMemo(
-    () => models.filter((model) => model.authenticated && `${model.provider}/${model.id}` !== modelRef),
-    [models, modelRef],
-  );
   const turn = useRef<HTMLDivElement>(null);
   const [quotes, setQuotes] = useState<string[]>([]);
   const canCopy = copyText !== undefined ? copyText.length > 0 : hasCopyText;
   const resolveCopyText = () => (copyText !== undefined ? copyText : getCopyText());
-  const canReplay = replayMessageId && replayModels.length > 0;
   return (
     <div className="assistant-turn" data-semantic-id="assistant-turn" ref={turn}>
       {children}
-      {(canCopy || canReplay) && <DropdownMenu onOpenChange={open => {
+      {canCopy && <DropdownMenu onOpenChange={open => {
         if (open && turn.current) setQuotes(replyQuotes(turn.current));
       }}>
         <DropdownMenuTrigger render={<Button type="button" unstyled />} className="reply-actions-trigger"
@@ -674,31 +644,17 @@ export function AssistantTurnMenu({
           <Ellipsis aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-max min-w-44 max-w-[calc(100vw-24px)]" aria-label="Reply actions">
-          <DropdownMenuItem disabled={!canCopy} onClick={() => onCopy(resolveCopyText())}>
+          <DropdownMenuItem onClick={() => onCopy(resolveCopyText())}>
             <Copy />Copy
           </DropdownMenuItem>
           {readAloud && (readAloud.speaking ? (
             <DropdownMenuItem onClick={() => readAloud.stop()}><VolumeX />Stop speaking</DropdownMenuItem>
           ) : (
-            <DropdownMenuItem disabled={!canCopy} onClick={() => readAloud.speak(resolveCopyText())}>
+            <DropdownMenuItem onClick={() => readAloud.speak(resolveCopyText())}>
               <Volume2 />Say out loud
             </DropdownMenuItem>
           ))}
           <QuoteActions quotes={quotes} onCopy={onCopy} />
-          {canReplay && <>
-            <DropdownMenuSeparator />
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger disabled={branchActionsDisabled}>
-                <RefreshCw />Replay with another model
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                {replayModels.map(model => {
-                  const ref = `${model.provider}/${model.id}`;
-                  return <DropdownMenuItem key={ref} onClick={() => onReplay(replayMessageId, ref)}>{model.name}</DropdownMenuItem>;
-                })}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          </>}
         </DropdownMenuContent>
       </DropdownMenu>}
     </div>

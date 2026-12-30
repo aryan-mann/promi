@@ -1,6 +1,6 @@
 import { BookOpen, ChevronDown, FileText, MessageSquareText, Terminal, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { decodeXmlEntities, readPromptContext, readSentPicks, type XmlContentBlock } from "@promi/protocol";
+import { decodeXmlEntities, readDesignComments, readPromptContext, readSentPicks, type XmlContentBlock } from "@promi/protocol";
 import { useOptionalCanvas } from "../canvas/actions.js";
 import { canvasRequest } from "../canvas/types.js";
 import { SentPicks } from "../picking/SentPicks.js";
@@ -57,6 +57,11 @@ export function sentReference(block: XmlContentBlock): SentContext {
     return { chip: <SentDetails icon={FileText} label={label}><pre>{decodeXmlEntities(block.body)}</pre></SentDetails> };
   }
   return { chip: <SentReference icon={FileText} label={label} path={get("path")} semanticId="attachment-reference" /> };
+}
+
+export function sentDesignComments(block: XmlContentBlock): SentContext | undefined {
+  const design = readDesignComments(block);
+  return design && { chip: <SentReference icon={MessageSquareText} {...design} semanticId="design-comments-reference" /> };
 }
 
 export function sentPicks(block: XmlContentBlock): SentContext | undefined {

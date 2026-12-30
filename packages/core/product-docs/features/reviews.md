@@ -1,5 +1,7 @@
 # Local review discussions
 
+For comments on `.artifact.tsx` elements, see [Design comments](promi://features/design-reviews.md). These are separate from Git reviews.
+
 Promi's Review canvas stores new local discussions in the dedicated SQLite database at the resolved profile path ending in `state/reviews.sqlite` (normally `~/.promi/state/reviews.sqlite`). The exact `state/` subtree is intentionally readable and writable by assistants; the rest of `~/.promi/` is not. Never put credentials, private backups, chat transcripts, configuration, or other host-privileged data in this subtree.
 
 Discussions are scoped to a canonical repository path and current Git branch. A thread owns its file-and-line anchor and `draft`, `sent`, or `resolved` state. `review_messages` owns ordered user and assistant replies. Local state is not published to GitHub unless the user separately asks for an explicit publication action.

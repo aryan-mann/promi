@@ -31,6 +31,7 @@ import type {
   ComposerSuggestions,
   DeferredWaitCancelResult,
   DeferredWaitListResponse,
+  DesignCommentsInput, DesignCommentsResult,
   FilesystemAccess,
   McpAppRequest,
   McpAppView,
@@ -159,6 +160,7 @@ export interface WebSocketListenerOptions {
     getReviewComparison(id: string, input: ReviewDiffRequest): Promise<ReviewComparison>;
     getReviewPullRequest(id: string, input: ReviewPullRequestRequest): Promise<ReviewPullRequestResult>;
     getReviewFileDiff(id: string, input: ReviewFileDiffRequest): Promise<ReviewDiff>;
+    designComments(id: string, input: DesignCommentsInput): DesignCommentsResult;
     listReviewComments(id: string, repoPath: string, branch: string): ReviewComment[];
     createReviewComment(id: string, input: ReviewCommentCreate): ReviewComment;
     createReviewReply(

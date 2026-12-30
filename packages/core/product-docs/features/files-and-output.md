@@ -8,6 +8,7 @@ Choose the smallest useful presentation:
 - Present [inline displays](promi://features/message-ui.md) with `promi_ui`. Use `ask_questions` when a non-secret answer must return to the current turn.
 - Images in chat, from Markdown or `promi_ui`, are centered. Clicking one opens a full-window viewer with a blurred background; the arrow keys or on-screen buttons step through the other images in the chat, and Escape or a click outside closes it.
 - Create a file in the artifact area for a durable report, document, image, prototype, or other deliverable, then link it with an absolute Markdown path.
+- For visual options, boards and element comments in the browser, open a [`.artifact.tsx` design](promi://apps/designs.md) as a Canvas file.
 - Use the live presentation tools when a file should open in Promi's side canvas rather than occupy the transcript.
 
 The canvas starts with Todo and Workspace tabs, plus a Project tab in project chats. The right rail also keeps a permanent Promi button wherever the side canvas can show Main Chat. Its panel can collapse without removing the button. Other tabs can close, and tabs can be reordered. Closing one of these three, or moving it, applies to every chat on that device until it is reopened from the canvas plus menu. Right-clicking a file, folder, review or plugin-panel tab can pin it to every chat on that device; closing a pinned tab unpins it.

@@ -1,6 +1,6 @@
 import { MousePointer2 } from "lucide-react";
-import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
-import { createPortal } from "react-dom";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
+import { ViewerHeaderAction, ViewerHeaderSlot } from "../canvas/ViewerHeader.js";
 import { z } from "zod";
 import { Button } from "../components/ui/button.js";
 import { PickBadge, PickReview } from "./PickReview.js";
@@ -18,7 +18,7 @@ const targets = z.array(target).min(1).max(6);
 type Target = z.infer<typeof target> & { above: boolean };
 
 // The viewer provides a slot beside its own actions, including in Peek and full screen.
-export const HtmlPickToolbar = createContext<HTMLSpanElement | null>(null);
+export const HtmlPickToolbar = ViewerHeaderSlot;
 
 /** The shield receives the click instead of the page, so picking a link or button cannot run it. */
 export function HtmlPicker({ frame, sessionId, source }: {
@@ -26,7 +26,6 @@ export function HtmlPicker({ frame, sessionId, source }: {
 }) {
   const [owner] = useState(() => Symbol("preview"));
   const active = usePicking(sessionId, state => state.mode === owner);
-  const toolbar = use(HtmlPickToolbar);
   useLayoutEffect(() => {
     return () => {
       // If the preview goes away, a typed note remains editable by the composer.
@@ -34,12 +33,13 @@ export function HtmlPicker({ frame, sessionId, source }: {
     };
   }, [sessionId, owner]);
   return <>
-    {toolbar && createPortal(
+    <ViewerHeaderAction>
       <Button type="button" variant="ghost" size="icon-sm" className="html-pick-button" aria-pressed={active}
         aria-label="Pick" title={active ? "Stop picking" : "Pick an element"} data-semantic-id="html-pick"
         onClick={() => setPickMode(sessionId, active ? undefined : owner)}>
         <MousePointer2 aria-hidden="true" />
-      </Button>, toolbar)}
+      </Button>
+    </ViewerHeaderAction>
     {active && <HtmlSelection frame={frame} sessionId={sessionId} source={source} owner={owner} />}
   </>;
 }

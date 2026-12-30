@@ -8,7 +8,6 @@ import {
 } from "../chat-open-profiler.js";
 import { markMessageSendReactCommit } from "../message-send-profiler.js";
 import { captureHistoryAnchor, restoreHistoryAnchor } from "../conversation-scroll.js";
-import type { ModelOption } from "../model-options.js";
 import {
   conversationTimeline,
   groupMessages,
@@ -76,8 +75,6 @@ interface TranscriptTimelineProps {
   streaming: boolean;
   renderMode: ChatRenderMode;
   markers: readonly ConversationMarker[];
-  models: readonly ModelOption[];
-  modelRef?: string;
   branchActionsDisabled: boolean;
   olderControlSlot: HTMLElement | null;
   hasOlderHistory: boolean;
@@ -87,7 +84,6 @@ interface TranscriptTimelineProps {
   onLoadOlder?: () => void;
   onRewind(messageId: string): void;
   onCopy(text: string): void;
-  onReplay(messageId: string, modelRef: string): void;
   uiInteractions: readonly Extract<AppInteraction, { kind: "ui" }>[];
   onRespond(response: AppInteractionResponse): Promise<void>;
   unreadDivider?: UnreadDividerPosition;
@@ -100,8 +96,6 @@ export function TranscriptTimeline({
   streaming,
   renderMode,
   markers,
-  models,
-  modelRef,
   branchActionsDisabled,
   olderControlSlot,
   hasOlderHistory,
@@ -111,7 +105,6 @@ export function TranscriptTimeline({
   onLoadOlder,
   onRewind,
   onCopy,
-  onReplay,
   uiInteractions,
   onRespond,
   unreadDivider,
@@ -166,15 +159,6 @@ export function TranscriptTimeline({
   const awaitingResponse = streaming && liveGroups.at(-1)?.kind === "user";
   const firstUserGroupId = groups.find((group) => group.kind === "user")?.id;
   const lastGroupId = liveGroups.at(-1)?.id ?? groups.at(-1)?.id;
-  const replayMessageIds = useMemo(() => {
-    const result = new Map<string, string>();
-    let latestUserId: string | undefined;
-    for (const group of groups) {
-      if (group.kind === "user") latestUserId = group.id;
-      else if (group.kind === "assistant" && latestUserId) result.set(group.id, latestUserId);
-    }
-    return result;
-  }, [groups]);
   const anchor = useRef<ReturnType<typeof captureHistoryAnchor>>(undefined);
   const revealFetchedBatchRef = useRef(false);
   const revealOlder = () => {
@@ -260,13 +244,9 @@ export function TranscriptTimeline({
             }
             renderMode={renderMode}
             spaced={entry.group.kind === "user" && entry.group.id !== firstUserGroupId}
-            replayMessageId={replayMessageIds.get(entry.group.id)}
-            models={models}
-            modelRef={modelRef}
             branchActionsDisabled={branchActionsDisabled}
             onRewind={onRewind}
             onCopy={onCopy}
-            onReplay={onReplay}
             uiInteractions={uiInteractionsForGroup(entry.group, interactionsByToolCallId)}
             onRespond={onRespond}
           />
@@ -300,13 +280,9 @@ const TranscriptGroup = memo(
     responseState,
     renderMode,
     spaced,
-    replayMessageId,
-    models,
-    modelRef,
     branchActionsDisabled,
     onRewind,
     onCopy,
-    onReplay,
     uiInteractions,
     onRespond,
   }: {
@@ -315,13 +291,9 @@ const TranscriptGroup = memo(
     responseState: ResponseState;
     renderMode: ChatRenderMode;
     spaced: boolean;
-    replayMessageId?: string;
-    models: readonly ModelOption[];
-    modelRef?: string;
     branchActionsDisabled: boolean;
     onRewind(messageId: string): void;
     onCopy(text: string): void;
-    onReplay(messageId: string, modelRef: string): void;
     uiInteractions: readonly Extract<AppInteraction, { kind: "ui" }>[];
     onRespond(response: AppInteractionResponse): Promise<void>;
   }) {
@@ -347,12 +319,7 @@ const TranscriptGroup = memo(
               items={group.items}
               responseState={responseState}
               startedAt={group.startedAt}
-              replayMessageId={replayMessageId}
-              models={models}
-              modelRef={modelRef}
-              branchActionsDisabled={branchActionsDisabled}
               onCopy={onCopy}
-              onReplay={onReplay}
               uiInteractions={uiInteractions}
               onRespond={onRespond}
             />
@@ -386,12 +353,7 @@ const TranscriptGroup = memo(
       previous.sessionId === next.sessionId &&
       previous.responseState === next.responseState &&
       previous.renderMode === next.renderMode &&
-      previous.replayMessageId === next.replayMessageId &&
-      previous.models === next.models &&
-      previous.modelRef === next.modelRef &&
-      previous.branchActionsDisabled === next.branchActionsDisabled &&
       previous.onCopy === next.onCopy &&
-      previous.onReplay === next.onReplay &&
       sameUiInteractions(previous.uiInteractions, next.uiInteractions) &&
       previous.onRespond === next.onRespond
     );

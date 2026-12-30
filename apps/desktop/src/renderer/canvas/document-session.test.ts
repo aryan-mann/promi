@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createHash, webcrypto } from "node:crypto";
 import { undo } from "@codemirror/commands";
 import { EditorView } from "@codemirror/view";
 import * as api from "@promi/client";
@@ -11,6 +12,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { coreConnectionKey } from "../app-state-query.js";
 import { saveDraftsBeforeRefresh } from "../refresh-drafts.js";
 import { CanvasActionsProvider } from "./actions.js";
+import { matchingPick, removePicks, savePick } from "../picking/picks.js";
+import type { EditorProps } from "./DesignPreview.js";
 import { DocumentCanvas } from "./DocumentCanvas.js";
 import { MarkdownDocumentCanvas } from "./MarkdownDocumentCanvas.js";
 import { TableDocumentCanvas } from "./TableDocumentCanvas.js";
@@ -55,6 +58,7 @@ afterEach(() => {
   client.clear();
   host.remove();
   localStorage.clear();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -108,6 +112,98 @@ it("previews a saved TSX file and its unsaved source without writing to disk", (
   click("Edit file");
   expect(host.querySelector("textarea")?.value).toBe(draft);
   expect(write).not.toHaveBeenCalled();
+});
+
+it("binds design comments to the visible draft and submits open references directly to this chat without consuming composer Picks", async () => {
+  vi.stubGlobal("crypto", webcrypto);
+  const original = file("notes.artifact.tsx", "export default () => <p>Notes</p>", "a".repeat(64));
+  const source = original.content + " // café 🧭";
+  const previewRevision = createHash("sha256").update(source).digest("hex");
+  const saved = file(original.name, source, previewRevision);
+  const target = { boardId: "default", boardTitle: "Notes", component: "default", tag: "p", x: 5, y: 7, width: 40, height: 15 };
+  const anchor = { ...target, text: "Notes", comment: "Bigger" };
+  const thread = { id: crypto.randomUUID(), anchor, resolved: false, outdated: false,
+    messages: [{ author: "user" as const, body: anchor.comment, createdAt: 1 }] };
+  const closed = { ...thread, id: crypto.randomUUID(), resolved: true };
+  const result = { commentsFile: "/scratch/notes.comments.json", threads: [thread, closed] };
+  const comments = vi.spyOn(api, "designComments").mockResolvedValue(result);
+  const write = vi.spyOn(api, "writeSessionFile").mockResolvedValue(saved);
+  // Supply the trusted mount boundary only, never load the runner in happy-dom.
+  let props: EditorProps;
+  const update = (next: EditorProps) => { props = next; };
+  const dispose = vi.fn();
+  const mountEditor = vi.fn((_node: HTMLElement, next: EditorProps) => { update(next); return { update, dispose }; });
+  client.setQueryData(["core", connection.httpOrigin, connection.serverId, "design-editor"], { mountEditor });
+  render(createElement(DocumentCanvas, { file: original }));
+  expect(mountEditor).toHaveBeenCalledOnce();
+  const current = () => props;
+  const draft = { id: "draft", source: "unrelated", location: "p", text: "Unsent draft", comment: "Later" };
+  savePick(canvas.sessionId, draft, false);
+  const submit = vi.spyOn(api, "submitSessionMessage").mockRejectedValueOnce(new Error("Lost acknowledgement")).mockResolvedValue(undefined);
+  const action = () => host.querySelector<HTMLButtonElement>('header [data-semantic-id="send-design-comments"]');
+  expect(current()).not.toHaveProperty("onPick");
+  expect(current()).not.toHaveProperty("onShareDiscussion");
+  const old = current();
+  const hash = vi.spyOn(crypto.subtle, "digest");
+  vi.useFakeTimers();
+  act(() => current().onChange?.("temporary draft"));
+  await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+  act(() => current().onChange?.(source));
+  expect(current().source).toBe(source);
+  expect(action()).toBeNull();
+  await act(async () => { await expect(old.onDiscussionChange({ type: "create", anchor })).rejects.toThrow(/changed/); });
+  // A comment saved before the delayed read must still use the exact displayed UTF-8 bytes.
+  await act(async () => current().onDiscussionChange({ type: "create", anchor }));
+  expect(comments).toHaveBeenCalledWith(connection, canvas.sessionId, {
+    path: original.path, revision: original.revision, previewRevision, change: { type: "create", anchor },
+  });
+  expect(write).not.toHaveBeenCalled();
+  expect(submit).not.toHaveBeenCalled();
+  expect(hash).toHaveBeenCalledOnce();
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(250);
+    await hash.mock.results.at(-1)?.value;
+  });
+  await act(async () => { await vi.advanceTimersByTimeAsync(5); });
+  vi.useRealTimers();
+  expect(action()?.textContent).toContain("Send comments (1)");
+  expect(comments).toHaveBeenCalledWith(connection, canvas.sessionId, {
+    path: original.path, revision: original.revision, previewRevision,
+  }, expect.anything());
+  expect(current().discussions?.[0]?.outdated).toBe(false);
+  vi.useFakeTimers();
+  await act(async () => {
+    action()!.click(); action()!.click();
+    await vi.advanceTimersByTimeAsync(1000);
+  });
+  expect(submit).toHaveBeenCalledOnce();
+  expect(host.textContent).toContain("Check this chat");
+  expect(action()?.disabled).toBe(false);
+  await act(async () => { action()!.click(); await vi.advanceTimersByTimeAsync(100); });
+  expect(submit).toHaveBeenCalledTimes(2);
+  const message = submit.mock.calls[1]![2];
+  expect(submit).toHaveBeenLastCalledWith(connection, canvas.sessionId, message, []);
+  expect(message).toContain(result.commentsFile);
+  expect(message).toContain(thread.id);
+  expect(message).not.toContain(closed.id);
+  expect(message).not.toContain(anchor.comment);
+  expect(message).not.toContain(draft.text);
+  expect(message).toContain("promi://features/design-reviews.md");
+  expect(matchingPick(canvas.sessionId, draft.source, draft)).toBe(draft);
+  removePicks(canvas.sessionId, [draft]);
+  expect(action()?.disabled).toBe(true);
+  expect(action()?.textContent).toBe("Sent (1)");
+  expect(write).not.toHaveBeenCalled();
+  vi.useRealTimers();
+  await act(async () => button("Save file").click());
+  expect(write).toHaveBeenCalledWith(connection, canvas.sessionId, { path: original.path, content: source, revision: original.revision });
+  expect(mountEditor).toHaveBeenCalledOnce();
+  await act(async () => current().onDiscussionChange({ type: "reply", id: thread.id, body: "Thanks" }));
+  expect(comments).toHaveBeenCalledWith(connection, canvas.sessionId, { path: original.path, revision: saved.revision, change: { type: "reply", id: thread.id, body: "Thanks" } });
+  click("Edit file");
+  expect(action()).toBeNull();
+  expect(dispose).toHaveBeenCalledOnce();
+  expect(host.querySelector("textarea")?.value).toBe(saved.content);
 });
 
 it("retains read-only JSX source without previewing a truncated app", () => {

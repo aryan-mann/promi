@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { formatPromptContext, formatSentPicks, type TranscriptItem } from "@promi/protocol";
+import { formatDesignComments, formatPromptContext, formatSentPicks, type TranscriptItem } from "@promi/protocol";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -159,6 +159,13 @@ describe("Sent context above a user message", () => {
     }
     expect(html).toContain("<strong>both</strong>");
     expect(html).not.toMatch(/d-8842|Snapshot|A private note|preview.html|promi:picks/);
+  });
+
+  it("shows the sent comment count and design, not file-system or thread details", () => {
+    const text = formatDesignComments("/private/Test.artifact.tsx", "/state/Test.comments.json", ["00000000-0000-4000-8000-000000000123"])!;
+    const html = renderQuickMessage(text);
+    expect(html).toContain("1 design comment · Test.artifact.tsx");
+    expect(html).not.toMatch(/private|00000000|comments.json|promi:design-comments/);
   });
 
   it.each([[picks, "2 picks"], [review, "2 review comments"], [reply, "Draft · 1 answer"],

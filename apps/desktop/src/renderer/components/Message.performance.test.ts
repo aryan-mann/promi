@@ -161,8 +161,8 @@ describe("Message streaming memoization and Work collapse performance", () => {
       root.render(createElement(Turn, {
         items: [...turn, { role: "assistant", id: "continuation", timestamp: 4000, status: "streaming",
           model: { provider: "test", id: "test" }, content: [{ type: "text", text }] }],
-        sessionId: "chat", responseState: "active", startedAt: 1000, models: [], branchActionsDisabled: false,
-        onCopy: () => {}, onReplay: () => {}, uiInteractions: [], onRespond: async () => {},
+        sessionId: "chat", responseState: "active", startedAt: 1000,
+        onCopy: () => {}, uiInteractions: [], onRespond: async () => {},
       }));
     });
     render("After");
@@ -204,10 +204,7 @@ describe("Message streaming memoization and Work collapse performance", () => {
         items: activeWorkOnly,
         responseState: "active",
         startedAt: 9_000,
-        models: [],
-        branchActionsDisabled: false,
         onCopy: () => {},
-        onReplay: () => {},
         uiInteractions: [],
         onRespond: async () => {},
       }));
@@ -274,10 +271,7 @@ describe("Message streaming memoization and Work collapse performance", () => {
         items,
         responseState: "latest",
         startedAt: 1_000,
-        models: [],
-        branchActionsDisabled: false,
         onCopy: () => {},
-        onReplay: () => {},
         uiInteractions: [],
         onRespond: async () => {},
       }));
@@ -310,10 +304,7 @@ describe("Message streaming memoization and Work collapse performance", () => {
       root.render(createElement(AssistantTurnMenu, {
         hasCopyText: true,
         getCopyText,
-        models: [],
-        branchActionsDisabled: false,
         onCopy,
-        onReplay: () => {},
         children: createElement("div", null, "Body"),
       }));
     });

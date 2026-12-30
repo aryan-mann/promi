@@ -1,3 +1,4 @@
+import { DesignComments } from "../../features/review/design-comments.js";
 import { PluginIdleWindowTimeout, PluginPublicationDeferred, type PluginPublicationOptions } from "../system/product-tools/platform-publication.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { importUserInfoFile } from "../prompts/user-info-file.js";
@@ -516,7 +517,8 @@ async function openApplication(options: NativeApplicationOptions, restricted: bo
     appState = new AppStateService(paths, store, interactions, operations, trustedDirectories, config, scheduleView, plugins, modelSettings, skills, automations, policies,
       restricted ? undefined : () => connections?.settings() ?? []); cleanup.push(() => appState?.close());
     const Service = restricted ? PluginlessNativeService : NativeApplicationService;
-    service = new Service({ paths, store, lifecycle, interactions, trustedDirectories, config, plugins, modelSettings, skills, toolPolicies: policies, vault,
+    const designReviews = new DesignComments(paths.stateDir);
+    service = new Service({ paths, designReviews, store, lifecycle, interactions, trustedDirectories, config, plugins, modelSettings, skills, toolPolicies: policies, vault,
       defaultUserInfo: "", appState, automations, native: runtime, notifications, hostOperations, scheduleView, activity: appState, models: models.models,
       ...(temporary ? { temporaryTools: temporary } : {}),
       ...(voice ? { voice } : {}),

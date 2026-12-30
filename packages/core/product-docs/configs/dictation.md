@@ -34,8 +34,9 @@ such; it can be replaced but not newly chosen.
 
 ## Using it
 
-With dictation on and the engine ready, the composer shows the **Voice mode** button: hold Space (or
-**Talk** on a phone) to speak. Voice mode sends what the user says right away, so Promi asks once
+When the engine is ready, hold the waveform button to dictate without sending. Release to append
+on desktop or insert at the cursor on a phone. Click or tap instead to open **Voice mode**, then
+hold Space (or **Talk** on a phone) to speak. Voice mode sends what the user says right away, so Promi asks once
 first; turn that off again with **Send right away** in Settings → Voice. Recordings are at most five
 minutes; silence and steady noise are skipped rather than uploaded.
 

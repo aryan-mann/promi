@@ -1,5 +1,5 @@
 import { installPluginPageChannelSocket } from "../system/plugins/pages/channel-socket.js";
-import { timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { VaultAttemptLimiter } from "../vault/http.js";
 import { performanceSnapshotSchema, type PerformanceMetric } from "@promi/protocol";
 import { observePerformanceEventLoop, performanceMetrics, validPerformanceTraceId } from "../lifecycle/performance.js";
@@ -17,6 +17,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { HtmlPreviewCapabilities } from "../filesystem/html-preview.js";
 import { describeError, json, type HttpRoute, type HttpRouteContext } from "./http-helpers.js";
 import type { WebSocketListenerOptions } from "./listener-options.js";
+import { serveDesignAsset } from "./design-assets.js";
 import { handleAppRoutes } from "./routes/apps.js";
 import { handleAutomationRoutes } from "./routes/automations.js";
 import { handleComposerActionRoutes } from "./routes/composer.js";
@@ -86,6 +87,9 @@ function performanceHttpMetric(pathname: string): PerformanceMetric | undefined 
 }
 
 export class PromiWebSocketListener {
+  // Modules, frames and workers load relative URLs without the app bearer. This
+  // per-listener capability only reads a fixed set of public build bytes.
+  private readonly designPath = `/app/design-assets/${randomBytes(32).toString("base64url")}/`;
   private readonly performanceObserver = observePerformanceEventLoop();
   private readonly vaultAttemptLimiter = new VaultAttemptLimiter();
   private readonly clients = new Set<WebSocket>();
@@ -294,9 +298,14 @@ export class PromiWebSocketListener {
       url,
       options: this.options,
       htmlPreviews: this.htmlPreviews,
+      designPath: this.designPath,
       vaultAttemptLimiter: this.vaultAttemptLimiter,
       uploadSlots: this.uploadSlots,
     };
+    if (request.method === "GET" && request.url?.startsWith(this.designPath) && this.allowedOrigin(request.headers.origin)) {
+      const root = new URL(import.meta.url.endsWith(".ts") ? "../../../dist/design/" : "./design/", import.meta.url);
+      return serveDesignAsset(request.url.slice(this.designPath.length), response, root);
+    }
     if (handlePreAuthRoutes(context)) return;
     const mcpAppCall = /^\/app\/sessions\/([^/]+)\/mcp-apps\/([^/]+)\/(request|view\/close)$/.exec(url?.pathname ?? "");
     const mcpAppPreflight = request.method === "OPTIONS" && mcpAppCall && request.headers["access-control-request-method"] === "POST";

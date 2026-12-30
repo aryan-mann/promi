@@ -24,7 +24,7 @@ export interface VoiceModeNotice {
 export interface VoiceMode {
   /** Voice mode needs dictation (an audio action) to hear the user. */
   readonly available: boolean;
-  /** Only a draft-inserting action may be offered for mobile hold. */
+  /** Only a draft-inserting action may be offered for hold-to-dictate. */
   readonly dictation: ComposerAction | undefined;
   readonly on: boolean;
   readonly status: VoiceStatus;
@@ -480,12 +480,14 @@ export function useVoiceMode(options: {
     player.stop();
     emit({ kind: "read-aloud", sentences: sentences.length });
     for (const sentence of sentences) player.enqueue(sentence);
+    // Let the user cancel even while the first sentence is still being synthesized.
+    setSpeaking(player.active);
   }, [getChatSession, sinks]);
   const stopSpeaking = useCallback(() => playerRef.current?.stop(), []);
   const canSpeak = Boolean(voice) || BrowserVoiceSink.supported();
   const readAloud = useMemo<ReadAloud | undefined>(
-    () => canSpeak ? { speaking, speak: speakReply, stop: stopSpeaking } : undefined,
-    [canSpeak, speakReply, speaking, stopSpeaking],
+    () => canSpeak ? { speaking, voiceMode: on, speak: speakReply, stop: stopSpeaking } : undefined,
+    [canSpeak, on, speakReply, speaking, stopSpeaking],
   );
 
   // Outside voice mode, Esc stops a reply being read aloud.

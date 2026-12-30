@@ -111,11 +111,12 @@ export function ComposerActionButtons({
   );
 }
 
-/** One-shot mobile dictation: release inserts, never submits. Keep the waveform button stationary. */
-function DictationStrip({ composer, discard }: { composer: ComposerActions; discard: boolean }) {
+/** One-shot dictation: release inserts, never submits. Keep the waveform button stationary. */
+interface ActionStripProps { composer: ComposerActions; mobile: boolean; discard: boolean }
+function DictationStrip({ composer, mobile, discard }: ActionStripProps) {
   const listening = composer.phase === "recording";
   const working = composer.phase === "working";
-  return <div className="composer-action-strip mobile quick-dictation" data-semantic-id="quick-dictation">
+  return <div className={mobile ? "composer-action-strip mobile quick-dictation" : "composer-action-strip quick-dictation"} data-semantic-id="quick-dictation">
     {listening ? <>
       <span className="quick-dictation-time" role="timer">{formatDictationTime(composer.seconds)}</span>
       <span className="quick-dictation-wave" aria-hidden="true">
@@ -137,8 +138,8 @@ function DictationStrip({ composer, discard }: { composer: ComposerActions; disc
  * Takes the place of the text box while an action records or runs: cancel, then a live level and
  * timer with done (or the five-minute limit) for audio, or a spinner while the plugin works.
  */
-export function ComposerActionStrip({ composer, mobile, discard }: { composer: ComposerActions; mobile: boolean; discard: boolean }) {
-  if (composer.dictating) return <DictationStrip composer={composer} discard={discard} />;
+export function ComposerActionStrip({ composer, mobile, discard }: ActionStripProps) {
+  if (composer.dictating) return <DictationStrip composer={composer} mobile={mobile} discard={discard} />;
   const action = composer.active;
   const working = composer.phase === "working";
   const recording = composer.phase === "recording";

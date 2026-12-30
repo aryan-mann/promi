@@ -159,7 +159,7 @@ export const Composer = memo(function Composer({
   // Plugin composer actions. Their text goes where the caret was when the action started, replaces
   // the selection (or draft), or, for a plugin the user allowed to, is sent as a message.
   const composerActionList = useComposerActionList();
-  // On phones the voice button also owns hold-to-dictate.
+  // The waveform owns both voice mode and hold-to-dictate.
   const buttonActions = useMemo(() => composerButtonActions(composerActionList), [composerActionList]);
   const actionsAvailable = buttonActions.length > 0 && sessionId !== undefined;
   const placeText = (next: { text: string; caret: number }) => {
@@ -185,8 +185,15 @@ export const Composer = memo(function Composer({
     },
     onResult: async ({ action, text: output, result, draft: asked }: ComposerActionOutput) => {
       // The text box is hidden while an action runs, so the draft is still the one it was given.
-      if (result === "insert") placeText(insertText(textRef.current, { start: asked.selectionStart, end: asked.selectionEnd }, output));
-      else if (result === "replace") placeText(replaceText({ ...asked, text: textRef.current }, output));
+      if (result === "insert") {
+        const draft = textRef.current;
+        // Desktop holds append, even if the user left text selected. Phone dictation
+        // and ordinary insert actions still use the captured caret or selection.
+        const range = !mobile && action.input === "audio"
+          ? { start: draft.length, end: draft.length }
+          : { start: asked.selectionStart, end: asked.selectionEnd };
+        placeText(insertText(draft, range, output));
+      } else if (result === "replace") placeText(replaceText({ ...asked, text: textRef.current }, output));
       else if (!(await onSend(output, []))) throw new Error(`Couldn't send ${action.label}'s message. Try again.`);
     },
   });
@@ -201,7 +208,7 @@ export const Composer = memo(function Composer({
     turnRunning: streaming,
     onInterrupt: onStop,
   });
-  const hold = useDictationHold(sessionId, mobile && !voice.on && !disabled && !picking ? voice.dictation : undefined, composerActions);
+  const hold = useDictationHold(sessionId, !voice.on && !disabled && !picking ? voice.dictation : undefined, composerActions);
   // Replies in the transcript offer "Say out loud" with this chat's voice.
   useOfferReadAloud(voice.readAloud);
   // `/voice` turns voice mode on or off here, without reaching the core. It needs a dictation
@@ -442,7 +449,8 @@ export const Composer = memo(function Composer({
                   />
                 )}
 
-                {actionBusy ? null : (
+                {/* The desktop waveform owns pointer capture until the hold ends. */}
+                {actionBusy && (mobile || !composerActions.dictating) ? null : (
                   <div className={mobile ? "mobile-composer-controls" : "composer-controls"} data-semantic-id="composer-send-controls" data-testid="composer-send-controls"
                     onMouseDown={mobile ? keepDraftFocus : undefined}>
                     {mobile ? null : voiceAndActions}

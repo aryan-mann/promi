@@ -1,4 +1,4 @@
-import { replaySession as replaySessionRequest, rewindSessionInput as rewindSessionRequest } from "@promi/client";
+import { rewindSessionInput as rewindSessionRequest } from "@promi/client";
 import type { CoreConnection } from "@promi/protocol";
 import { useCallback, useRef, useState, type Dispatch, type SetStateAction } from "react";
 
@@ -79,33 +79,6 @@ export function useTranscriptActions({
     }
   }, []);
 
-  const replayMessage = useCallback(
-    async (messageId: string, ref: string) => {
-      if (!connection || !activeSessionId) return;
-      const separator = ref.indexOf("/");
-      if (separator <= 0) return;
-      const sessionId = activeSessionId;
-      beginMessageAction(sessionId);
-      try {
-        await replaySessionRequest(connection, sessionId, messageId, {
-          provider: ref.slice(0, separator),
-          id: ref.slice(separator + 1),
-        });
-      } catch (cause) {
-        showSessionNotice(sessionId, errorMessage(cause));
-      } finally {
-        finishMessageAction(sessionId);
-      }
-    },
-    [
-      activeSessionId,
-      beginMessageAction,
-      connection,
-      finishMessageAction,
-      showSessionNotice,
-    ],
-  );
-
   const composerDraftApplied = useCallback((id: number, sessionId: string | undefined) => {
     setComposerDraft((current) =>
       current?.id === id && current.sessionId === sessionId ? undefined : current,
@@ -136,9 +109,6 @@ export function useTranscriptActions({
   const copyFromTranscript = useCallback((text: string) => {
     void copyAssistantMessage(text);
   }, [copyAssistantMessage]);
-  const replayFromTranscript = useCallback((messageId: string, ref: string) => {
-    void replayMessage(messageId, ref);
-  }, [replayMessage]);
 
   return {
     activeMessageActionBusy,
@@ -148,6 +118,5 @@ export function useTranscriptActions({
     pageComposerDraftApplied,
     rewindFromTranscript,
     copyFromTranscript,
-    replayFromTranscript,
   };
 }

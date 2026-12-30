@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 import { builtinModules } from "node:module";
 import { resolve } from "node:path";
+import { serveDesignAsset } from "../../packages/core/src/core/transport/design-assets.js";
 import { nativeProductionGraph } from "../../scripts/native-production-closure.mjs";
 
 /**
@@ -56,7 +57,19 @@ export default defineConfig({
   },
   renderer: {
     root: resolve(__dirname, "src/renderer"),
-    plugins: [react(), tailwindcss(), nativeProductionGraph()],
+    plugins: [react(), tailwindcss(), nativeProductionGraph(), {
+      name: "design-assets-electron-dev",
+      configureServer(server) {
+        // Electron's Vite server has no core proxy. Serve the same closed set on
+        // its own origin, without transforming modules or injecting HMR scripts.
+        const prefix = "/app/design-assets/dev/";
+        const root = new URL("./vendor/side-labs-design/", import.meta.url);
+        server.middlewares.use((request, response, next) => {
+          if (request.method !== "GET" || !request.url?.startsWith(prefix)) return next();
+          void serveDesignAsset(request.url.slice(prefix.length), response, root);
+        });
+      },
+    }],
     resolve: {
       alias: {
         "@": resolve(__dirname, "src/renderer"),

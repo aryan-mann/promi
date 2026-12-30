@@ -8,6 +8,8 @@ import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, ty
 export interface ReadAloud {
   /** Something is being read aloud now. */
   readonly speaking: boolean;
+  /** Voice mode already has its own visible stop button. */
+  readonly voiceMode: boolean;
   /** Read this reply (Markdown) aloud from the start, instead of anything being read now. Call from a click. */
   speak(markdown: string): void;
   /** Stop reading aloud. */

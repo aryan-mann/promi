@@ -1,7 +1,7 @@
 import { VOXNEXUS_FILES, VOXNEXUS_PATH, VOXNEXUS_DOWNLOAD_PATH, voxNexusDownloadSchema, voxNexusProgressSchema, type VoxNexusDownload, chatUploadSchema, type ChatUpload } from "@promi/protocol";
 import {
   messageUiAnswerSchema, messageUiRegistrySchema, messageUiSubmissionSchema,
-  pageHttp, pluginPagePermissionSchema, securityHttp, runtimeAppHttp, runtimeLibraryPath, type RuntimeApp, type RuntimeToolCall,
+  pageHttp, pluginPagePermissionSchema, securityHttp, designAssetsHttp, runtimeAppHttp, runtimeLibraryPath, type RuntimeApp, type RuntimeToolCall,
   type PluginPageOpen, type PluginPageToolCall,
 } from "@promi/protocol";
 export { ChatClient, ChatSession, type ChatSessionState, type ClientOptions, type ConnectionStateChange } from "./chat.js";
@@ -25,6 +25,7 @@ import { webSocketLink, type Link } from "@earendil-works/chord";
 import { io } from "socket.io-client";
 import {
   type HttpEndpoint,
+  designCommentsHttp, type DesignCommentsInput, type DesignCommentsResult,
   automationHttp, commandHttp, fileHttp, pluginHttp, projectHttp, reviewHttp, sessionHttp, settingsHttp,
   canvasPresentationOpenedResultSchema,
   coreConnectionSchema,
@@ -533,6 +534,10 @@ export function fetchRuntimeLibrary(connection: CoreConnection, digest: string):
   return request;
 }
 
+export async function designAssetsPath(connection: CoreConnection, signal?: AbortSignal) {
+  return (await requestJson(connection, designAssetsHttp, [], undefined, "Could not load the design editor", { signal })).path;
+}
+
 export async function openRuntimeApp(connection: CoreConnection, id: string, app: RuntimeApp, theme: "light" | "dark", signal?: AbortSignal) {
   const view = await requestJson(connection, runtimeAppHttp.open, [id], { app, theme }, "Could not open app", { signal });
   return { ...view, url: new URL(view.path, connection.httpOrigin).href };
@@ -596,6 +601,12 @@ export async function getReviewFileDiff(
   signal?: AbortSignal,
 ): Promise<ReviewDiff> {
   return requestJson(connection, reviewHttp.fileDiff, [sessionId], request, "Could not load this file", { signal });
+}
+
+export async function designComments(
+  connection: CoreConnection, sessionId: string, input: DesignCommentsInput, signal?: AbortSignal,
+): Promise<DesignCommentsResult> {
+  return requestJson(connection, designCommentsHttp, [sessionId], input, "Could not open design comments", { signal });
 }
 
 export async function listReviewComments(

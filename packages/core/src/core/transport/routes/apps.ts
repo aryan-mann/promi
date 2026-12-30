@@ -1,4 +1,4 @@
-import { mcpAppRequestSchema, mcpAppViewScopeSchema, pluginHttp } from "@promi/protocol";
+import { designAssetsHttp, mcpAppRequestSchema, mcpAppViewScopeSchema, pluginHttp } from "@promi/protocol";
 import { ZodError } from "zod";
 import { AppError } from "../errors.js";
 import { BodyTooLargeError, describeError, json, readRawBody, type HttpRouteContext } from "../http-helpers.js";
@@ -65,5 +65,6 @@ export function handleAppRoutes(context: HttpRouteContext): boolean {
     return true;
   }
   const run = jsonRoute(context);
-  return run(pluginHttp.panel, 404, (_, sessionId, plugin, id) => options.service.resolvePluginPanelFile(sessionId, plugin, id));
+  return run(designAssetsHttp, 503, () => ({ path: context.designPath }))
+    || run(pluginHttp.panel, 404, (_, sessionId, plugin, id) => options.service.resolvePluginPanelFile(sessionId, plugin, id));
 }

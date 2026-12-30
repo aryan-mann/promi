@@ -1,0 +1,7 @@
+{
+  "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'; style-src-elem 'self' 'unsafe-inline'; script-src 'self' 'sha256-dsq0alnA5L0PGFDzqrJdfJeZJCKwb6IHfHxjyC/ziJE='; worker-src 'self' blob:; frame-src 'self'; frame-ancestors 'self'",
+  "X-Frame-Options": "SAMEORIGIN",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer"
+}

@@ -20,12 +20,7 @@ export const SimpleAssistantTurn = memo(function SimpleAssistantTurn({
   sessionId,
   items,
   responseState,
-  replayMessageId,
-  models,
-  modelRef,
-  branchActionsDisabled,
   onCopy,
-  onReplay,
   uiInteractions,
   onRespond,
 }: AssistantTurnProps) {
@@ -38,12 +33,7 @@ export const SimpleAssistantTurn = memo(function SimpleAssistantTurn({
   return (
     <AssistantTurnMenu
       copyText={assistantTurnCopyText(items)}
-      replayMessageId={replayMessageId}
-      models={models}
-      modelRef={modelRef}
-      branchActionsDisabled={branchActionsDisabled}
       onCopy={onCopy}
-      onReplay={onReplay}
     >
       <div className="simple-turn" data-semantic-id="simple-assistant-turn">
         {blocks.map((block) => (

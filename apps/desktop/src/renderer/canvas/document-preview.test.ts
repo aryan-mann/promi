@@ -16,6 +16,9 @@ describe("document canvas preview", () => {
     expect(documentPreviewKind("/tmp/diagram.svg")).toBe("svg");
     expect(documentPreviewKind("/tmp/diagram.SVG")).toBe("svg");
     expect(documentPreviewKind("/tmp/Chart.TSX")).toBe("app");
+    expect(documentPreviewKind("/tmp/Chart.ARTIFACT.tsx")).toBe("design");
+    expect(documentPreviewKind("/tmp/Chart.artifact.jsx")).toBe("app");
+    expect(documentPreviewKind("/tmp/Chart.artifact.tsx.backup.tsx")).toBe("app");
     expect(documentPreviewKind("/tmp/Chart.jsx")).toBe("app");
     expect(documentPreviewKind("/tmp/Chart.ts")).toBeUndefined();
     expect(documentPreviewKind("/tmp/Chart.jsx.txt")).toBeUndefined();
@@ -27,6 +30,8 @@ describe("document canvas preview", () => {
     expect(initialDocumentView("markdown", true)).toBe("edit");
     expect(initialDocumentView("html", true)).toBe("preview");
     expect(initialDocumentView("app", true)).toBe("preview");
+    expect(initialDocumentView("design", true)).toBe("preview");
+    expect(documentViewStorageKey("design")).not.toBe(documentViewStorageKey("app"));
     expect(initialDocumentView("app", false, "edit")).toBe("edit");
     expect(initialDocumentView("svg", true)).toBe("preview");
     expect(initialDocumentView("html", true, "edit")).toBe("edit");

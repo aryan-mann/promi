@@ -58,11 +58,9 @@ interface TranscriptProps {
   operations: readonly InterruptibleOperation[];
   models: readonly ModelOption[];
   markers: readonly ConversationMarker[];
-  modelRef?: string;
   branchActionsDisabled: boolean;
   onRewind(messageId: string): void;
   onCopy(text: string): void;
-  onReplay(messageId: string, modelRef: string): void;
   onRespond(response: AppInteractionResponse): Promise<void>;
   hasOlder?: boolean;
   loadingOlder?: boolean;
@@ -88,11 +86,9 @@ export const Transcript = memo(function Transcript({
   operations,
   models,
   markers,
-  modelRef,
   branchActionsDisabled,
   onRewind,
   onCopy,
-  onReplay,
   onRespond,
   hasOlder = false,
   loadingOlder = false,
@@ -193,8 +189,6 @@ export const Transcript = memo(function Transcript({
                 streaming={streaming}
                 renderMode={renderMode}
                 markers={markers}
-                models={models}
-                modelRef={modelRef}
                 branchActionsDisabled={branchActionsDisabled}
                 olderControlSlot={historyControlSlot}
                 hasOlderHistory={hasOlder}
@@ -204,7 +198,6 @@ export const Transcript = memo(function Transcript({
                 onLoadOlder={onLoadOlder}
                 onRewind={onRewind}
                 onCopy={onCopy}
-                onReplay={onReplay}
                 uiInteractions={inlineUiInteractions}
                 onRespond={onRespond}
                 unreadDivider={unreadDivider}
