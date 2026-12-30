@@ -46,7 +46,9 @@ it("keeps Markdown inert until preview and opens only the owning panel on explic
   const query = new QueryClient({ defaultOptions: { queries: { staleTime: Infinity, retry: false } } });
   const connection = { serverId: "fixture", httpOrigin: "http://localhost", webSocketUrl: "ws://localhost/pi", token: "fixture" };
   query.setQueryData(coreConnectionKey, connection);
-  query.setQueryData(coreStateKey(connection, "settings"), { revision: 1 });
+  query.setQueryData(coreStateKey(connection, "settings"), { revision: 1, state: {} });
+  query.setQueryData(coreStateKey(connection, "bootstrap"), { state: { projects: [], projectThreads: [] } });
+  query.setQueryData(coreStateKey(connection, "chats"), { state: { chats: [] } });
   query.setQueryData(pluginContributionsOptions(connection, 1).queryKey, [page]);
   query.setQueryData(["composer-autocomplete", connection.httpOrigin, "chat", 1], { triggerCharacters: ["/"], generation: 1 });
   const open = vi.fn(), openPath = vi.fn(), updateDraftText = vi.fn(), submit = vi.fn();

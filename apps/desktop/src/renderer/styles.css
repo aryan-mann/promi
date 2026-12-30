@@ -4949,6 +4949,41 @@ button.notification-message-heading:hover,
 .notification-message-meta a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
 .notification-message-meta svg { width: 12px; height: 12px; flex: none; }
 
+/* The reply control occupies the existing gap, never the last line of text. */
+.assistant-turn {
+  position: relative;
+  max-width: var(--conversation-width);
+  margin: 0 auto;
+  padding-bottom: 26px;
+}
+.assistant-turn > :is(.message.assistant, .simple-turn) { margin-bottom: 0; }
+.reply-actions-trigger {
+  position: absolute;
+  bottom: 0;
+  right: -6px;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-dim);
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+}
+.reply-actions-trigger svg { width: 13px; height: 13px; }
+.assistant-turn:hover .reply-actions-trigger,
+.reply-actions-trigger:is(:focus-visible, [aria-expanded="true"]) { opacity: 1; pointer-events: auto; }
+.reply-actions-trigger:is(:hover, [aria-expanded="true"]) { color: var(--text); background: var(--bg-raised); }
+.reply-actions-trigger:focus-visible { outline: 2px solid var(--accent); }
+@media (hover: none), (pointer: coarse) {
+  .assistant-turn:has(> .reply-actions-trigger) { padding-bottom: 40px; }
+  .reply-actions-trigger { width: 44px; height: 40px; right: -8px; opacity: 1; pointer-events: auto; }
+}
+
 .message-context-trigger {
   display: contents;
   user-select: text;
@@ -7103,7 +7138,7 @@ button.skill-reference:focus-visible {
 
 .queued-messages:not(.pending-conversation-work) + .composer-area,
 .pending-conversation-work:has(> .queued-messages) + .composer-area,
-.composer-overlay:has(> .composer-context-float > :is(.composer-top-action:not(:empty), .mobile-composer-options), > .composer-pending-card:not(:empty)) > .contents > .composer-area {
+.composer-overlay:has(> .composer-context-float > :is(.composer-top-action:not(:empty), .composer-strip-options), > .composer-pending-card:not(:empty)) > .contents > .composer-area {
   padding-top: 0;
 }
 
@@ -7128,10 +7163,12 @@ button.skill-reference:focus-visible {
   margin: 0 auto 3px;
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: 3px;
   pointer-events: none;
 }
 
-.composer-overlay > .composer-context-float:not(:has(> :is(.composer-top-action:not(:empty), .mobile-composer-options))) {
+.composer-overlay > .composer-context-float:not(:has(> :is(.composer-top-action:not(:empty), .composer-strip-options))) {
   display: none;
 }
 
@@ -7152,7 +7189,7 @@ button.skill-reference:focus-visible {
 }
 
 /* Keep Options tappable even when the neighboring chips overflow. */
-.composer-context-float > .mobile-composer-options {
+.composer-context-float > .composer-strip-options {
   display: flex;
   flex: none;
   align-items: center;
@@ -7169,6 +7206,8 @@ button.skill-reference:focus-visible {
 
 
 .composer-context-float > .composer-top-action > .extension-ui-panels {
+  flex-direction: row;
+  align-items: center;
   width: auto;
   min-width: max-content;
   max-width: none;

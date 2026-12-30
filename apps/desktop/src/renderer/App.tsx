@@ -21,7 +21,7 @@ import { ChatList } from "./components/ChatList.js";
 import { PluginSidebarEntries } from "./components/PluginSidebarEntries.js";
 import { PluginStylesheets } from "./components/PluginStylesheets.js";
 import { AskPromiButton } from "./components/AskPromiButton.js";
-import { ChatSurface } from "./app/chat-surface.js";
+import { ChatSurface } from "./app-shell/chat-surface.js";
 import { isSurfaceChatId } from "./chat-organization.js";
 import { chatDisplayDefault } from "./chat-display-default.js";
 import { resolveChatView } from "./chat-render-mode.js";
@@ -43,17 +43,17 @@ import { isActiveSessionSubmitPending, isUtilityChatNavigationDisabled } from ".
 import { matchingTrajectory, useSessionTrajectory } from "./session-trajectory-query.js";
 import { reusableEmptyChat } from "./new-chat-reuse.js";
 import { markRendererMounted } from "./chat-open-profiler.js";
-import { ActiveConversation } from "./app/active-conversation.js";
-import { BootCover, composerRecoveryFor, WorkspaceRecovery } from "./app/connection-gates.js";
-import { EMPTY_INTERACTIONS, EMPTY_PROJECTS, type AppPage, type HistoryMode } from "./app/helpers.js";
-import { useAppNotices, useNoticeToasts } from "./app/use-app-notices.js";
-import { useAskPanel } from "./app/use-ask-panel.js";
-import { useChatOrganization } from "./app/use-chat-organization.js";
-import { useChatRuntime } from "./app/use-chat-runtime.js";
-import { useMessageSubmission } from "./app/use-message-submission.js";
-import { useRouteSynchronization } from "./app/use-route-synchronization.js";
-import { useThemePreference } from "./app/use-theme-preference.js";
-import { useTranscriptActions } from "./app/use-transcript-actions.js";
+import { ActiveConversation } from "./app-shell/active-conversation.js";
+import { BootCover, composerRecoveryFor, WorkspaceRecovery } from "./app-shell/connection-gates.js";
+import { EMPTY_INTERACTIONS, EMPTY_PROJECTS, type AppPage, type HistoryMode } from "./app-shell/helpers.js";
+import { useAppNotices, useNoticeToasts } from "./app-shell/use-app-notices.js";
+import { useAskPanel } from "./app-shell/use-ask-panel.js";
+import { useChatOrganization } from "./app-shell/use-chat-organization.js";
+import { useChatRuntime } from "./app-shell/use-chat-runtime.js";
+import { useMessageSubmission } from "./app-shell/use-message-submission.js";
+import { useRouteSynchronization } from "./app-shell/use-route-synchronization.js";
+import { useThemePreference } from "./app-shell/use-theme-preference.js";
+import { useTranscriptActions } from "./app-shell/use-transcript-actions.js";
 
 // Temporarily disable the top activity island without removing its implementation.
 const SHOW_ACTIVITY_ISLAND = false;

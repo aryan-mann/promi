@@ -8,6 +8,7 @@ import {
   CircleMinus,
   Clock3,
   Copy,
+  Ellipsis,
   Info,
   LoaderCircle,
   FastForward,
@@ -15,11 +16,12 @@ import {
   MessageCircleQuestionMark,
   MessageSquareText,
   PencilLine,
+  Quote,
   RefreshCw,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { Fragment, memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import {
   collectAssistantRenderBlocks,
@@ -63,11 +65,12 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from "./ui/context-menu.js";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator,
+  DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger,
+} from "./ui/dropdown-menu.js";
 import {
   Message as MessageRow,
   MessageContent,
@@ -584,7 +587,52 @@ export const AssistantGroup = memo(function AssistantGroup({
   );
 });
 
-/** Copy and replay actions for one assistant turn, independent of how the turn is drawn. */
+// Read only this turn's rendered Markdown, on demand. A fenced `> example`
+// is not a quote, and continuation lines belong to the same blockquote.
+function replyQuotes(turn: HTMLElement) {
+  const quotes: string[] = [];
+  if (turn.closest('[data-voice-hide-text="true"]')) return quotes;
+  for (const block of turn.querySelectorAll('[data-semantic-id="assistant-text"] > .markdown blockquote')) {
+    if (block.parentElement?.closest("blockquote")) continue;
+    const copy = block.cloneNode(true);
+    if (!(copy instanceof Element)) continue;
+    for (const control of copy.querySelectorAll("[data-pick-ui], [hidden], [aria-hidden=true]")) control.remove();
+    // Markdown inserts a single newline between elements, even for separate paragraphs.
+    for (const paragraph of copy.querySelectorAll("p + p")) paragraph.before("\n");
+    const text = copy.textContent.trim();
+    if (text) quotes.push(text);
+  }
+  return quotes;
+}
+
+const quoteCharacters = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+function quotePreview(text: string) {
+  let label = "";
+  let count = 0;
+  for (const { segment } of quoteCharacters.segment(text.replace(/\s+/gu, " "))) {
+    if (count++ === 10) return label.trimEnd() + "…";
+    label += segment;
+  }
+  return label;
+}
+
+function QuoteActions({ quotes, onCopy }: { quotes: readonly string[]; onCopy(text: string): void }) {
+  if (!quotes.length) return null;
+  const grouped = quotes.length > 2;
+  const items = quotes.map((text, index) => (
+    <DropdownMenuItem key={index} onClick={() => onCopy(text)} title={text}>
+      {!grouped && <Quote aria-hidden="true" />}
+      <span dir="auto">{grouped ? quotePreview(text) : `Copy “${quotePreview(text)}”`}</span>
+    </DropdownMenuItem>
+  ));
+  if (!grouped) return items;
+  return <DropdownMenuSub>
+    <DropdownMenuSubTrigger><Quote aria-hidden="true" />Copy Quote</DropdownMenuSubTrigger>
+    <DropdownMenuSubContent className="w-max min-w-36 max-w-[calc(100vw-24px)]">{items}</DropdownMenuSubContent>
+  </DropdownMenuSub>;
+}
+
+/** One menu for the entire assistant response in either transcript layout. */
 export function AssistantTurnMenu({
   copyText,
   hasCopyText,
@@ -610,57 +658,50 @@ export function AssistantTurnMenu({
     () => models.filter((model) => model.authenticated && `${model.provider}/${model.id}` !== modelRef),
     [models, modelRef],
   );
+  const turn = useRef<HTMLDivElement>(null);
+  const [quotes, setQuotes] = useState<string[]>([]);
   const canCopy = copyText !== undefined ? copyText.length > 0 : hasCopyText;
   const resolveCopyText = () => (copyText !== undefined ? copyText : getCopyText());
+  const canReplay = replayMessageId && replayModels.length > 0;
   return (
-    <ContextMenu>
-      <ContextMenuTrigger className="message-context-trigger">
-        {children}
-      </ContextMenuTrigger>
-      <ContextMenuContent>
-        <ContextMenuItem
-          disabled={!canCopy}
-          onClick={() => onCopy(resolveCopyText())}
-        >
-          <Copy />
-          Copy
-        </ContextMenuItem>
-        {readAloud ? (
-          readAloud.speaking ? (
-            <ContextMenuItem onClick={() => readAloud.stop()}>
-              <VolumeX />
-              Stop speaking
-            </ContextMenuItem>
+    <div className="assistant-turn" data-semantic-id="assistant-turn" ref={turn}>
+      {children}
+      {(canCopy || canReplay) && <DropdownMenu onOpenChange={open => {
+        if (open && turn.current) setQuotes(replyQuotes(turn.current));
+      }}>
+        <DropdownMenuTrigger render={<Button type="button" unstyled />} className="reply-actions-trigger"
+          data-semantic-id="reply-actions" aria-label="Reply actions" data-pick-ui="reply-actions">
+          <Ellipsis aria-hidden="true" />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-max min-w-44 max-w-[calc(100vw-24px)]" aria-label="Reply actions">
+          <DropdownMenuItem disabled={!canCopy} onClick={() => onCopy(resolveCopyText())}>
+            <Copy />Copy
+          </DropdownMenuItem>
+          {readAloud && (readAloud.speaking ? (
+            <DropdownMenuItem onClick={() => readAloud.stop()}><VolumeX />Stop speaking</DropdownMenuItem>
           ) : (
-            <ContextMenuItem disabled={!canCopy} onClick={() => readAloud.speak(resolveCopyText())}>
-              <Volume2 />
-              Speak again
-            </ContextMenuItem>
-          )
-        ) : null}
-        <ContextMenuSub>
-          <ContextMenuSubTrigger
-            disabled={branchActionsDisabled || !replayMessageId || replayModels.length === 0}
-          >
-            <RefreshCw />
-            Replay with another model
-          </ContextMenuSubTrigger>
-          <ContextMenuSubContent>
-            {replayModels.map((model) => {
-              const ref = `${model.provider}/${model.id}`;
-              return (
-                <ContextMenuItem
-                  key={ref}
-                  onClick={() => replayMessageId && onReplay(replayMessageId, ref)}
-                >
-                  {model.name}
-                </ContextMenuItem>
-              );
-            })}
-          </ContextMenuSubContent>
-        </ContextMenuSub>
-      </ContextMenuContent>
-    </ContextMenu>
+            <DropdownMenuItem disabled={!canCopy} onClick={() => readAloud.speak(resolveCopyText())}>
+              <Volume2 />Say out loud
+            </DropdownMenuItem>
+          ))}
+          <QuoteActions quotes={quotes} onCopy={onCopy} />
+          {canReplay && <>
+            <DropdownMenuSeparator />
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger disabled={branchActionsDisabled}>
+                <RefreshCw />Replay with another model
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {replayModels.map(model => {
+                  const ref = `${model.provider}/${model.id}`;
+                  return <DropdownMenuItem key={ref} onClick={() => onReplay(replayMessageId, ref)}>{model.name}</DropdownMenuItem>;
+                })}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          </>}
+        </DropdownMenuContent>
+      </DropdownMenu>}
+    </div>
   );
 }
 

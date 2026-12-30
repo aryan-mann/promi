@@ -7,6 +7,7 @@ import { memo, type ClipboardEvent, type DragEvent, type MouseEvent, type ReactN
 
 import { formatPicks, removePicks, usePicks } from "../picking/picks.js";
 import { canLeavePick, clearPicking, setPickMode, usePicking } from "../picking/pick-session.js";
+import { ComposerDraftChips } from "./ComposerOverlay.js";
 import { PicksChip } from "../picking/PickReview.js";
 import { ReplyPicker } from "../picking/ReplyPicker.js";
 import { useCoreConnection } from "../app-state-query.js";
@@ -81,8 +82,6 @@ interface ComposerProps {
   getChatSession?: () => ChatSession | undefined;
   /** Rendered beside context usage below the field. */
   model?: ReactNode;
-  /** An optional action that belongs to the surrounding conversation rather than the draft. */
-  topAction?: ReactNode;
   /** The current chat’s display name. */
   chatTitle?: string;
   /** Phones: the round button at the left of the bar under the field (the nav island for a page conversation). */
@@ -128,7 +127,6 @@ export const Composer = memo(function Composer({
   onSteer,
   onStop,
   getChatSession,
-  topAction,
   chatTitle = "Chat",
   mobileLeading,
   mobileTrailing,
@@ -148,11 +146,11 @@ export const Composer = memo(function Composer({
   }, [sessionId]);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const [previewImageId, setPreviewImageId] = useState<string>();
+  const [selectionSlot, setSelectionSlot] = useState<HTMLDivElement | null>(null);
   const picks = usePicks(sessionId);
   const picking = usePicking(sessionId, state => Boolean(state.mode || state.edit));
   const pickingReply = usePicking(mobile ? sessionId : undefined, state => state.mode === "reply");
   const startPicking = sessionId ? () => setPickMode(sessionId, "reply") : undefined;
-  useEffect(() => () => { if (sessionId) clearPicking(sessionId); }, [sessionId]);
   const [draggingAttachment, setDraggingAttachment] = useState(false);
   const attachments = useComposerAttachments(connection, sessionId, disabledReason !== undefined || sendPending, textRef);
   const { attachmentPending, images, documents, addFiles, restoreImages, showAttachmentError } = attachments;
@@ -204,7 +202,7 @@ export const Composer = memo(function Composer({
     onInterrupt: onStop,
   });
   const hold = useDictationHold(sessionId, mobile && !voice.on && !disabled && !picking ? voice.dictation : undefined, composerActions);
-  // Replies in the transcript offer "Speak again" with this chat's voice.
+  // Replies in the transcript offer "Say out loud" with this chat's voice.
   useOfferReadAloud(voice.readAloud);
   // `/voice` turns voice mode on or off here, without reaching the core. It needs a dictation
   // plugin, like the voice mode button, and replaces any core command of the same name.
@@ -390,15 +388,16 @@ export const Composer = memo(function Composer({
         }}
         onDrop={handleDrop}
       >
-        {topAction ? <div className="composer-top-action">{topAction}</div> : null}
         <ComposerImageViewer
           images={attachments.previewImages}
           selectedId={previewImageId}
           onSelectedIdChange={setPreviewImageId}
         />
         <VoiceModeBar voice={voice} mobile={mobile} />
-        {sessionId && <PicksChip key={`picks:${sessionId}`} sessionId={sessionId} disabled={disabled} />}
-        {sessionId && picking && <ReplyPicker key={sessionId} sessionId={sessionId} />}
+        {sessionId && <ComposerDraftChips>
+          <PicksChip key={sessionId} sessionId={sessionId} disabled={disabled} />
+        </ComposerDraftChips>}
+        {sessionId && (!disabled || picking) && <ReplyPicker key={sessionId} sessionId={sessionId} actionSlot={selectionSlot} />}
         <div className={mobile ? "mobile-composer-line" : "composer-line"}>
           <div className={mobile ? "mobile-composer-row" : "composer-row"} data-testid="composer-draft" data-semantic-id="composer-draft">
             <div className={mobile ? "mobile-composer-field" : "composer"} ref={suggestions.anchor}>
@@ -429,7 +428,7 @@ export const Composer = memo(function Composer({
                       syncCursor(nextText, event.target.selectionStart);
                       if (suggestions.dismissed) setCommandMenuDismissed(false);
                     }}
-                    onSelect={(event) => syncCursor(event.currentTarget.value, event.currentTarget.selectionStart)}
+                    onSelect={({ currentTarget: field }) => syncCursor(field.value, field.selectionStart === field.selectionEnd ? field.selectionStart : undefined)}
                     onKeyDown={(event) => suggestions.handleKeyDown(event, submit)}
                     onPaste={handlePaste}
                     placeholder={
@@ -462,7 +461,7 @@ export const Composer = memo(function Composer({
             </div>
           </div>
           {mobile ? (
-            <MobileComposerBar leading={mobileLeading} trailing={mobileTrailing}>
+            <MobileComposerBar leading={mobileLeading} trailing={mobileTrailing} selectionRef={setSelectionSlot}>
               <MobileComposerAttachButton disabled={disabled} addFiles={addFiles} onPick={startPicking} />
               {voiceAndActions}
               <ComposerSketchButton disabled={disabled} onSave={(file) => void addFiles([file])} />

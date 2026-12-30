@@ -1,11 +1,16 @@
+import "./mentions.css";
 import { completeComposerSuggestion, getComposerAutocomplete, listCommandCompletions, listComposerSuggestions } from "@promi/client";
 import type { AppCommand, AppCommandCompletion, ComposerSuggestionItem, CoreConnection } from "@promi/protocol";
 import { skipToken, useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import type { ComposerSubmitMode } from "../../composer-submit.js";
 import { usePluginReferences } from "../plugin-references.js";
-import { insertReference, referenceMentions } from "./reference-mentions.js";
+import { FileText, Folder, MessagesSquare, Network, Quote, AtSign, ChevronRight } from "lucide-react";
+import { MAX_PICKS, matchingPick, savePick } from "../../picking/picks.js";
+import { contextMention, latestReply, type ContextItem, type ReplyExcerpt } from "./context-mentions.js";
+import { useContextMentions } from "./use-context-mentions.js";
+import { insertReference, referenceMentions, replaceMention } from "./reference-mentions.js";
 import { ComposerCommandList } from "../ComposerCommandList.js";
 import { Command, CommandEmpty, CommandGroup, CommandItem } from "../ui/command.js";
 import { PopoverContent } from "../ui/popover.js";
@@ -34,6 +39,9 @@ export function useComposerSuggestions({
 }) {
   // The caret drives extension autocomplete such as `@` file mentions.
   const [cursor, setCursor] = useState<number>();
+  const [reply, setReply] = useState<ReplyExcerpt>();
+  // Keep the chosen row, not its index: folder listings may finish under a moving cursor.
+  const [highlight, setHighlight] = useState<{ text: string; cursor?: number; value: string }>();
   const cursorRef = useRef<number | undefined>(undefined);
   const triggerCharactersRef = useRef<readonly string[] | undefined>(undefined);
   const syncCursor = useCallback((nextText: string, selectionStart: number | null | undefined) => {
@@ -44,9 +52,16 @@ export function useComposerSuggestions({
       commands,
     );
     if (cursorRef.current === nextCursor) return;
+    if (nextCursor === undefined) {
+      setReply(undefined);
+      setHighlight(undefined);
+    }
+    if (cursorRef.current === undefined && nextCursor !== undefined && sessionId && contextMention(nextText, nextCursor)) {
+      setReply(latestReply(sessionId));
+    }
     cursorRef.current = nextCursor;
     setCursor(nextCursor);
-  }, [commands]);
+  }, [commands, sessionId]);
   const [selectedCommandIndex, setSelectedCommandIndex] = useState(0);
   const [commandMenuDismissed, setCommandMenuDismissed] = useState(false);
   const composerAnchor = useRef<HTMLDivElement>(null);
@@ -121,7 +136,10 @@ export function useComposerSuggestions({
   const references = usePluginReferences(connection);
   // Track the caret even if the catalogue is still arriving.
   triggerCharactersRef.current = ["@", ...(autocomplete?.triggerCharacters ?? [])];
-  const referenceItems = references.size && sessionId && cursor !== undefined && commandQuery === undefined && argumentQuery === undefined
+  const context = sessionId && cursor !== undefined && !commandMenuDismissed && !disabled && commandQuery === undefined && argumentQuery === undefined
+    ? contextMention(text, cursor) : undefined;
+  const local = useContextMentions(connection, sessionId, context, reply);
+  const referenceItems = references.size && context && !context.scope && cursor !== undefined
     ? referenceMentions(references.values(), text, cursor) : [];
   // Only forward triggers the host provider itself advertised.
   const mentionQuery =
@@ -152,11 +170,14 @@ export function useComposerSuggestions({
     retry: false,
   });
   const remoteItems = mentionRequestIsCurrent ? mentionSuggestions?.items ?? [] : [];
-  const mentionItems = [...referenceItems, ...remoteItems];
+  const mentionItems: (ComposerSuggestionItem | ContextItem | typeof referenceItems[number])[] = [...local.items, ...referenceItems, ...remoteItems];
   const mentionMenuOpen =
-    !slashMenuOpen && mentionItems.length > 0 && !commandMenuDismissed && !disabled;
-  const selectedMention =
-    mentionItems[Math.min(selectedCommandIndex, Math.max(0, mentionItems.length - 1))];
+    !slashMenuOpen && (mentionItems.length > 0 || Boolean(context)) && !commandMenuDismissed && !disabled;
+  const sameQuery = highlight?.text === text && highlight.cursor === cursor;
+  const extending = highlight?.cursor !== undefined && context?.scope === "quote" &&
+    highlight.text[highlight.cursor - 1] === "…" && text.startsWith(highlight.text.slice(0, highlight.cursor));
+  const selectedMention = ((sameQuery || extending) && highlight
+    ? mentionItems.find(item => item.value === highlight.value) : undefined) ?? mentionItems[0];
   const completionMenuOpen = slashMenuOpen || mentionMenuOpen;
 
   useEffect(() => {
@@ -188,18 +209,52 @@ export function useComposerSuggestions({
     requestAnimationFrame(() => textarea.current?.focus());
   };
 
+  // Put the caret back before the next input event. A frame callback can fire partway
+  // through typing the end of a quote, or after the person has moved on to another draft.
+  const completion = useRef<{ text: string; cursor: number } | undefined>(undefined);
+  useLayoutEffect(() => {
+    const next = completion.current;
+    completion.current = undefined;
+    if (!next || next.text !== text) return;
+    textarea.current?.focus({ preventScroll: true });
+    textarea.current?.setSelectionRange(next.cursor, next.cursor);
+  }, [text, textarea]);
   const applyMention = (completed: { text: string; cursor: number }): void => {
+    completion.current = completed;
     updateDraftText(completed.text);
     syncCursor(completed.text, completed.cursor);
-    requestAnimationFrame(() => {
-      textarea.current?.focus();
-      textarea.current?.setSelectionRange(completed.cursor, completed.cursor);
-    });
   };
 
-  const chooseMention = (item: ComposerSuggestionItem | typeof referenceItems[number]): void => {
+  const chooseMention = (item: typeof mentionItems[number], tab = false): void => {
+    if (cursor === undefined || textRef.current !== text || textarea.current?.selectionStart !== cursor || textarea.current.selectionEnd !== cursor) return;
+    if ("kind" in item) {
+      if (!context || !sessionId) return;
+      const { start } = context;
+      if (item.kind === "scope" || item.kind === "folder") {
+        applyMention(replaceMention(text, start, cursor, item.prefix, true));
+      } else if (item.kind === "quote") {
+        if (tab && item.extend) {
+          const next = replaceMention(text, start, cursor, item.extend, true);
+          setHighlight({ ...next, value: item.value });
+          applyMention(next);
+          return;
+        }
+        if (!matchingPick(sessionId, item.source, item.excerpt) && !savePick(sessionId, {
+          ...item.excerpt, source: item.source, id: crypto.randomUUID(), comment: "",
+        }, false)) {
+          toast.add({ title: `You can attach up to ${MAX_PICKS} picks. Remove one first.`, type: "error" });
+          return;
+        }
+        setCommandMenuDismissed(true);
+        applyMention(replaceMention(text, start, cursor, ""));
+      } else {
+        setCommandMenuDismissed(true);
+        const link = item.kind === "coordinator" ? { ...item, label: `${item.label} coordinator` } : item;
+        applyMention(insertReference(text, start, cursor, link));
+      }
+      return;
+    }
     if ("reference" in item) {
-      if (cursor === undefined || textRef.current !== text || textarea.current?.selectionStart !== cursor) return;
       setCommandMenuDismissed(true);
       applyMention(insertReference(text, item.start, cursor, item.reference));
       return;
@@ -216,7 +271,7 @@ export function useComposerSuggestions({
       generation: suggestions.generation,
     }).then((completed) => {
       // Typing after the menu opened wins over a late completion.
-      if (textRef.current !== request.text) return;
+      if (textRef.current !== request.text || textarea.current?.selectionStart !== request.cursor || textarea.current.selectionEnd !== request.cursor) return;
       applyMention(completed);
     }, (error: unknown) => {
       toast.add({
@@ -231,21 +286,32 @@ export function useComposerSuggestions({
     event: KeyboardEvent<HTMLTextAreaElement>,
     submit: (mode?: ComposerSubmitMode) => Promise<void>,
   ): void => {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
     if (completionMenuOpen && event.key === "Escape") {
       event.preventDefault();
       setCommandMenuDismissed(true);
       return;
     }
     if (mentionMenuOpen) {
+      if (event.shiftKey && event.key === "Tab") return;
+      if (!selectedMention) {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          if (!local.status && !context?.scope) void submit(event.altKey ? "queue" : "default");
+        }
+        return;
+      }
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         const direction = event.key === "ArrowDown" ? 1 : -1;
-        setSelectedCommandIndex((current) => (current + direction + mentionItems.length) % mentionItems.length);
+        const index = mentionItems.indexOf(selectedMention);
+        const next = mentionItems[(index + direction + mentionItems.length) % mentionItems.length];
+        if (next) setHighlight({ text, cursor, value: next.value });
         return;
       }
       if ((event.key === "Tab" || (event.key === "Enter" && !event.shiftKey)) && selectedMention) {
         event.preventDefault();
-        chooseMention(selectedMention);
+        chooseMention(selectedMention, event.key === "Tab");
         return;
       }
     }
@@ -297,7 +363,7 @@ export function useComposerSuggestions({
       side="top"
       align="start"
       sideOffset={8}
-      className="composer-command-popover"
+      className={`composer-command-popover${mentionMenuOpen ? " composer-reference-menu" : ""}`}
       initialFocus={false}
     >
       <Command
@@ -306,9 +372,11 @@ export function useComposerSuggestions({
           ? selectedMention?.value ?? ""
           : argumentMenuOpen ? selectedArgument?.value ?? "" : selectedCommand?.name ?? ""}
         onValueChange={(value) => {
-          const index = mentionMenuOpen
-            ? mentionItems.findIndex((item) => item.value === value)
-            : argumentMenuOpen
+          if (mentionMenuOpen) {
+            setHighlight({ text, cursor, value });
+            return;
+          }
+          const index = argumentMenuOpen
               ? argumentCompletions.findIndex((completion) => completion.value === value)
               : matchingCommands.findIndex((command) => command.name === value);
           if (index >= 0) setSelectedCommandIndex(index);
@@ -316,21 +384,19 @@ export function useComposerSuggestions({
       >
         <ComposerCommandList>
           <CommandEmpty>
-            {argumentMenuOpen ? "No matching options." : "No matching commands."}
+            {mentionMenuOpen ? local.status ?? "No matches. Esc to close." : argumentMenuOpen ? "No matching options." : "No matching commands."}
           </CommandEmpty>
           {mentionMenuOpen ? (
-            <CommandGroup heading="Suggestions">
+            <CommandGroup heading={context?.scope === "quote" ? "Last reply" : context?.scope === "file" ? "Files" : context?.scope === "chat" ? "Chats" : "References"}>
               {mentionItems.map((item) => (
                 <CommandItem
                   key={item.value}
                   value={item.value}
                   keywords={[item.label, item.description ?? ""]}
+                  onMouseDown={event => event.preventDefault()}
                   onSelect={() => chooseMention(item)}
                 >
-                  <div className="composer-command-copy">
-                    <span className="max-w-[65%]"><code className="truncate">{item.label}</code></span>
-                    {item.description ? <p>{item.description}</p> : null}
-                  </div>
+                  <MentionRow item={item} />
                 </CommandItem>
               ))}
             </CommandGroup>
@@ -370,6 +436,10 @@ export function useComposerSuggestions({
               ))}
             </CommandGroup>
           )}
+          {mentionMenuOpen && mentionItems.length > 0 && local.status && <div className="mention-status" role="status">{local.status}</div>}
+          {mentionMenuOpen && <div className="sr-only" role="status" aria-atomic="true">
+            {selectedMention ? `${selectedMention.label}, ${selectedMention.description ?? ""}, ${mentionItems.indexOf(selectedMention) + 1} of ${mentionItems.length}` : local.status ?? "No matches"}
+          </div>}
         </ComposerCommandList>
       </Command>
     </PopoverContent>
@@ -384,4 +454,16 @@ export function useComposerSuggestions({
     handleKeyDown,
     popup,
   };
+}
+
+function MentionRow({ item }: { item: ContextItem | ComposerSuggestionItem }) {
+  const kind = "kind" in item ? item.kind === "scope" ? item.value : item.kind : "plugin";
+  const Icon = kind === "folder" ? Folder : kind === "file" ? FileText : kind === "coordinator" ? Network
+    : kind === "chat" ? MessagesSquare : kind === "quote" ? Quote : AtSign;
+  return <div className="mention-row" data-semantic-id="composer-reference" title={item.description}>
+    <Icon aria-hidden="true" />
+    <span>{item.label}</span>
+    <small dir={kind === "folder" || kind === "file" ? "rtl" : undefined}><bdi>{item.description}</bdi></small>
+    {"prefix" in item && <ChevronRight aria-hidden="true" />}
+  </div>;
 }

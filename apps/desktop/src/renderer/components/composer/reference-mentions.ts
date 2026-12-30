@@ -17,13 +17,17 @@ export function referenceMentions(references: Iterable<PluginReference>, text: s
   }));
 }
 
-export function insertReference(text: string, start: number, cursor: number, reference: PluginReference) {
+export function insertReference(text: string, start: number, cursor: number, reference: Pick<PluginReference, "label" | "uri">) {
   // Character references keep punctuation literal through XML, math and GFM preprocessing
   // (including labels such as "a](url)", backticks and nested images).
-  const label = reference.label.replace(/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/gu, char => `&#${char.charCodeAt(0)};`);
+  const label = reference.label.replace(/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/gu, char => ".-".includes(char) ? char : `&#${char.charCodeAt(0)};`);
+  return replaceMention(text, start, cursor, `[${label}](${reference.uri})`);
+}
+
+export function replaceMention(text: string, start: number, cursor: number, value: string, continuing = false) {
   const closed = text.startsWith('@"', start) && text[cursor] === '"';
   const suffix = text.slice(closed ? cursor + 1 : cursor);
-  const space = /^[\s,.;:!?)]/u.test(suffix) ? "" : " ";
-  const before = text.slice(0, start) + `[${label}](${reference.uri})` + space;
+  const space = continuing || !value || /^[\s,.;:!?)]/u.test(suffix) ? "" : " ";
+  const before = text.slice(0, start) + value + space;
   return { text: before + suffix, cursor: before.length };
 }

@@ -858,9 +858,9 @@ button.composer-chip:is(:hover, [data-popup-open]):not(:disabled) {
 .composer-chat-submenu.cost-history-popover { width: 320px; max-height: min(420px, 60vh); overflow-y: auto; padding: 12px; }
 @media (max-width: 760px) {
   /* Options shares the other chips' painted height. Only its hit area fills the strip. */
-  .mobile-composer-options, .composer-chat-menu-item { min-height: var(--workspace-touch-size, 44px); }
-  .mobile-composer-options .composer-chip { position: relative; }
-  .mobile-composer-options .composer-chip::after {
+  .composer-strip-options, .composer-chat-menu-item { min-height: var(--workspace-touch-size, 44px); }
+  .composer-strip-options .composer-chip { position: relative; }
+  .composer-strip-options .composer-chip::after {
     content: "";
     position: absolute;
     inset-inline: 0;

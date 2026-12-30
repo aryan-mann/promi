@@ -1,4 +1,4 @@
-import { useCallback, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { SessionDraftStore } from "../session-memory-cache.js";
 import { MAX_PICKS, removePicks, restorePick, savePick, type DraftPick, type Excerpt } from "./picks.js";
 
@@ -40,6 +40,12 @@ export function detachPreview(id: string) {
   sessions.set(id, { ...current, mode: undefined, edit: canLeavePick(id, false) ? undefined : current.edit });
 }
 export function clearPicking(id: string) { sessions.delete(id); }
+
+// Switching between the inline and portalled composers must not dismiss Undo.
+export function usePickingLifetime(sessionId: string | undefined) {
+  useEffect(() => () => { if (sessionId) clearPicking(sessionId); }, [sessionId]);
+}
+
 export function cancelEdit(id: string) {
   sessions.set(id, { ...selection(id), edit: undefined, warning: undefined });
 }

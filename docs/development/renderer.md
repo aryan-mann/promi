@@ -57,6 +57,8 @@ See `docs/message-queue.md` for uncertain delivery.
 
 For everything else on desktop and mobile, do not pin status cards, banners or panels to the transcript or composer. Show nothing by default. If ongoing activity needs a visible control, use at most one small `ComposerChip` per feature in the existing strip. Group related items behind a count. Open details and actions only on request, without pushing the conversation aside. Hide the chip when nothing remains.
 
+**One composer chip row, always.** Use `ComposerChipStrip` in the conversation and Ask Promi. Draft-owned actions such as Picks join it through `ComposerDraftChips`, never a separate row above the input. Keep Options at the end and scroll the other chips horizontally instead of wrapping. An empty strip takes no space.
+
 For example, three unexpired watches share one **3 watches** chip. Expired watches take no space. Pause lives in the popover and checks the owner and displayed revision.
 
 ## Decision cards

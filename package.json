@@ -11,6 +11,7 @@
   },
   "scripts": {
     "dev": "pnpm --filter @promi/desktop dev",
+    "demo": "node scripts/demo.mjs",
     "dev:tailscale": "pnpm --filter @promi/desktop dev:tailscale",
     "dev:electron": "pnpm --filter @promi/desktop dev:electron",
     "start": "pnpm --filter @promi/desktop start",

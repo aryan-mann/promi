@@ -1,0 +1,21 @@
+.composer-reference-menu [data-slot="command-list"] {
+  max-height: min(18rem, 38dvh, var(--available-height, 18rem) - 16px);
+}
+.composer-reference-menu [data-slot="command-item"] > svg:last-child { display: none; }
+.mention-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+  min-height: 23px;
+  font-size: 13px;
+  color: var(--text);
+}
+.mention-row svg, .mention-row small, .mention-status { color: var(--text-dim); }
+.mention-row span, .mention-row small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mention-row span { font-weight: 500; }
+.mention-row small { margin-left: auto; max-width: 44%; font-size: 12px; }
+[data-selected="true"] .mention-row > svg:first-child { color: var(--accent); }
+.mention-status { padding: 6px 10px; font-size: 12px; }
+@media (pointer: coarse) { .mention-row { min-height: 30px; } }

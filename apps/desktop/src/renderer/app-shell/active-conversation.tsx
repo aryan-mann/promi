@@ -37,7 +37,8 @@ import { ComposerChatChip } from "../components/ComposerChatChip.js";
 import { SubscriptionChip } from "../components/SubscriptionChip.js";
 import { ComposerChip } from "../components/ComposerChip.js";
 import { ComposerModelSelector } from "../components/ComposerModelSelector.js";
-import { ComposerOverlay } from "../components/ComposerOverlay.js";
+import { usePickingLifetime } from "../picking/pick-session.js";
+import { ComposerChipStrip, ComposerOverlay } from "../components/ComposerOverlay.js";
 import { ConversationViewReceipt } from "../components/ConversationViewReceipt.js";
 import { ExtensionUiPanels } from "../components/ExtensionUi.js";
 import { MobileConversationComposer } from "../components/MobileComposerWorkspace.js";
@@ -185,6 +186,7 @@ export function ActiveConversation({
     remoteStateStore.getSnapshot,
     remoteStateStore.getSnapshot,
   );
+  usePickingLifetime(activeSessionId);
   const sessionLoading = routeIsLoading || Boolean(displaySessionId && displaySessionId !== activeSessionId) ||
     (remoteState?.snapshot.id === activeSessionId && remoteState?.attached === false) || isSessionAttachmentPending({
       transition: sessionTransition,
@@ -436,21 +438,17 @@ export function ActiveConversation({
           />
           <MobileConversationComposer><ComposerOverlay>
             {newChat ? <NewChatPrompt key={`prompt:${activeSessionId}`} /> : null}
-            <div className="composer-context-float" key={`context:${activeSessionId ?? "no-session"}`}>
-              <div className="composer-top-action" data-testid="composer-context-strip" data-semantic-id="composer-context-strip" role="region" aria-label="Conversation connections and actions" tabIndex={0}>
-                {/* Reading and tab order match priority: action needed, timely actions, status, then reference and settings. */}
-                {showComposerModelChip && modelMissing ? <ComposerChip tone="accent" onClick={onOpenModelSetup}>Connect a model</ComposerChip> : null}
-                {!askPromiRoute && !askPanelVisible ? <AskPromiUnreadPill sessionId={profileSessionId} onOpen={onOpenAskPanel} /> : null}
-                {composerTopAction}
-                <ExtensionUiPanels sessionId={activeSessionId} placement="aboveEditor" />
-                {activeSessionId && activeSessionId === displaySessionId && <SubscriptionChip sessionId={activeSessionId}
-                  readOnly={!authoritativeTranscript || sessionLoading || protocolReconnecting} />}
-                <ChatResourcesControl sessionId={activeSessionId} />
-                {modelMissing ? visibilityAction : null}
-                {!mobile ? chatOptions : null}
-              </div>
-              {mobile && chatOptions ? <div className="mobile-composer-options">{chatOptions}</div> : null}
-            </div>
+            <ComposerChipStrip key={`context:${activeSessionId ?? "no-session"}`} options={chatOptions}>
+              {/* Reading and tab order match priority: action needed, timely actions, status, then reference and settings. */}
+              {showComposerModelChip && modelMissing ? <ComposerChip tone="accent" onClick={onOpenModelSetup}>Connect a model</ComposerChip> : null}
+              {!askPromiRoute && !askPanelVisible ? <AskPromiUnreadPill sessionId={profileSessionId} onOpen={onOpenAskPanel} /> : null}
+              {composerTopAction}
+              <ExtensionUiPanels sessionId={activeSessionId} placement="aboveEditor" />
+              {activeSessionId && activeSessionId === displaySessionId && <SubscriptionChip sessionId={activeSessionId}
+                readOnly={!authoritativeTranscript || sessionLoading || protocolReconnecting} />}
+              <ChatResourcesControl sessionId={activeSessionId} />
+              {modelMissing ? visibilityAction : null}
+            </ComposerChipStrip>
             <div key={activeSessionId} className="queued-messages pending-conversation-work composer-pending-card" data-semantic-id="pending-conversation-work" data-testid="pending-conversation-work">
               {recoveredMainDraftText ? <RecoveredDraftBanner text={recoveredMainDraftText}
                 disabled={composerDisabledReason === "opening"} onAdd={onRestoreRecoveredMainDraft} onDiscard={onDiscardRecoveredMainDraft} /> : null}

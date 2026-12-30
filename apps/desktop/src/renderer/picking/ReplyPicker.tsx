@@ -1,65 +1,12 @@
-import { useEffect, useLayoutEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { PickBadge, PickReview } from "./PickReview.js";
-import { cancelEdit, editPick, openPick, selection, setPickMode, usePicking } from "./pick-session.js";
-import { MAX_EXCERPT, matchingPick, usePicks, type DraftPick, type Excerpt } from "./picks.js";
+import { ReplyEditor, ReplySelection } from "./ReplySelection.js";
+import { cancelEdit, canLeavePick, editPick, openPick, selection, setPickMode, usePicking } from "./pick-session.js";
+import { matchingPick, usePicks, type DraftPick, type Excerpt } from "./picks.js";
+import { describeReply, findReplyBlock, replyTarget, selectedPassage, type Passage } from "./reply-target.js";
 
-const blocks = "p,h1,h2,h3,h4,h5,h6,li,ul,ol,pre,blockquote,td,th,tr,table,section,article,div,figure";
-const excluded = "[data-pick-ui],form,input,textarea,select,[contenteditable],.message-ui,.ui-tool-activity,[hidden],[aria-hidden=true]";
-
-function replyTarget(target: EventTarget | null, sessionId: string) {
-  if (!(target instanceof Element) || target.closest(excluded)) return;
-  const reply = target.closest<HTMLElement>("[data-pick-message]");
-  if (!reply || reply.closest<HTMLElement>("[data-pick-session]")?.dataset.pickSession !== sessionId) return;
-  const block = target.closest<HTMLElement>(blocks);
-  if (!block || !reply.contains(block) || block === reply || block.querySelector("input,textarea:not(.pick-comment),select,[contenteditable],.message-ui,.ui-tool-activity")) return;
-  return block;
-}
-
-// Never quote a badge, source reference or someone’s unfinished comment as reply text.
-function blockText(block: HTMLElement) {
-  const controls = Array.from(block.querySelectorAll<HTMLElement>("[data-pick-slot]"));
-  for (const control of controls) control.hidden = true;
-  try { return (block.innerText ?? block.textContent ?? "").trim(); }
-  finally { for (const control of controls) control.hidden = false; }
-}
-
-function describe(block: HTMLElement, sessionId: string) {
-  const reply = block.closest<HTMLElement>("[data-pick-message]")!;
-  const choices: Excerpt[] = [];
-  const selection = window.getSelection();
-  const range = selection?.rangeCount && !selection.isCollapsed ? selection.getRangeAt(0) : undefined;
-  const passage = range && block.contains(range.commonAncestorContainer) &&
-    !Array.from(block.querySelectorAll("[data-pick-slot]")).some(node => range.intersectsNode(node)) ? selection?.toString().trim() : undefined;
-  for (let node: HTMLElement | null = block; node && node !== reply; node = node.parentElement) {
-    if (replyTarget(node, sessionId) !== node) continue;
-    const text = blockText(node);
-    const location = `${node.localName} ${Array.from(reply.querySelectorAll(node.localName)).indexOf(node) + 1}`;
-    if (node === block && passage && passage !== text) choices.push({ location: `${location} · selection`, text: passage });
-    if (text && choices.at(-1)?.text !== text) choices.push({ location, text });
-  }
-  return { source: `Assistant reply ${reply.dataset.pickMessage}`, choices: choices.map(({ location, text }) => ({
-    location, text: text.length > MAX_EXCERPT ? text.slice(0, MAX_EXCERPT - 1) + "…" : text,
-  })) };
-}
-
-// Locate by session, message and the original block, never by an arbitrary selector from storage.
-export function findReplyBlock(sessionId: string, source: string, excerpt?: Excerpt, view: ParentNode = document) {
-  if (!excerpt?.text.trim()) return;
-  const match = /^(\w+) ([1-9]\d*)( · selection)?$/.exec(excerpt.location);
-  if (!match) return;
-  const tag = blocks.split(",").find(name => name === match[1]);
-  if (!tag) return;
-  for (const reply of view.querySelectorAll<HTMLElement>("[data-pick-message]")) {
-    if (`Assistant reply ${reply.dataset.pickMessage}` !== source) continue;
-    const block = reply.querySelectorAll<HTMLElement>(tag)[Number(match[2]) - 1];
-    if (!block || replyTarget(block, sessionId) !== block || !block.getClientRects().length) continue;
-    const text = blockText(block);
-    const snapshot = excerpt.text;
-    const bounded = text.length > MAX_EXCERPT ? text.slice(0, MAX_EXCERPT - 1) + "…" : text;
-    if (match[3] ? text.includes(snapshot) : bounded === snapshot) return block;
-  }
-}
+export { findReplyBlock } from "./reply-target.js";
 
 /** Keep React-owned controls separate from Markdown's children, including when a reply streams. */
 function ReplySlot({ block, children }: { block: HTMLElement; children: ReactNode }) {
@@ -76,23 +23,37 @@ function ReplySlot({ block, children }: { block: HTMLElement; children: ReactNod
   return slot ? createPortal(children, slot) : null;
 }
 
-export function ReplyPicker({ sessionId }: { sessionId: string }) {
+export function ReplyPicker({ sessionId, actionSlot }: { sessionId: string; actionSlot?: HTMLDivElement | null }) {
   const { mode, edit } = usePicking(sessionId);
   const picks = usePicks(sessionId);
   const source = edit?.source;
   const first = edit?.choices[0];
-  const [anchors, setAnchors] = useState<{ byBlock: Map<HTMLElement, DraftPick[]>; active?: HTMLElement; first?: Excerpt }>();
+  const live = useRef<{ first: Excerpt; passage: Passage } | undefined>(undefined);
+  const pickPassage = useCallback((block: HTMLElement, passage?: Passage) => {
+    const result = describeReply(block, sessionId, passage?.text);
+    const first = result?.choices[0];
+    if (!result || !first || !canLeavePick(sessionId)) return;
+    live.current = passage ? { first, passage } : undefined;
+    openPick(sessionId, result.source, result.choices, matchingPick(sessionId, result.source, first));
+  }, [sessionId]);
+  const [anchors, setAnchors] = useState<{
+    byBlock: Map<HTMLElement, DraftPick[]>; active?: HTMLElement; first?: Excerpt; passage?: Passage;
+  }>();
   // Resolve against committed Markdown only. In particular, never hide slots to measure
   // innerText during React render or on each edit keystroke.
   useLayoutEffect(() => {
-    if (mode !== "reply") { setAnchors(undefined); return; }
+    if (live.current?.first !== first) live.current = undefined;
+    if (mode !== "reply" && !source?.startsWith("Assistant reply ")) { setAnchors(undefined); return; }
     const update = () => {
       const byBlock = new Map<HTMLElement, DraftPick[]>();
-      for (const pick of picks) {
+      for (const pick of mode === "reply" ? picks : []) {
         const block = findReplyBlock(sessionId, pick.source, pick);
         if (block) byBlock.set(block, [...(byBlock.get(block) ?? []), pick]);
       }
-      setAnchors({ byBlock, first, active: source ? findReplyBlock(sessionId, source, first) : undefined });
+      const snapshot = live.current?.passage;
+      const passage = snapshot?.block.isConnected && !snapshot.range.collapsed ? snapshot : undefined;
+      const active = passage?.block ?? (source ? findReplyBlock(sessionId, source, first) : undefined);
+      setAnchors({ byBlock, first, active, passage });
     };
     update();
     if (!picks.length && !first) return;
@@ -119,8 +80,8 @@ export function ReplyPicker({ sessionId }: { sessionId: string }) {
     };
     const hover = (event: PointerEvent) => highlight(replyTarget(event.target, sessionId));
     const select = (block: HTMLElement) => {
-      const result = describe(block, sessionId);
-      openPick(sessionId, result.source, result.choices, matchingPick(sessionId, result.source, result.choices[0]));
+      const passage = selectedPassage(sessionId);
+      pickPassage(block, passage?.block === block ? passage : undefined);
     };
     const click = (event: MouseEvent) => {
       const block = replyTarget(event.target, sessionId);
@@ -154,11 +115,16 @@ export function ReplyPicker({ sessionId }: { sessionId: string }) {
       document.removeEventListener("click", click, true);
       document.removeEventListener("keydown", key);
     };
-  }, [sessionId, mode]);
+  }, [sessionId, mode, pickPassage]);
   if (typeof mode === "symbol") return null;
-  if (!anchors || mode !== "reply") return mode !== "reply" && edit ? <PickReview key={edit.key} sessionId={sessionId} edit={edit} /> : null;
-  const editor = edit && first === anchors.first && <PickReview key={edit.key} sessionId={sessionId} edit={edit} placement={anchors.active ? "reply" : "draft"} />;
+  if (edit && !source?.startsWith("Assistant reply ")) return <PickReview key={edit.key} sessionId={sessionId} edit={edit} />;
+  // Keep the selection listener alive while the field has focus: a right-click
+  // can dismiss the editor between pointerdown and contextmenu.
+  const capture = !mode && <ReplySelection sessionId={sessionId} onPick={pickPassage} actionSlot={actionSlot}
+    active={edit && anchors?.first === first ? anchors?.passage : undefined} />;
+  if (!anchors || first !== anchors.first) return <>{capture}</>;
   return <>
+    {capture}
     {[...anchors.byBlock].flatMap(([block, attached]) => attached.map(pick => {
       if (edit?.existing === pick) return null;
       const n = picks.indexOf(pick) + 1;
@@ -166,6 +132,8 @@ export function ReplyPicker({ sessionId }: { sessionId: string }) {
         <PickBadge pick={pick} number={n} onClick={() => editPick(sessionId, pick)} />
       </ReplySlot>;
     }))}
-    {editor && anchors.active ? <ReplySlot key={edit?.key} block={anchors.active}>{editor}</ReplySlot> : editor}
+    {edit && (anchors.active
+      ? <ReplyEditor key={edit.key} sessionId={sessionId} edit={edit} block={anchors.active} passage={anchors.passage} />
+      : <PickReview key={edit.key} sessionId={sessionId} edit={edit} />)}
   </>;
 }

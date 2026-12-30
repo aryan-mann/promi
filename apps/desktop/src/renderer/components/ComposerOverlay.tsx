@@ -1,4 +1,26 @@
-import { useLayoutEffect, useRef, type PropsWithChildren } from "react";
+import { createContext, use, useLayoutEffect, useRef, useState, type PropsWithChildren, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+
+// Draft controls stay owned by the composer (including its pending state),
+// but share one scrolling strip with conversation controls in every layout.
+const StripRef = createContext<((node: HTMLDivElement | null) => void) | undefined>(undefined);
+const StripTarget = createContext<HTMLDivElement | null>(null);
+
+export function ComposerChipStrip({ children, options }: PropsWithChildren<{ options?: ReactNode }>) {
+  const ref = use(StripRef);
+  return <div className="composer-context-float">
+    <div ref={ref} className="composer-top-action" data-testid="composer-context-strip" data-semantic-id="composer-context-strip"
+      role="region" aria-label="Conversation connections and actions" tabIndex={0}>
+      {children}
+    </div>
+    {options && <div className="composer-strip-options">{options}</div>}
+  </div>;
+}
+
+export function ComposerDraftChips({ children }: PropsWithChildren) {
+  const target = use(StripTarget);
+  return target && createPortal(children, target);
+}
 
 const COMPOSER_HEIGHT_PROPERTY = "--composer-overlay-height";
 
@@ -7,6 +29,7 @@ const COMPOSER_HEIGHT_PROPERTY = "--composer-overlay-height";
  * The surface changes height as attachments, queued messages, and extension UI appear.
  */
 export function ComposerOverlay({ children }: PropsWithChildren) {
+  const [strip, setStrip] = useState<HTMLDivElement | null>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
@@ -36,7 +59,9 @@ export function ComposerOverlay({ children }: PropsWithChildren) {
       className="composer-overlay"
       data-semantic-id="composer-overlay"
     >
-      {children}
+      <StripRef value={setStrip}>
+        <StripTarget value={strip}>{children}</StripTarget>
+      </StripRef>
     </div>
   );
 }

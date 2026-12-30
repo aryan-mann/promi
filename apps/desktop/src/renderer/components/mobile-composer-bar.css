@@ -3,7 +3,6 @@
 /* Only the draft's own focus enters editing. Keep attachments, pending work and Send
    in place. A menu, dialog or a different composer must not hide these controls. */
 .composer-overlay:has(.mobile-composer-textarea:focus) > .composer-context-float,
-.composer-area:has(.mobile-composer-textarea:focus) > .composer-top-action,
 .mobile-composer-line:has(.mobile-composer-textarea:focus) > .mobile-composer-bar { display: none; }
 
 .mobile-composer-bar {
@@ -12,6 +11,10 @@
   align-items: center;
   gap: 8px;
 }
+/* Use the same row and hit height so adjusting native selection handles never moves the text. */
+.mobile-selection-slot:empty,
+.mobile-selection-slot:not(:empty) + .mobile-composer-pill { display: none; }
+.mobile-selection-slot { justify-self: center; min-width: 0; }
 .mobile-composer-bar-side { display: flex; width: 52px; height: 52px; }
 .mobile-composer-pill {
   display: flex;

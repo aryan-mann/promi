@@ -22,7 +22,8 @@ import { subscribeToRemoteState } from "../remote-state-subscription.js";
 import { mightHaveSessionHistory, useSessionHistory } from "../session-history-query.js";
 import { useMobileLayout } from "../use-mobile-layout.js";
 import { Composer, type ComposerDisabledReason } from "./Composer.js";
-import { ComposerOverlay } from "./ComposerOverlay.js";
+import { usePickingLifetime } from "../picking/pick-session.js";
+import { ComposerChipStrip, ComposerOverlay } from "./ComposerOverlay.js";
 import { ConversationViewReceipt } from "./ConversationViewReceipt.js";
 import { ExtensionUiPanels } from "./ExtensionUi.js";
 import { PeekHeaderActions, PeekIsland, PeekIslandButton, type PeekIslandState, usePeekIsland } from "./PeekIsland.js";
@@ -394,6 +395,7 @@ function PanelConversation({ host, context, onHeadPointerDown, defaultPinned }: 
   const bodyRef = useRef<HTMLDivElement>(null);
 
   const { metadata, activity } = appState ?? {};
+  usePickingLifetime(mainChatId);
   const interactions = useMemo(() => activity?.interactions.filter((item) => item.sessionId === mainChatId) ?? [], [activity?.interactions, mainChatId]);
   const operations = useMemo(() => activity?.operations.filter((item) => item.sessionId === mainChatId) ?? [], [activity?.operations, mainChatId]);
   const markers = useMemo(() => (mainChatId ? activity?.conversationMarkers[mainChatId] : undefined) ?? [], [activity?.conversationMarkers, mainChatId]);
@@ -545,13 +547,11 @@ function PanelConversation({ host, context, onHeadPointerDown, defaultPinned }: 
         onLoadOlder={history.loadOlder}
       />
       <ComposerOverlay>
-        {mainChatId && <div className="composer-context-float">
-          <div className="composer-top-action">
-            <SubscriptionChip key={mainChatId} sessionId={mainChatId} readOnly={!state?.attached || Boolean(error)} />
-          </div>
-        </div>}
-        <div className="queued-messages pending-conversation-work" data-semantic-id="pending-conversation-work">
+        {mainChatId && <ComposerChipStrip key={mainChatId}>
           <ExtensionUiPanels sessionId={mainChatId} placement="aboveEditor" />
+          <SubscriptionChip sessionId={mainChatId} readOnly={!state?.attached || Boolean(error)} />
+        </ComposerChipStrip>}
+        <div className="queued-messages pending-conversation-work" data-semantic-id="pending-conversation-work">
           {mainChatId && state ? <PendingWork sessionId={mainChatId} items={state.snapshot.pendingWork} interrupting={busy} /> : null}
         </div>
         <Composer

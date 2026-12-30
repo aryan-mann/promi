@@ -9,7 +9,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { createAppRouter } from "./app-router.js";
 import { coreConnectionKey, coreStateKey, useCoreAppState } from "./app-state-query.js";
-import { useChatRuntime } from "./app/use-chat-runtime.js";
+import { useChatRuntime } from "./app-shell/use-chat-runtime.js";
 import { copyText } from "./clipboard.js";
 import { AppSettings } from "./components/AppSettings.js";
 import { SettingsRouteContent } from "./route-pages.js";

@@ -32,7 +32,15 @@ import { createTailscaleWhoisCache, runTailscaleCommand as runTailscaleBinary } 
 
 const desktopDir = resolve(import.meta.dirname, "..");
 const workspaceRoot = resolve(desktopDir, "../..");
-const coreEntry = resolve(workspaceRoot, "packages/core/dist/serve.mjs");
+const demo = process.argv.slice(2).includes("--demo");
+const tailscaleMode = demo || process.argv.slice(2).includes("--tailscale");
+if (demo) {
+  if (process.argv.length !== 3) throw new Error("Demo runs only in Tailscale development mode. Use pnpm demo.");
+  const { checkDemoHome } = await import("../../../packages/core/test/demo-home.mjs");
+  checkDemoHome();
+  process.stdout.write("Promi demo · Tailscale owner only, no separate password · scripted replies, live edits, temporary data. Ctrl+C stops and deletes this profile.\n");
+}
+const coreEntry = resolve(workspaceRoot, demo ? "packages/core/test/demo-profile.mjs" : "packages/core/dist/serve.mjs");
 const rendererRoot = resolve(desktopDir, "src/renderer");
 const rendererOutput = resolve(desktopDir, "out/renderer");
 const promiWordmark = `:::::::::  :::::::::   ::::::::  ::::    ::::  :::::::::::
@@ -64,12 +72,13 @@ try {
   // Genuine strict format admission AND the parent-owned launcher writer lease
   // precede every password/runtime/lifecycle/PWA write, through final stopped metadata.
   await prepareNativeBrowserProfile(workspaceRoot);
-  passwordGate = new PasswordGate(await requirePasswordVerifier());
+  // Keep the opt-out scoped to this disposable browser gate, never to its core or other launches.
+  const gateEnv = demo && tailscaleMode ? { PROMI_NO_PASS: "1" } : process.env;
+  passwordGate = new PasswordGate(await requirePasswordVerifier(gateEnv));
 } catch (error) {
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
   process.exit(1);
 }
-const tailscaleMode = process.argv.slice(2).includes("--tailscale");
 const openBrowser = process.argv.slice(2).includes("--open") && !tailscaleMode;
 const transcriptDebugEnabled = !tailscaleMode &&
   (!productionMode || process.env.PROMI_TRANSCRIPT_DEBUG === "1");
@@ -160,7 +169,7 @@ try {
     mode: productionMode ? "production" : "development",
     surface: "web",
     exposure: tailscaleMode ? "tailscale" : "local",
-    launchCommand: productionMode
+    launchCommand: demo ? "pnpm demo" : productionMode
       ? process.env.PROMI_LAUNCH_COMMAND?.trim() ||
         (tailscaleMode
           ? rebuildOnStart ? "pnpm start:tailscale:fresh" : "pnpm start:tailscale"
@@ -245,6 +254,7 @@ async function startVite() {
       port: vitePort,
       strictPort: true,
       open: openBrowser,
+      ...(demo ? { cors: false } : {}),
       ...(tailscaleMode
         ? {
             allowedHosts: [tailscaleHostname],
@@ -263,6 +273,7 @@ async function startVite() {
         : {}),
     },
   });
+  if (demo) guardDemoUpgrades(server.httpServer);
   await server.listen();
   server.printUrls();
   if (tailscaleMode) {
@@ -569,7 +580,29 @@ function tailscaleIdentityPlugin() {
   };
 }
 
+// Vite's hot reload and proxy upgrades skip HTTP middleware. Gate both before
+// listening, including fresh owner lookup after the normal whois TTL expires.
+function guardDemoUpgrades(server) {
+  const handlers = server.listeners("upgrade");
+  if (!handlers.length) throw new Error("Missing demo WebSocket handlers");
+  for (const handler of handlers) server.off("upgrade", handler);
+  server.on("upgrade", (request, socket, head) => {
+    socket.once("error", () => socket.destroy());
+    void authorizeTailscaleRequest(request).then((authorized) => {
+      if (!authorized || socket.destroyed) return socket.destroy();
+      for (const handler of handlers) handler.call(server, request, socket, head);
+    }).catch(() => socket.destroy());
+  });
+}
+
 async function authorizeTailscaleRequest(request) {
+  if (demo) {
+    const { host, origin } = new URL(tailscalePublicOrigin());
+    const headers = request.headers;
+    if ((headers.host ?? headers[":authority"]) !== host ||
+        (headers[":authority"] !== undefined && headers[":authority"] !== host) ||
+        (headers.origin !== undefined && headers.origin !== origin)) return false;
+  }
   const address = tailscaleRemoteAddress(request);
   if (!address) return false;
   const identity = await readTailscaleWhois(address);

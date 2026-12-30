@@ -22,7 +22,7 @@ and asks once before sending what it hears. Voice is off by default.
   need it. The first message after voice mode ends tells it to go back to writing. Neither note is
   shown in the chat.
 - The eye button hides reply text while voice mode is on; this choice is kept on the device.
-- Right-click a reply and choose **Speak again** to hear it read aloud,
+- Open **…** at the bottom right of a reply and choose **Say out loud** to hear it read aloud,
   with or without voice mode on. **Stop speaking** in the same menu, or **Esc**, stops it. In voice
   mode it replaces whatever was being said, including a reply still being written.
 - On first entering voice mode, choose **Download and use** for local speech, or **Use browser
@@ -31,4 +31,4 @@ and asks once before sending what it hears. Voice is off by default.
   Local speech is the recommended default, but the download still needs your approval. Existing
   saved choices are respected; switch later with **Text to speech → Local** in Settings → Voice. This
   download choice is separate from permission to send what you say.
-- **Settings → Voice** holds both halves: **Speech to text** (local VoxNexus or a cloud service) and **Text to speech** (local Kokoro or your browser). The voice button appears once the selected engine is ready. The readiness check never contacts a cloud provider. If local speech output is off or unavailable, Promi uses the browser’s voice. **Speak again** works without dictation. Local dictation never falls back to a cloud service.
+- **Settings → Voice** holds both halves: **Speech to text** (local VoxNexus or a cloud service) and **Text to speech** (local Kokoro or your browser). The voice button appears once the selected engine is ready. The readiness check never contacts a cloud provider. If local speech output is off or unavailable, Promi uses the browser’s voice. **Say out loud** works without dictation. Local dictation never falls back to a cloud service.

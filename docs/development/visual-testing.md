@@ -2,6 +2,20 @@
 
 For “show me the busy, empty and failed states”, use the real renderer with synthetic data. No rebuild of the running app is needed. Start with a single named scenario, not a second permanent dev server.
 
+## Keep a live test workspace open on Tailscale
+
+Always use **Tailscale HTTPS** for the live demo, even on the host Mac. `pnpm demo` uses the same owner-only access checks as `pnpm dev:tailscale`. It does not fall back to localhost or change Tailscale Serve routes. The separate automated scratch checks below stay on loopback.
+
+1. Connect the host and your browser device to Tailscale under the same account. The host needs a working Tailscale CLI and HTTPS certificates enabled.
+2. From the checkout, run `pnpm demo`. Only this disposable demo uses Tailscale identity instead of a separate password. Any device on the owning account can access it. The default port is `55557`; set `PROMI_TAILSCALE_PORT` before launch if it is occupied.
+3. Wait for the launcher to print `https://<machine>.<tailnet>.ts.net:55557/`. Open that HTTPS URL directly. If Tailscale or certificate setup fails, fix it before retrying.
+
+Use **Start here · Demo**, explore **Coast weekend**, or send `table`, `list` or `code` in a chat. Replies are scripted; no model account is needed. This runs real Promi, not a security sandbox. Use synthetic data and don't connect personal accounts.
+
+Leave the terminal running. Vite updates the renderer as you edit it; watched core changes restart the backend and reload the page. Chats and files survive both. Ctrl+C stops the server and removes this temporary profile. Run `pnpm demo` again to start fresh. Avoid a simultaneous dev watcher or build writing the same checkout's core output.
+
+Keep renderer modules out of top-level API paths such as `/app/`. Vite serves source files by path before login; the browser host must protect those API paths even during development.
+
 ## Pick the evidence
 
 | Question | Method | What the result means |

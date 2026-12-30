@@ -1,3 +1,5 @@
+import { Link } from "@tanstack/react-router";
+import { AppRoute } from "../../../scripts/app-routes.mjs";
 import type { Components, UrlTransform } from "react-markdown";
 import type { ComponentProps } from "react";
 import { ReferenceLink } from "./ReferenceLink.js";
@@ -38,6 +40,10 @@ export const ChatMarkdownSource = memo(function ChatMarkdownSource({
 
 function ChatLink({ href, children, ...linkProps }: ComponentProps<"a">) {
   const canvas = useOptionalCanvas();
+  if (href?.startsWith("?chat=") && !/[&#]/u.test(href)) {
+    const chat = new URLSearchParams(href).get("chat");
+    if (chat && chat.length <= 256) return <Link to={AppRoute.Chat} search={{ chat }}>{children}</Link>;
+  }
   const path = localFilePath(href);
   if (!path) {
     const external = isExternalChatLink(href);
@@ -92,7 +98,8 @@ export function localFilePath(href: string | undefined): string | undefined {
   if (!href || !href.startsWith("/") || href.startsWith("//")) return undefined;
   const path = href.replace(/#L\d+(?:-L?\d+)?$/i, "");
   try {
-    return decodeURI(path);
+    // Decode the name (including # and ?), never turn an encoded slash into a new path segment.
+    return decodeURIComponent(path.replace(/%2f/gi, escape => `%25${escape.slice(1)}`));
   } catch {
     return path;
   }

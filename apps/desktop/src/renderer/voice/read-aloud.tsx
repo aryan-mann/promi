@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useSyncExternalStore, type ReactNode } from "react";
 
 /**
- * Reading a reply aloud from its right-click menu. The voice lives with the chat's composer
+ * Reading a reply aloud from its actions menu. The voice lives with the chat's composer
  * (`useVoiceMode`), while the menu is on the reply in the transcript, so the composer offers it
  * here and the menu reads it back.
  */

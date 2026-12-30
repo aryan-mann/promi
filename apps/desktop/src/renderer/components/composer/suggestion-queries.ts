@@ -22,15 +22,14 @@ export function composerMentionStart(text: string, cursor: number, triggerCharac
   if (cursor < 0 || cursor > text.length) return undefined;
   const before = text.slice(0, cursor);
   for (const trigger of triggerCharacters) {
-    let index = before.lastIndexOf(trigger);
-    while (index >= 0) {
-      const boundary = index === 0 || /\s/.test(before.charAt(index - 1));
-      const word = before.slice(index + trigger.length);
-      const open = word.startsWith('"') ? !word.slice(1).includes('"') && !word.includes("\n") : !/\s/.test(word);
-      if (boundary && open) return index;
-      if (!open) break;
-      index = index === 0 ? -1 : before.lastIndexOf(trigger, index - 1);
-    }
+    const quoted = before.lastIndexOf(`${trigger}"`);
+    if (quoted >= 0 && (quoted === 0 || /\s/u.test(before.charAt(quoted - 1))) &&
+      !/["\n]/u.test(before.slice(quoted + trigger.length + 1))) return quoted;
+    const boundary = before.lastIndexOf(trigger);
+    if (boundary < 0) continue;
+    let start = boundary;
+    while (start && !/\s/u.test(before.charAt(start - 1))) start--;
+    if (before.startsWith(trigger, start) && !/["\s]/u.test(before.slice(start + trigger.length))) return start;
   }
   return undefined;
 }

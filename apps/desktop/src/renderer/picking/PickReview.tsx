@@ -25,8 +25,8 @@ export function PickReview({ sessionId, edit, placement = "draft" }: { sessionId
     const input = field.current;
     if (!input) return;
     input.focus({ preventScroll: true });
-    input.closest("[data-pick-ui]")?.scrollIntoView({ block: "nearest" });
-  }, [edit.key, warning]);
+    if (placement !== "reply") input.closest("[data-pick-ui]")?.scrollIntoView({ block: "nearest" });
+  }, [edit.key, warning, placement]);
   if (!selected) return null;
   const clear = () => existing ? discardPick(sessionId, existing, picks.indexOf(existing)) : cancelEdit(sessionId);
   const save = () => confirmPick(sessionId, edit);

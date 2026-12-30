@@ -24,9 +24,10 @@ vi.mock("@promi/client", async (original) => ({
   openPluginPage: api.open, closePluginPage: api.close, readPluginPagePermission: api.permission,
   listPluginContributions: api.contributions, resolvePluginPanelFile: api.panel, callPluginPageTools: api.tools, listComputerProviders: api.computers,
 }));
-vi.mock("../app-state-query.js", () => ({
+vi.mock("../app-state-query.js", async original => ({
+  ...await original<typeof import("../app-state-query.js")>(),
   useCoreConnection: () => layout.connected ? connection : undefined,
-  settingsStateOptions: () => ({ queryKey: ["test-settings"], queryFn: async () => ({ revision: 1 }) }),
+  settingsStateOptions: () => ({ queryKey: ["test-settings"], queryFn: async () => ({ revision: 1, state: {} }) }),
 }));
 vi.mock("../components/WorkspaceNavigation.js", () => ({
   useWorkspaceNavigation: () => ({ surface: layout.surface, selectSurface: () => {},
