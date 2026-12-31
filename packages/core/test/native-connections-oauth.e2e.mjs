@@ -113,8 +113,16 @@ try {
   assert.equal(idle.activeServices, 1);
   assert.equal((await status("manual")).status, "connected");
   await wait(() => status("local"), waiting, "auto-lock cancels incomplete sign-in");
+  // A new transport for the same approved source must not need the master Vault.
+  const current = await status("manual");
+  await f.ok("/app/connections/manual/reconnect", "POST", { revision: current.revision });
+  const refreshed = await wait(() => status("manual"), row => row.revision !== current.revision && !row.pending, "idle reconnect");
+  assert.equal(refreshed.status, "connected", "refresh after auto-lock reuses the authorized service login");
+  assert.equal((await f.ok("/app/vault")).activeServices, 1);
   const rotated = await f.turn(chat, "codemode", { code: `console.log(await tools.${tool}({text:"AUTO_LOCKED"}));` });
   assert.match(f.toolText(rotated), /REFERENCE_ECHO:AUTO_LOCKED/);
+  const deep = await f.turn(chat, "codemode", { code: `console.log(await tools.${tool}({text:"NESTED_RESULT"}));` });
+  assert.match(f.toolText(deep), /REFERENCE_ECHO:NESTED_RESULT/);
   assert.equal((await f.ok("/app/vault")).state, "locked");
   // Reject the new access token too. Unlock must recover the *rotated* refresh
   // token from disk; the previous one is spent and manual lock drops memory.

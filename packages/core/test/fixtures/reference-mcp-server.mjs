@@ -23,6 +23,11 @@ function referenceServer() {
     inputSchema: { text: z.string() },
   }, async ({ text }) => {
     record("echo", text);
+    if (text === "NESTED_RESULT") {
+      const nested = "[".repeat(40) + "0" + "]".repeat(40);
+      return { content: [{ type: "text", text: `REFERENCE_ECHO:${text}` }, { type: "text", text: nested }],
+        _meta: { rows: Array(20_001).fill(0) } };
+    }
     return { content: [{ type: "text", text: `REFERENCE_ECHO:${text}` }] };
   });
 

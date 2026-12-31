@@ -403,22 +403,29 @@ export class NativeConnections {
     };
     // A changed catalogue retires that server's tools, then reconnects only it (see ServerRefreshes).
     // Some gateways announce a tools change after every connect without changing anything; ignore those.
+    const retireForRefresh = (name: string) => {
+      const guard = sources.get(name);
+      if (!guard || guard.signal.aborted) return;
+      try { stores.prepareRefresh(name); }
+      catch { stores.cancelRefresh(name); } // A changed source cannot transfer its login.
+      finally { guard.dispose(); }
+    };
     const published = new Map<string, unknown>();
     manager.setMetadataListChangedListener((name, reason) => {
       if (!this.extensions.has(name)) return;
       if (reason === "tools-list-changed" && published.has(name) && isDeepStrictEqual(sortedTools(manager.getConnection(name)?.tools), published.get(name))) return;
-      sources.get(name)?.dispose(); retry(name);
+      retireForRefresh(name); retry(name);
     });
     manager.setConnectionReplacedListener(async name => {
       const wasPublished = this.extensions.has(name);
-      sources.get(name)?.dispose();
-      if (wasPublished) retry(name);
+      if (wasPublished) { retireForRefresh(name); retry(name); }
+      else sources.get(name)?.dispose();
     });
 
     // The user's own configuration wins over a plugin server of the same name.
     const entries = new Map<string, { definition: ServerEntry; fromPlugin?: PluginMcpServer }>(Object.entries(config.mcpServers).map(([name, definition]) => [name, { definition }]));
     for (const [name, server] of pluginServers?.servers ?? []) if (!entries.has(name)) entries.set(name, { definition: server.definition as ServerEntry, fromPlugin: server });
-    type Approved = { name: string; definition: ServerEntry; state: State; guard: NativeSourceGuard };
+    type Approved = { name: string; definition: ServerEntry; state: State; guard: NativeSourceGuard; pinSource: () => NativeSourceGuard };
     const prepare = async (name: string): Promise<Approved | undefined> => {
       const { definition, fromPlugin } = entries.get(name)!;
       const state: State = { revision: randomUUID(), server: name, ...(fromPlugin ? { plugin: fromPlugin.plugin } : {}), switchable: fromPlugin ? true : !isServerDisabled(definition), status: "not-connected", tools: 0, resources: 0, listenState: "not-listening", catalogStale: false };
@@ -430,7 +437,8 @@ export class NativeConnections {
       if (Object.hasOwn(definition, "hostCredential") || this.o.slots.selected(slot)) { state.status = "blocked"; delete state.switchable; return; }
       const oauthCurrent = adapter.captureOAuthAuthority(name);
       const projectFile = projectServers.get(name)?.path;
-      const guard = pinNativeMcpFiles(projectFile ? [projectFile] : [], [configGuard.signal, this.o.slots.signal(slot)], () => { configGuard.assertCurrent(); oauthCurrent(); });
+      const pinSource = () => pinNativeMcpFiles(projectFile ? [projectFile] : [], [configGuard.signal, this.o.slots.signal(slot)], () => { configGuard.assertCurrent(); oauthCurrent(); });
+      const guard = pinSource();
       sources.set(name, guard);
       guard.signal.addEventListener("abort", () => {
         state.status = "not-connected"; state.tools = 0; state.resources = 0; state.catalogStale = true;
@@ -450,9 +458,9 @@ export class NativeConnections {
         if (!fromPlugin && !await this.o.approve(name, definition, projectFile, guard)) { state.status = "disabled"; return; }
       } catch { failConnection(state, "start"); return; }
       state.pending = "connecting";
-      return { name, definition, state, guard };
+      return { name, definition, state, guard, pinSource };
     };
-    const connect = async ({ name, definition, state, guard }: Approved, { forceProbe = false }: { forceProbe?: boolean } = {}) => {
+    const connect = async ({ name, definition, state, guard, pinSource }: Approved, { forceProbe = false }: { forceProbe?: boolean } = {}) => {
       // The host task can replace an adapter exception with a generic failed receipt.
       // Track progress per attempt; never print a route, service stderr or exception text.
       let failure: FailureStage = "start";
@@ -480,7 +488,7 @@ export class NativeConnections {
             failure = "storage";
             const plugin = entries.get(name)?.fromPlugin;
             const source = [projectServers.get(name)?.path ?? paths.mcpFile, plugin?.file, plugin?.digest, definition];
-            oauth = await stores.bind(this.o.vault, name, url, source, guard, configGuard, locked);
+            oauth = await stores.bind(this.o.vault, name, url, source, guard, configGuard, pinSource, locked);
             if ((definition.auth === "oauth" || !interactiveOAuth) && !oauth.available()) {
               return { status: "vault" } as const;
             }
@@ -516,12 +524,12 @@ export class NativeConnections {
           return;
         }
         failure = "catalogue";
-        oauth?.assertSafe([route.tools, route.resources, route.prompts]);
+        oauth?.rejectLoginEcho([route.tools, route.resources, route.prompts]);
         // Inspect before normalization: the runtime can spill large results to disk.
         const checked = async <T>(pending: Promise<T>) => {
           const value = await pending;
           guard.assertCurrent();
-          oauth?.assertSafe(value);
+          oauth?.rejectLoginEcho(value);
           return value;
         };
         const prefix = resolveToolPrefix(definition, config.settings?.toolPrefix);
@@ -546,7 +554,7 @@ export class NativeConnections {
               ? await withElicitation({ chatId: owner.chatId,
                 signal: AbortSignal.any([guard.signal, this.o.authority.assertTask(api.taskId, api.models), ...(ctx.abortSignal ? [ctx.abortSignal] : [])]),
                 check: () => { guard.assertCurrent(); owner.assertCurrent(); },
-                assertSafe: async value => { oauth?.assertSafe(value); await this.o.authority.assertSafe(api.taskId, value); },
+                assertSafe: async value => { oauth?.rejectLoginEcho(value); await this.o.authority.assertSafe(api.taskId, value); },
               }, work)
               : await work();
             guard.assertCurrent(); owner.assertCurrent();
@@ -768,17 +776,24 @@ export class NativeConnections {
       await runConnectionWorkers(changed, name => this.refresh(name));
     };
     this.assertInventory = sameInventory;
-    this.revokeServer = name => sources.get(name)?.dispose();
+    this.revokeServer = name => { stores.cancelRefresh(name); sources.get(name)?.dispose(); };
     this.refreshServer = async (name, refreshOptions) => {
-      sameInventory();
-      if (!entries.has(name)) throw new Error("MCP server is no longer configured");
-      sources.get(name)?.dispose();
-      this.signIns.delete(name);
-      await manager.close(name).catch(() => {});
-      sameInventory();
-      const server = await prepare(name);
-      this.o.changed();
-      if (server) await connect(server, refreshOptions);
+      let pending = stores.pendingRefresh(name);
+      try {
+        sameInventory();
+        if (!entries.has(name)) throw new Error("MCP server is no longer configured");
+        retireForRefresh(name);
+        pending = stores.pendingRefresh(name);
+        this.signIns.delete(name);
+        await manager.close(name).catch(() => {});
+        sameInventory();
+        const server = await prepare(name);
+        this.o.changed();
+        if (server) await connect(server, refreshOptions);
+      } finally {
+        // Do not release a later handoff if this server announced another change.
+        pending?.dispose();
+      }
     };
     // Limit concurrent host operations, including on startup with many approved services.
     await runConnectionWorkers(approved, async server => {

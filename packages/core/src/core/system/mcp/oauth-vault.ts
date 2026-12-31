@@ -1,13 +1,32 @@
 import { createHash } from "node:crypto";
-import { reflected } from "../../vault/secret-reflection.js";
 import type { CredentialVault } from "../../vault/store.js";
 import type { NativeSourceGuard } from "../../vault/private-authority.js";
 import type { OAuthStorage } from "./adapter.js";
 
+type ServiceRecord = NonNullable<Awaited<ReturnType<CredentialVault["openMcpOAuth"]>>>;
+
 /** The manager is shared, but an OAuth provider must retain only its own attempt's
  * authority. Neither a renamed server nor a replacement definition inherits it. */
 export class McpVaultStores {
-  private readonly stores = new Map<string, { url: string; options: OAuthStorage }>();
+  private readonly stores = new Map<string, { url: string; options: OAuthStorage; park(): void }>();
+  private readonly pending = new Map<string, { scope: string; record: ServiceRecord; pin: NativeSourceGuard }>();
+
+  // Catalogue changes retire the transport immediately. Bridge only the gap until
+  // its approved replacement binds, never a disable, new source or new process.
+  prepareRefresh(name: string) { this.stores.get(name)?.park(); }
+  cancelRefresh(name: string) { this.pending.get(name)?.pin.dispose(); }
+  pendingRefresh(name: string) { return this.pending.get(name)?.pin; }
+
+  private take(name: string, scope: string) {
+    const handoff = this.pending.get(name);
+    if (!handoff) return;
+    if (handoff.scope !== scope) { this.cancelRefresh(name); return; }
+    handoff.pin.assertCurrent();
+    this.pending.delete(name);
+    handoff.pin.dispose();
+    return handoff.record;
+  }
+
   readonly manager: OAuthStorage = {
     hostOAuthForServer: (name, url) => {
       const store = this.stores.get(name);
@@ -17,11 +36,20 @@ export class McpVaultStores {
   };
 
   async bind(vault: CredentialVault, name: string, url: string, source: unknown,
-    guard: NativeSourceGuard, config: NativeSourceGuard, onLock: () => void) {
+    guard: NativeSourceGuard, config: NativeSourceGuard, pinSource: () => NativeSourceGuard, onLock: () => void) {
     const scope = createHash("sha256").update(JSON.stringify([name, url, source])).digest("hex");
-    const record = await vault.openMcpOAuth(scope);
-    try { guard.assertCurrent(); } catch (error) { record?.dispose(); throw error; }
-    let bound = false, retained = false, removing = false;
+    guard.assertCurrent();
+    const resumed = this.take(name, scope);
+    const record = resumed ?? await vault.openMcpOAuth(scope);
+    try {
+      if (resumed) await resumed.beforeUse(false);
+      guard.assertCurrent();
+    } catch (error) {
+      if (resumed?.signal.aborted && !guard.signal.aborted) onLock();
+      record?.dispose();
+      throw error;
+    }
+    let bound = false, retained = !!resumed, removing = false, parked = false;
     const available = () => {
       guard.assertCurrent();
       if (!record || record.signal.aborted) return false;
@@ -58,11 +86,27 @@ export class McpVaultStores {
         },
       } };
     };
-    const entry = { url, options: options(guard) };
+    if (resumed) available();
+    const park = () => {
+      if (!record || !retained || removing || parked || record.signal.aborted) return;
+      guard.assertCurrent();
+      const pin = pinSource();
+      try { guard.assertCurrent(); } catch (error) { pin.dispose(); throw error; }
+      const handoff = { scope, record, pin };
+      this.pending.set(name, handoff);
+      parked = true;
+      record.signal.addEventListener("abort", pin.dispose, { once: true, signal: pin.signal });
+      pin.signal.addEventListener("abort", () => {
+        if (this.pending.get(name) !== handoff) return;
+        this.pending.delete(name);
+        record.dispose();
+      }, { once: true });
+    };
+    const entry = { url, options: options(guard), park };
     this.stores.set(name, entry);
     guard.signal.addEventListener("abort", () => {
       if (this.stores.get(name) === entry) this.stores.delete(name);
-      if (!removing) record?.dispose();
+      if (!removing && !parked) record?.dispose();
     }, { once: true });
     return {
       url, available, storage: entry.options,
@@ -78,14 +122,19 @@ export class McpVaultStores {
         if (bound) await record?.beforeUse(interactive);
         guard.assertCurrent();
       },
-      assertSafe(value: unknown) {
+      // No recursive content scanner or JSON re-parsing. Only withhold literal
+      // echoes of this service's own login before results can spill to disk.
+      rejectLoginEcho(value: unknown) {
         if (!bound) return;
         const raw = record?.read();
         if (!raw) return;
         const { tokens, clientInfo } = JSON.parse(raw);
         const text = JSON.stringify(value);
         for (const secret of [tokens?.accessToken, tokens?.refreshToken, clientInfo?.clientSecret]) {
-          if (typeof secret === "string" && secret && reflected(text, secret)) throw new Error("Unsafe service response");
+          if (typeof secret !== "string" || !secret) continue;
+          const forms = [JSON.stringify(secret).slice(1, -1), encodeURIComponent(secret),
+            new URLSearchParams([["k", secret]]).toString().slice(2), Buffer.from(secret).toString("base64")];
+          if (forms.some(form => text.includes(form))) throw new Error("Unsafe service response");
         }
       },
       signIn: (signal?: AbortSignal) => options(guard, false, signal),

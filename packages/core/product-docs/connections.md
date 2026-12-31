@@ -25,7 +25,7 @@ After staging the definition, tell the human: **Reload → Settings → Connecti
 
 For a server configured with `"auth": "oauth"` and browser sign-in, **Sign in required** is normal on first use. Choose **Sign in** to start registration and authorization. Reconnect alone won’t start a new sign-in. If Promi asks for Vault, open **Settings → Access & safety → Vault** in your browser and set it up or unlock it there. Promi retries waiting connections automatically. Then choose **Sign in** for any that need it.
 
-Promi saves MCP OAuth sign-ins only in [Vault](promi://features/vault.md), not in the server’s OS keychain or a separate adapter file. Older sign-ins aren’t imported or deleted. Sign in again once for each service. Auto-lock cancels pending sign-ins but keeps connected OAuth services working. Each can still use and refresh its own login in memory. Choose **Lock all** in Vault to stop those services, or restart Promi. New connections and sign-ins need an unlocked Vault. After unlocking, Promi can reuse a saved sign-in for the same connection and address. It won’t replay a tool call.
+Promi saves MCP OAuth sign-ins only in [Vault](promi://features/vault.md), not in the server’s OS keychain or a separate adapter file. Older sign-ins aren’t imported or deleted. Sign in again once for each service. Auto-lock cancels pending sign-ins but keeps connected OAuth services working. Refreshing tools or choosing **Reconnect** for the same service reuses its active sign-in, even after auto-lock. Choose **Lock all** in Vault to stop those services, or restart Promi. New connections and sign-ins need an unlocked Vault. After unlocking, Promi can reuse a saved sign-in for the same connection and address. It won’t replay a tool call.
 
 ## Adding a server
 
