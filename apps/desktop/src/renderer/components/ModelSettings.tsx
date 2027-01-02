@@ -31,7 +31,10 @@ import {
   useCoreConnection,
 } from "../app-state-query.js";
 import {
+  editableModels,
+  modelVisibilityChanges,
   filterModelProviders,
+  previewProvider,
   orderModelProviders,
   pageModels,
   setupModelOptions,
@@ -381,39 +384,47 @@ function connectionSummary(provider: ModelProviderState): string | undefined {
   return "Connected";
 }
 
-function ProviderRow({
-  provider,
-  query,
-}: {
-  provider: ModelProviderState;
-  query: string;
-}) {
+function useProviderUpdate(provider: ModelProviderState) {
   const connection = useCoreConnection();
   const queryClient = useQueryClient();
-  const [expanded, setExpanded] = useState(false);
-  const [changingConnection, setChangingConnection] = useState(false);
-  const enabledModels = provider.models.filter((model) => model.enabled).length;
-  const [filter, setFilter] = useState<"enabled" | "all">(enabledModels > 0 ? "enabled" : "all");
-  const [pageRequest, setPageRequest] = useState({ query, filter, page: 0 });
-  const [details, setDetails] = useState(false);
-  const update = useMutation({
+  return useMutation({
     mutationFn: async (value: ModelProviderUpdate) => {
       if (!connection) throw new Error("Promi is not connected");
       return updateModelProvider(connection, provider.id, value);
     },
     onSuccess: () => {
       if (connection) {
-        void queryClient.invalidateQueries({ queryKey: coreStateKey(connection, "models") });
+        return queryClient.invalidateQueries({ queryKey: coreStateKey(connection, "models") });
       }
     },
   });
+}
+
+function ProviderRow({
+  provider: savedProvider,
+  query,
+  onToggleProvider,
+}: {
+  provider: ModelProviderState;
+  query: string;
+  onToggleProvider(): void;
+}) {
+  const update = useProviderUpdate(savedProvider);
+  const provider = previewProvider(savedProvider, update.isPending ? update.variables : undefined);
+  const [expanded, setExpanded] = useState(false);
+  const [keptModels, setKeptModels] = useState<string[]>([]);
+  const [changingConnection, setChangingConnection] = useState(false);
+  const enabledModels = provider.models.filter((model) => model.enabled).length;
+  const [filter, setFilter] = useState<"enabled" | "all">(enabledModels > 0 ? "enabled" : "all");
+  const [pageRequest, setPageRequest] = useState({ query, filter, page: 0 });
+  const [details, setDetails] = useState(false);
   const allModelsEnabled = enabledModels === provider.models.length;
   const providerMatches = matchesQuery(provider.name, query) || matchesQuery(provider.id, query);
   const filteredModels = query && !providerMatches
     ? provider.models.filter((model) =>
         matchesQuery(model.name, query) || matchesQuery(model.id, query),
       )
-    : filter === "enabled" ? provider.models.filter((model) => model.enabled) : provider.models;
+    : filter === "enabled" ? editableModels(provider, keptModels) : provider.models;
   const modelPage = pageModels(filteredModels,
     pageRequest.query === query && pageRequest.filter === filter ? pageRequest.page : 0,
     MODEL_SETTINGS_PAGE_SIZE);
@@ -444,7 +455,7 @@ function ProviderRow({
             checked={provider.enabled}
             disabled={update.isPending}
             aria-label={`${provider.enabled ? "Disable" : "Enable"} ${provider.name}`}
-            onCheckedChange={(enabled) => update.mutate({ enabled })}
+            onCheckedChange={(enabled) => { onToggleProvider(); update.mutate({ enabled }); }}
           />
         )}
       </div>
@@ -486,7 +497,7 @@ function ProviderRow({
                       <div className="model-filter" role="group" aria-label="Show models">
                         {(["enabled", "all"] as const).map((value) => (
                           <Button unstyled key={value} type="button" aria-pressed={filter === value}
-                            onClick={() => { setFilter(value); setPageRequest({ query, filter: value, page: 0 }); }}>
+                            onClick={() => { setKeptModels([]); setFilter(value); setPageRequest({ query, filter: value, page: 0 }); }}>
                             {filter === value ? <motion.span layoutId={`model-filter-${provider.id}`} className="model-filter-pill" aria-hidden="true"
                               transition={{ type: "spring", stiffness: 520, damping: 40 }} /> : null}
                             <span>{value === "enabled" ? `Enabled · ${enabledModels}` : `All · ${provider.models.length}`}</span>
@@ -498,13 +509,18 @@ function ProviderRow({
                           {details ? "Hide details" : "Details"}
                         </Button>
                         {filter === "all" ? (
-                          <Button type="button" variant="ghost" size="xs" disabled={update.isPending}
-                            onClick={() => update.mutate({
-                              models: Object.fromEntries(provider.models.map((model) => [model.id, !allModelsEnabled])),
-                            })}>
-                            {allModelsEnabled ? "Disable all" : "Enable all"}
+                          <Button type="button" variant="ghost" size="xs" disabled={update.isPending || allModelsEnabled}
+                            onClick={() => update.mutate({ models: modelVisibilityChanges(provider, true) })}>
+                            Enable all
                           </Button>
                         ) : null}
+                        <Button type="button" variant="ghost" size="xs" disabled={update.isPending || !enabledModels}
+                          onClick={() => {
+                            if (filter === "enabled") setKeptModels(filteredModels.map(model => model.id));
+                            update.mutate({ models: modelVisibilityChanges(provider, false) });
+                          }}>
+                          Disable all
+                        </Button>
                       </div>
                     </div>
                   ) : null}
@@ -529,7 +545,12 @@ function ProviderRow({
                             checked={model.enabled}
                             disabled={update.isPending}
                             aria-label={`${model.enabled ? "Disable" : "Enable"} ${model.name}`}
-                            onCheckedChange={(enabled) => update.mutate({ models: { [model.id]: enabled } })}
+                            onCheckedChange={(enabled) => {
+                              if (!enabled && filter === "enabled" && !keptModels.includes(model.id)) {
+                                setKeptModels([...keptModels, model.id]);
+                              }
+                              update.mutate({ models: { [model.id]: enabled } });
+                            }}
                           />
                         </motion.div>
                       ))}
@@ -544,43 +565,36 @@ function ProviderRow({
               ) : !provider.enabled ? (
                 <p className="settings-empty">Turn on {provider.name} to choose its models.</p>
               ) : null}
-              {update.error ? (
-                <p className="plugin-mutation-error">
-                  {update.error instanceof Error ? update.error.message : "Could not update model settings."}
-                </p>
-              ) : null}
             </div>
           </motion.div>
         ) : null}
       </AnimatePresence>
+      {update.error ? (
+        <p className="plugin-mutation-error">
+          {update.error instanceof Error ? update.error.message : "Could not update model settings."}
+        </p>
+      ) : null}
     </article>
   );
 }
 
 function SetupProviderRow({
-  provider,
+  provider: savedProvider,
   query,
+  onToggleProvider,
 }: {
   provider: ModelProviderState;
   query: string;
+  onToggleProvider(): void;
 }) {
+  const update = useProviderUpdate(savedProvider);
+  const provider = previewProvider(savedProvider, update.isPending ? update.variables : undefined);
   const connection = useCoreConnection();
   const queryClient = useQueryClient();
   const [expanded, setExpanded] = useState(
     provider.id === "openai-codex" || provider.configured,
   );
   const [selectedModelId, setSelectedModelId] = useState(provider.selectedModelId ?? "");
-  const update = useMutation({
-    mutationFn: async (value: ModelProviderUpdate) => {
-      if (!connection) throw new Error("Promi is not connected");
-      return updateModelProvider(connection, provider.id, value);
-    },
-    onSuccess: () => {
-      if (connection) {
-        void queryClient.invalidateQueries({ queryKey: coreStateKey(connection, "models") });
-      }
-    },
-  });
   const selection = useMutation({
     mutationFn: async (modelId: string) => {
       if (!connection) throw new Error("Promi is not connected");
@@ -634,7 +648,7 @@ function SetupProviderRow({
             checked={provider.enabled}
             disabled={update.isPending || selection.isPending}
             aria-label={`${provider.enabled ? "Disable" : "Enable"} ${provider.name}`}
-            onCheckedChange={(enabled) => update.mutate({ enabled })}
+            onCheckedChange={(enabled) => { onToggleProvider(); update.mutate({ enabled }); }}
           />
         )}
       </div>
@@ -730,7 +744,10 @@ export function ModelSettings({
   });
   const setup = mode === "setup";
   const normalizedQuery = query.trim().toLowerCase();
-  const visibleProviders = filterModelProviders(providers, normalizedQuery, enabledOnly);
+  // Keep the current order while editing, even when the catalogue re-ranks disabled providers.
+  const [editOrder, setEditOrder] = useState<string[]>([]);
+  const visibleProviders = filterModelProviders(providers, normalizedQuery, enabledOnly, editOrder);
+  const onToggleProvider = () => setEditOrder(visibleProviders.map(provider => provider.id));
 
   return (
     <div className="model-settings" data-mode={mode}>
@@ -753,14 +770,14 @@ export function ModelSettings({
           value={query}
           placeholder="Search providers and models"
           aria-label="Search providers and models"
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => { setEditOrder([]); setQuery(event.target.value); }}
         />
       </label>
       <Label data-semantic-id="model-provider-visibility" htmlFor={`model-enabled-only-${mode}`}>
         <Switch
           id={`model-enabled-only-${mode}`}
           checked={enabledOnly}
-          onCheckedChange={setEnabledOnly}
+          onCheckedChange={(value) => { setEditOrder([]); setEnabledOnly(value); }}
         />
         Enabled only
       </Label>
@@ -771,12 +788,13 @@ export function ModelSettings({
         {visibleProviders.map((provider) => (
           setup ? (
             <SetupProviderRow
+              onToggleProvider={onToggleProvider}
               key={provider.id}
               provider={provider}
               query={normalizedQuery}
             />
           ) : (
-            <ProviderRow key={provider.id} provider={provider} query={normalizedQuery} />
+            <ProviderRow onToggleProvider={onToggleProvider} key={provider.id} provider={provider} query={normalizedQuery} />
           )
         ))}
       </div>
